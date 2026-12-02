@@ -12,7 +12,8 @@ description: Hand a ticket to a specialist or a human with everything they need.
 | Devices beyond Tier 1, configuration questions | `endpoint-engineer` (read-only; changes go to senior IT) |
 | Wi-Fi, VPN, internet, many users offline | `network-engineer` (read-only; changes go to senior IT) |
 | Phishing, compromised account, lost device | Security - human, immediately |
-| Servers, M365 tenant settings, backups | SysAdmin - human for now |
+| Major incident: many people or a whole service down, any P1 outage | `incident-manager` (runs the response and comms; a human is in charge; changes go to senior IT) |
+| Servers, M365 tenant settings, backups | Senior IT - human |
 
 ## Handoff note (internal comment on the ticket)
 ```

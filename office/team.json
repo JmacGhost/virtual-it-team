@@ -74,10 +74,10 @@
           "emoji": "📶"
         },
         {
-          "id": "sysadmin",
-          "name": "SysAdmin",
-          "emoji": "🗄️",
-          "planned": true
+          "id": "incident-manager",
+          "name": "Incident Manager",
+          "emoji": "🚒",
+          "role": "Runs major incidents: one parent ticket, specialists engaged, a human in charge, updates every 30 minutes, post-incident review."
         }
       ]
     },

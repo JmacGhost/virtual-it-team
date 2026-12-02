@@ -402,14 +402,15 @@
     },
     {
       "id": "helpdesk",
-      "name": "Help Desk (Triage, Lead, Tech, Access Manager)",
+      "name": "Help Desk (Triage, Lead, Tech, Access Manager, Incident Manager)",
       "agents": [
         "help-desk-triage",
         "help-desk-lead",
         "help-desk-tech",
-        "help-desk-access-manager"
+        "help-desk-access-manager",
+        "incident-manager"
       ],
-      "summary": "Works the service desk, users' accounts and devices, access requests and SSO app setup. Its identity provider, email and SSO connections are under Identity provider.",
+      "summary": "Works the service desk, users' accounts and devices, access requests, SSO app setup and major incidents. Its identity provider, email and SSO connections are under Identity provider.",
       "connections": [
         {
           "id": "docs",

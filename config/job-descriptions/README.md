@@ -21,3 +21,4 @@ Then run `npm run install-config` and restart the listener.
 | endpoint-engineer | endpoint-support |
 | network-engineer | network-wifi |
 | help-desk-access-manager | sso-app-setup |
+| incident-manager | major-incident |

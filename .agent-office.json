@@ -43,6 +43,10 @@
     {
       "id": "security-engineer",
       "name": "Security Engineer"
+    },
+    {
+      "id": "incident-manager",
+      "name": "Incident Manager"
     }
   ],
   "severity": "moderate"

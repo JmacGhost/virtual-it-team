@@ -34,7 +34,7 @@ The team serves **end users** and is **Microsoft 365 first**, with **Okta + Goog
 | help-desk-tech | Help Desk | Live |
 | onboarding-coordinator | People & Onboarding | Live |
 | it-asset-manager | People & Onboarding | Live |
-| desktop-support, network, security, sysadmin | IT Operations | Planned |
+| incident-manager | IT Operations: runs major incidents (P1 outages): one parent ticket, specialists engaged, a human in charge, updates every 30 minutes, post-incident review. Coordinates, never changes systems | Live |
 
 ## Project layout
 - `claude-config/` source for `.claude/` (agents, skills, hooks) and `.mcp.json`. Install with `npm run install-config`

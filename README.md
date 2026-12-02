@@ -55,6 +55,7 @@ Try: *"sam@contoso.com says Outlook keeps saying Working offline"*.
 | security-analyst | Sonnet | low | Works every security alert (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender or any webhook): enriches it, decides true/false positive, opens an incident checklist or writes the rule tuning. Read-only |
 | security-engineer | Sonnet | low | Weekly security posture review of the corporate estate (identity, endpoints, network, email, logging) and known-exploited vulnerabilities in your stack, as project checklists with owners. Read-only |
 | head-of-security | Sonnet | low | Weekly threat briefing from CISA KEV, NCSC, CISA and security news; owns escalated incidents and the security queue; posts urgent items to Slack/Teams. Read-only |
+| incident-manager | Sonnet | medium | Runs major incidents (P1 outages): declares one parent ticket and links every report, hands the fix to the right specialist, puts a human in charge, posts status updates every 30 minutes to tickets and Slack/Teams, and publishes a blameless post-incident review. Coordinates only; changes go to senior IT |
 
 Change these in `claude-config/dot-claude/agents/*.md` (`model:` and `effort:`), then run
 `npm run install-config`.
