@@ -1,0 +1,49 @@
+{
+  "team": [
+    {
+      "id": "help-desk-triage",
+      "name": "Help Desk Triage"
+    },
+    {
+      "id": "help-desk-lead",
+      "name": "Help Desk Lead"
+    },
+    {
+      "id": "help-desk-tech",
+      "name": "Help Desk Tech"
+    },
+    {
+      "id": "help-desk-access-manager",
+      "name": "Help Desk Access Manager"
+    },
+    {
+      "id": "onboarding-coordinator",
+      "name": "Onboarding Coordinator"
+    },
+    {
+      "id": "it-asset-manager",
+      "name": "IT Asset Manager"
+    },
+    {
+      "id": "endpoint-engineer",
+      "name": "Endpoint Engineer"
+    },
+    {
+      "id": "network-engineer",
+      "name": "Network Engineer"
+    },
+    {
+      "id": "head-of-security",
+      "name": "Head of Security"
+    },
+    {
+      "id": "security-analyst",
+      "name": "Security Analyst"
+    },
+    {
+      "id": "security-engineer",
+      "name": "Security Engineer"
+    }
+  ],
+  "severity": "moderate"
+}

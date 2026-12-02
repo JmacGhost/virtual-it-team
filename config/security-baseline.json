@@ -1,0 +1,15 @@
+{
+  "_help": "Security controls the Security Engineer checks every review. Things the tools can't see go on the checklist for a person to confirm. Edit to match your policies.",
+  "controls": [
+    { "id": "mfa-all", "title": "Phishing-resistant MFA for everyone", "why": "Stolen passwords and MFA fatigue are the most common way in.", "check": "MFA is enforced for every user in Okta/Entra; admins use FIDO2/passkeys; no SMS for admins." },
+    { "id": "admin-accounts", "title": "Separate, minimal admin accounts", "why": "Daily accounts with admin rights turn one phishing email into a breach.", "check": "Admins use separate accounts, there are no more global/super admins than needed (2-4), and break-glass accounts are monitored." },
+    { "id": "edr-coverage", "title": "EDR on every laptop and server", "why": "Devices without EDR are blind spots.", "check": "CrowdStrike/Jamf Protect/Defender device count matches the MDM device count.", "owner": "security-analyst" },
+    { "id": "logging", "title": "Logs reach the SIEM", "why": "You can't investigate what you didn't log.", "check": "Identity, EDR, firewall, email and SaaS audit logs arrive in Datadog/Splunk, kept for at least 90 days." },
+    { "id": "alert-routing", "title": "Alerts reach the team", "why": "An alert nobody sees is no alert.", "check": "Critical alerts create a ticket and post to the Slack/Teams security channel (send a test alert).", "owner": "security-analyst" },
+    { "id": "backups", "title": "Backups that survive ransomware", "why": "Restoring is the last line of defence.", "check": "SaaS (M365/Google) and server backups are immutable or offline, and a restore was tested this quarter." },
+    { "id": "email-security", "title": "Email authentication", "why": "Spoofed email is the start of most fraud.", "check": "SPF, DKIM and DMARC (p=quarantine or reject) are in place for every sending domain." },
+    { "id": "conditional-access", "title": "Only managed devices reach company data", "why": "Unmanaged devices can't be trusted or wiped.", "check": "Conditional Access / Okta device assurance requires a compliant, managed device for email and files." },
+    { "id": "external-attack-surface", "title": "Internet-facing systems are known and patched", "why": "Edge devices (VPN, firewalls) are the top target in CISA's KEV list.", "check": "List of public IPs/domains is current; VPN and firewalls are on supported, patched versions." },
+    { "id": "offboarding", "title": "Leavers lose access the same day", "why": "Former staff are a real risk.", "check": "Leaver tickets lock accounts on the last day (see the offboarding workflow) and shared passwords are rotated." }
+  ]
+}

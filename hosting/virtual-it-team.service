@@ -1,0 +1,21 @@
+# Plain VM without Docker: sudo cp hosting/virtual-it-team.service /etc/systemd/system/
+# then: sudo systemctl daemon-reload && sudo systemctl enable --now virtual-it-team
+[Unit]
+Description=Virtual IT Team (office, chat/webhooks, listener)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vit
+WorkingDirectory=/opt/virtual-it-team
+Environment=OFFICE_HOST=127.0.0.1 CHAT_HOST=127.0.0.1
+ExecStart=/bin/sh /opt/virtual-it-team/scripts/start-all.sh
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

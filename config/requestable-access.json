@@ -1,0 +1,9 @@
+{
+  "_help": "What people can ask the Help Desk Access Manager for. Nothing else can be granted. approver: \"manager\" (the requester's manager in HR) or an email address. Put the real group ids in m365_group_id (Entra object id) or okta_group_id (00g...), whichever your company uses. Apps are granted through the group that assigns them.",
+  "items": [
+    { "name": "Salesforce", "type": "app", "description": "CRM access (assigned through a group)", "approver": "manager", "m365_group_id": "REPLACE-salesforce-users-group-id", "okta_group_id": "REPLACE-okta-salesforce-group-id" },
+    { "name": "Finance Shared Drive", "type": "group", "description": "Read and write the Finance shared folders", "approver": "manager", "m365_group_id": "REPLACE-finance-drive-group-id", "okta_group_id": "REPLACE-okta-finance-drive-group-id" },
+    { "name": "Adobe Creative Cloud", "type": "app", "description": "Photoshop, Illustrator and the rest of Creative Cloud", "approver": "manager", "m365_group_id": "REPLACE-adobe-cc-group-id", "okta_group_id": "REPLACE-okta-adobe-cc-group-id" },
+    { "name": "VPN", "type": "group", "description": "Remote access VPN", "approver": "manager", "m365_group_id": "REPLACE-vpn-users-group-id", "okta_group_id": "REPLACE-okta-vpn-group-id" }
+  ]
+}

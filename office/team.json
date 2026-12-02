@@ -1,0 +1,107 @@
+{
+  "company": "Virtual IT Team",
+  "departments": [
+    {
+      "id": "front",
+      "name": "Front Desk",
+      "color": "#f5b942",
+      "agents": [
+        {
+          "id": "main",
+          "name": "Source of Truth",
+          "emoji": "🧭",
+          "role": "Your Claude Code session. Receives requests and hands every IT issue to the Help Desk Lead."
+        }
+      ]
+    },
+    {
+      "id": "helpdesk",
+      "name": "Help Desk",
+      "color": "#4cc3ff",
+      "agents": [
+        {
+          "id": "help-desk-triage",
+          "name": "Help Desk Triage",
+          "emoji": "🚦"
+        },
+        {
+          "id": "help-desk-lead",
+          "name": "Help Desk Lead",
+          "emoji": "🎧"
+        },
+        {
+          "id": "help-desk-tech",
+          "name": "Help Desk Tech",
+          "emoji": "🛠️"
+        },
+        {
+          "id": "help-desk-access-manager",
+          "name": "Access Manager",
+          "emoji": "🔑"
+        }
+      ]
+    },
+    {
+      "id": "onboarding",
+      "name": "People & Onboarding",
+      "color": "#3fcf8e",
+      "agents": [
+        {
+          "id": "onboarding-coordinator",
+          "name": "Onboarding Coordinator",
+          "emoji": "🧳"
+        },
+        {
+          "id": "it-asset-manager",
+          "name": "IT Asset Manager",
+          "emoji": "📦"
+        }
+      ]
+    },
+    {
+      "id": "it-ops",
+      "name": "IT Operations",
+      "color": "#8f7cff",
+      "agents": [
+        {
+          "id": "endpoint-engineer",
+          "name": "Endpoint Engineer",
+          "emoji": "💻"
+        },
+        {
+          "id": "network-engineer",
+          "name": "Network Engineer",
+          "emoji": "📶"
+        },
+        {
+          "id": "sysadmin",
+          "name": "SysAdmin",
+          "emoji": "🗄️",
+          "planned": true
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "name": "Security",
+      "color": "#ef4444",
+      "agents": [
+        {
+          "id": "head-of-security",
+          "name": "Head of Security",
+          "emoji": "🛡️"
+        },
+        {
+          "id": "security-analyst",
+          "name": "Security Analyst",
+          "emoji": "🚨"
+        },
+        {
+          "id": "security-engineer",
+          "name": "Security Engineer",
+          "emoji": "🔐"
+        }
+      ]
+    }
+  ]
+}

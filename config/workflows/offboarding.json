@@ -1,0 +1,54 @@
+{
+  "name": "offboarding",
+  "title": "Leaver offboarding",
+  "steps": [
+    {
+      "key": "verify-hr-leaver",
+      "group": 1,
+      "title": "Verify leaver record from HR",
+      "agent": "onboarding-coordinator",
+      "instructions": "Read the leaver from the HR source of truth (hr_get_person). It must have status 'leaving', a last_day, work email, personal email and department. If anything is missing, block the step and say what HR must add.",
+      "outputs": ["hr_id", "work_email", "last_day", "department"]
+    },
+    {
+      "key": "lock-everything",
+      "group": 2,
+      "title": "Lock account, data access and devices",
+      "agent": "help-desk-lead",
+      "instructions": "Runs at the same time as the equipment return. Call identity_lock_leaver with the work email and department. It blocks sign-in, signs them out everywhere, removes them from their groups and shared data, and locks every managed device. If it says a human is needed, wait the step with approval_needed=true.",
+      "outputs": ["account_locked_at", "groups_removed", "devices_locked"]
+    },
+    {
+      "key": "start-device-return",
+      "group": 2,
+      "title": "Email leaver and start Firstbase device return",
+      "agent": "it-asset-manager",
+      "instructions": "Runs at the same time as the lock. Find the leaver in Firstbase (firstbase_find_person by work email) and start the return with firstbase_offboard_person. Firstbase then contacts the leaver to book a pickup date. Send the 'leaver-equipment-return' template to their personal_email with var 'items' (from firstbase_get_returns, or 'your laptop and accessories'). If they aren't in Firstbase, complete the step with firstbase_person_id 'none' and return_status 'no Firstbase equipment'.",
+      "outputs": ["firstbase_person_id", "return_status", "leaver_email_sent_at"]
+    },
+    {
+      "key": "return-date-booked",
+      "group": 3,
+      "title": "Confirm return pickup date is booked",
+      "agent": "it-asset-manager",
+      "instructions": "Check firstbase_get_returns. Done when the return has a pickup_date (the leaver has booked it with Firstbase) or it's already in transit or returned. Not booked yet: wait the step. Skip with return_pickup_date 'n/a' if there was no Firstbase equipment.",
+      "outputs": ["return_pickup_date"]
+    },
+    {
+      "key": "confirm-return",
+      "group": 4,
+      "title": "Confirm equipment returned",
+      "agent": "it-asset-manager",
+      "instructions": "Check firstbase_get_returns. Done when returned is true (or there was no Firstbase equipment). Otherwise wait the step and re-check on the next run.",
+      "outputs": ["return_status"]
+    },
+    {
+      "key": "final-check",
+      "group": 5,
+      "title": "Final check, notify manager and mark offboarding complete",
+      "agent": "help-desk-lead",
+      "instructions": "Check every previous step is done. Send 'leaver-manager-complete' to manager_email with vars return_status, groups_removed and devices_locked. Set HR status to 'left' (hr_set_status). Then complete the step; the offboarding ticket is marked COMPLETE.",
+      "outputs": ["manager_email_sent_at"]
+    }
+  ]
+}

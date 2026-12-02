@@ -1,0 +1,128 @@
+{
+  "_help": "What this company runs, so the Head of Security can tell which new vulnerabilities matter. 'match' are words looked for in the CISA KEV vendor/product. 'owner' is the agent (or team) that would patch it. Edit to match your estate. Keep 'match' specific (e.g. 'meraki', not 'cisco') unless you run that vendor's other products too.",
+  "stack": [
+    {
+      "name": "Microsoft Windows / 365 / Edge",
+      "vendor": "Microsoft",
+      "match": [
+        "microsoft"
+      ],
+      "owner": "endpoint-engineer"
+    },
+    {
+      "name": "Apple macOS / iOS / Safari",
+      "vendor": "Apple",
+      "match": [
+        "apple"
+      ],
+      "owner": "endpoint-engineer"
+    },
+    {
+      "name": "Google Chrome / Workspace",
+      "vendor": "Google",
+      "match": [
+        "google",
+        "chromium"
+      ],
+      "owner": "endpoint-engineer"
+    },
+    {
+      "name": "Okta",
+      "vendor": "Okta",
+      "match": [
+        "okta"
+      ],
+      "owner": "security-engineer"
+    },
+    {
+      "name": "Jamf Pro",
+      "vendor": "Jamf",
+      "match": [
+        "jamf"
+      ],
+      "owner": "endpoint-engineer"
+    },
+    {
+      "name": "Palo Alto firewalls (PAN-OS, GlobalProtect)",
+      "vendor": "Palo Alto Networks",
+      "match": [
+        "palo alto"
+      ],
+      "owner": "network-engineer"
+    },
+    {
+      "name": "Cisco Meraki",
+      "vendor": "Cisco",
+      "match": [
+        "meraki"
+      ],
+      "owner": "network-engineer"
+    },
+    {
+      "name": "Ubiquiti UniFi",
+      "vendor": "Ubiquiti",
+      "match": [
+        "ubiquiti",
+        "unifi"
+      ],
+      "owner": "network-engineer"
+    },
+    {
+      "name": "Juniper Mist / Junos",
+      "vendor": "Juniper",
+      "match": [
+        "mist",
+        "junos"
+      ],
+      "owner": "network-engineer"
+    },
+    {
+      "name": "Atlassian Jira / Confluence",
+      "vendor": "Atlassian",
+      "match": [
+        "atlassian"
+      ],
+      "owner": "security-engineer"
+    },
+    {
+      "name": "Zoom",
+      "vendor": "Zoom",
+      "match": [
+        "zoom"
+      ],
+      "owner": "endpoint-engineer"
+    },
+    {
+      "name": "Slack",
+      "vendor": "Slack",
+      "match": [
+        "slack"
+      ],
+      "owner": "security-engineer"
+    },
+    {
+      "name": "CrowdStrike Falcon",
+      "vendor": "CrowdStrike",
+      "match": [
+        "crowdstrike"
+      ],
+      "owner": "security-engineer"
+    },
+    {
+      "name": "Mozilla Firefox",
+      "vendor": "Mozilla",
+      "match": [
+        "mozilla"
+      ],
+      "owner": "endpoint-engineer"
+    },
+    {
+      "name": "Adobe Acrobat",
+      "vendor": "Adobe",
+      "match": [
+        "adobe"
+      ],
+      "owner": "endpoint-engineer"
+    }
+  ]
+}

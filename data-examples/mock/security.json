@@ -1,0 +1,89 @@
+{
+ "_help": "Simulated security data, used offline and in tests. Days are relative to now.",
+ "kev": [
+  {
+   "cveID": "CVE-2026-1001",
+   "vendorProject": "Microsoft",
+   "product": "Windows",
+   "vulnerabilityName": "Microsoft Windows Kernel Privilege Escalation",
+   "added_days_ago": 2,
+   "dueDate": "2026-12-23",
+   "knownRansomwareCampaignUse": "Known",
+   "requiredAction": "Apply updates per vendor instructions."
+  },
+  {
+   "cveID": "CVE-2026-1002",
+   "vendorProject": "Palo Alto Networks",
+   "product": "PAN-OS",
+   "vulnerabilityName": "PAN-OS GlobalProtect Command Injection",
+   "added_days_ago": 4,
+   "dueDate": "2026-12-25",
+   "knownRansomwareCampaignUse": "Unknown",
+   "requiredAction": "Apply mitigations per vendor instructions or discontinue use."
+  },
+  {
+   "cveID": "CVE-2026-1003",
+   "vendorProject": "Ivanti",
+   "product": "Connect Secure",
+   "vulnerabilityName": "Ivanti Connect Secure Authentication Bypass",
+   "added_days_ago": 3,
+   "dueDate": "2026-12-24",
+   "knownRansomwareCampaignUse": "Known",
+   "requiredAction": "Apply updates per vendor instructions."
+  },
+  {
+   "cveID": "CVE-2026-1004",
+   "vendorProject": "Apple",
+   "product": "Multiple Products",
+   "vulnerabilityName": "Apple WebKit Memory Corruption",
+   "added_days_ago": 6,
+   "dueDate": "2026-12-27",
+   "knownRansomwareCampaignUse": "Unknown",
+   "requiredAction": "Apply updates per vendor instructions."
+  },
+  {
+   "cveID": "CVE-2026-0900",
+   "vendorProject": "Oracle",
+   "product": "WebLogic",
+   "vulnerabilityName": "Oracle WebLogic RCE",
+   "added_days_ago": 30,
+   "dueDate": "2026-11-20",
+   "knownRansomwareCampaignUse": "Unknown",
+   "requiredAction": "Apply updates."
+  }
+ ],
+ "security_news": [
+  {
+   "vendor": "NCSC (UK)",
+   "feed": "NCSC news",
+   "title": "NCSC warns of phishing campaign impersonating IT helpdesks",
+   "link": "https://www.ncsc.gov.uk/",
+   "summary": "Attackers call staff pretending to be IT support to get MFA codes.",
+   "days_ago": 2
+  },
+  {
+   "vendor": "CISA",
+   "feed": "CISA cybersecurity advisories",
+   "title": "Joint advisory: ransomware group exploiting edge VPN devices",
+   "link": "https://www.cisa.gov/",
+   "summary": "Patch internet-facing VPN appliances and hunt for webshells.",
+   "days_ago": 3
+  },
+  {
+   "vendor": "Okta",
+   "feed": "Okta security blog",
+   "title": "Session hijacking via stolen browser cookies",
+   "link": "https://sec.okta.com/",
+   "summary": "Bind sessions to devices and shorten admin session lifetimes.",
+   "days_ago": 5
+  },
+  {
+   "vendor": "News",
+   "feed": "BleepingComputer security",
+   "title": "New macOS infostealer spreads through fake meeting apps",
+   "link": "https://www.bleepingcomputer.com/",
+   "summary": "Steals browser passwords and crypto wallets.",
+   "days_ago": 1
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+{
+  "_help": "Simulated offices for the Network Engineer. offline_hours > 0 marks a device as down for that long.",
+  "sites": [
+    { "id": "unifi-london", "vendor": "UniFi", "name": "London office",
+      "devices": [
+        { "id": "unifi-ldn-gw", "name": "LDN-UDM-Pro", "model": "UDM-Pro", "type": "gateway", "status": "online", "firmware": "4.1.13", "update_available": false, "clients": null },
+        { "id": "unifi-ldn-sw1", "name": "LDN-USW-48-PoE", "model": "USW-48-PoE", "type": "switch", "status": "online", "firmware": "7.1.26", "update_available": true, "clients": null },
+        { "id": "unifi-ldn-ap1", "name": "LDN-AP-1F-01", "model": "U7-Pro", "type": "ap", "status": "online", "firmware": "8.0.12", "update_available": false, "clients": 22 },
+        { "id": "unifi-ldn-ap2", "name": "LDN-AP-1F-02", "model": "U7-Pro", "type": "ap", "status": "online", "firmware": "8.0.12", "update_available": false, "clients": 51 },
+        { "id": "unifi-ldn-ap3", "name": "LDN-AP-2F-01", "model": "U6-LR", "type": "ap", "status": "offline", "offline_hours": 30, "firmware": "6.6.77", "update_available": false, "clients": 0 }
+      ],
+      "wifi": [
+        { "ssid": "Contoso", "enabled": true, "security": "wpa2-psk", "guest_isolation": false, "vlan": 10 },
+        { "ssid": "Contoso-Guest", "enabled": true, "security": "wpa2-psk", "guest_isolation": false, "vlan": 30 }
+      ] },
+    { "id": "meraki-manchester", "vendor": "Meraki", "name": "Manchester office",
+      "devices": [
+        { "id": "meraki-Q2XX-0001", "name": "MAN-MX75", "model": "MX75", "type": "gateway", "status": "online", "firmware": "MX 18.211", "update_available": null, "clients": null },
+        { "id": "meraki-Q2XX-0002", "name": "MAN-MR46-01", "model": "MR46", "type": "ap", "status": "online", "firmware": "MR 30.7", "update_available": null, "clients": 18 },
+        { "id": "meraki-Q2XX-0003", "name": "MAN-MR46-02", "model": "MR46", "type": "ap", "status": "online", "firmware": "MR 30.7", "update_available": null, "clients": 12 }
+      ],
+      "wifi": [
+        { "ssid": "Contoso-Corp", "enabled": true, "security": "wpa3-enterprise", "guest_isolation": false, "vlan": 10 },
+        { "ssid": "Contoso-Guest", "enabled": true, "security": "open-portal", "guest_isolation": true, "vlan": 30 },
+        { "ssid": "Printers", "enabled": true, "security": "open", "guest_isolation": false, "vlan": 40 }
+      ] },
+    { "id": "panos", "vendor": "Palo Alto", "name": "Firewalls",
+      "devices": [
+        { "id": "panos-fw-ldn", "name": "LDN-PA-440", "model": "PA-440", "type": "firewall", "status": "online", "firmware": "10.2.9", "update_available": null, "clients": null }
+      ],
+      "wifi": [] }
+  ]
+}

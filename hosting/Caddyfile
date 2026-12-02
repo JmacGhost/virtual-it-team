@@ -1,0 +1,29 @@
+# HTTPS + login in front of the Virtual IT Team. VIT_DOMAIN gets a free certificate automatically
+# (point its DNS at this server first). Upstreams default to the docker-compose service; on a plain VM
+# without Docker set VIT_OFFICE_UPSTREAM=127.0.0.1:4317 and VIT_GATEWAY_UPSTREAM=127.0.0.1:4318.
+{$VIT_DOMAIN:localhost} {
+	encode gzip
+
+	# alerts and requests from other tools: no login, but the gateway checks the webhook secret
+	@webhooks path /webhook/*
+	handle @webhooks {
+		reverse_proxy {$VIT_GATEWAY_UPSTREAM:vit:4318}
+	}
+
+	# everything else (the 3D office, ticket board, test chat): your login
+	handle {
+		basic_auth {
+			{$VIT_ADMIN_USER:admin} {$VIT_ADMIN_PASSWORD_HASH}
+		}
+		reverse_proxy {$VIT_OFFICE_UPSTREAM:vit:4317} {
+			flush_interval -1
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}

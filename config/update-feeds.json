@@ -1,0 +1,19 @@
+{
+  "_help": "Feeds the Endpoint Engineer reads for its weekly update digest. Add or remove any RSS/Atom feed. 'sofa' is the MacAdmins SOFA feed of Apple OS releases and security fixes. Microsoft 365 Message Center is added automatically when Microsoft is live.",
+  "days": 7,
+  "per_feed": 8,
+  "feeds": [
+    { "vendor": "Apple", "name": "SOFA macOS (MacAdmins)", "type": "sofa", "platform": "macOS", "url": "https://sofafeed.macadmins.io/v1/macos_data_feed.json" },
+    { "vendor": "Apple", "name": "SOFA iOS (MacAdmins)", "type": "sofa", "platform": "iOS", "url": "https://sofafeed.macadmins.io/v1/ios_data_feed.json" },
+    { "vendor": "Apple", "name": "Apple developer releases", "type": "rss", "url": "https://developer.apple.com/news/releases/rss/releases.rss" },
+    { "vendor": "Microsoft", "name": "Intune Customer Success blog", "type": "rss", "url": "https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=IntuneCustomerSuccess" },
+    { "vendor": "Microsoft", "name": "Windows IT Pro blog", "type": "rss", "url": "https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=Windows-ITPro-blog" },
+    { "vendor": "Jamf", "name": "Jamf news", "type": "rss", "url": "https://www.jamf.com/rss.xml" },
+    { "vendor": "Okta", "name": "Okta developer blog", "type": "rss", "url": "https://developer.okta.com/feed.xml" },
+    { "vendor": "MacAdmins", "name": "MacAdmins News", "type": "rss", "url": "https://www.macadmins.news/rss" },
+    { "vendor": "MacAdmins", "name": "Der Flounder", "type": "rss", "url": "https://derflounder.wordpress.com/feed/" },
+    { "vendor": "MacAdmins", "name": "Scripting OS X", "type": "rss", "url": "https://scriptingosx.com/feed/" },
+    { "vendor": "MacAdmins", "name": "Mr. Macintosh", "type": "rss", "url": "https://mrmacintosh.com/feed/" },
+    { "vendor": "Kandji", "name": "Kandji blog", "type": "rss", "url": "https://www.kandji.io/blog/rss.xml" }
+  ]
+}

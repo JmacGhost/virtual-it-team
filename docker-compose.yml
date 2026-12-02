@@ -1,0 +1,37 @@
+# Self-hosted Virtual IT Team: docker compose up -d --build   (full guide: HOSTING.md)
+# vit   = the team (office, chat/webhooks, listener). Not published to the internet directly.
+# caddy = HTTPS (automatic certificates for VIT_DOMAIN) + a login in front of the office.
+#         Only /webhook/* is open without the login; those calls need your webhook secret.
+services:
+  vit:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      OFFICE_HOST: 0.0.0.0
+      CHAT_HOST: 0.0.0.0
+    volumes:
+      - ./data:/app/data            # tickets, HR, assets, chat: back this folder up
+      - ./config:/app/config        # your mappings and connections (npm run connect edits these)
+      - ./.env:/app/.env            # your keys (npm run connect edits this)
+      - claude-home:/home/node      # Claude Code's own settings and MCP sign-ins
+    expose: ["4317", "4318"]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [vit]
+    ports: ["80:80", "443:443"]
+    environment:
+      VIT_DOMAIN: ${VIT_DOMAIN:-localhost}
+      VIT_ADMIN_USER: ${VIT_ADMIN_USER:-admin}
+      VIT_ADMIN_PASSWORD_HASH: ${VIT_ADMIN_PASSWORD_HASH:-}
+    volumes:
+      - ./hosting/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  claude-home:
+  caddy-data:
+  caddy-config:

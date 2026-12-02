@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// Onboarding integrations MCP server: HR source of truth, Firstbase, and identity + email
+// (Microsoft 365, or Okta + Google Workspace, chosen by VIT_IDENTITY_PROVIDER).
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { createHr, createFirstbase, createIdentity } from './lib.mjs';
+import { createAccess } from './access.mjs';
+import { createAssets } from './assets.mjs';
+import { createEndpoints, openEndpointProject } from './endpoints.mjs';
+import { createSso } from './sso.mjs';
+import { createLocalBackend } from '../servicedesk/backends/local.mjs';
+import { createJiraBackend } from '../servicedesk/backends/jira.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const env = process.env;
+const opts = { env, dataDir: env.SERVICEDESK_DATA_DIR || path.join(root, 'data'), configDir: env.VIT_CONFIG_DIR || path.join(root, 'config') };
+const hr = createHr(opts);
+const fb = createFirstbase(opts);
+const idp = createIdentity({ ...opts, hrLookup: (e) => hr.getPerson(e) });
+const IDP = idp.provider === 'okta' ? 'Okta' : 'Microsoft 365';
+const sdDirs = { dataDir: opts.dataDir, kbDir: env.SERVICEDESK_KB_DIR || path.join(root, 'kb') };
+const sd = env.SERVICEDESK_BACKEND === 'jira' ? createJiraBackend(env, sdDirs) : createLocalBackend(sdDirs);
+const access = createAccess({ configDir: opts.configDir, sd, idp, hr });
+const assets = createAssets({ env, dataDir: opts.dataDir, hr, firstbase: fb });
+const endpoints = createEndpoints(opts);
+const sso = createSso({ ...opts, sd, idp });
+
+const ok = (d) => ({ content: [{ type: 'text', text: JSON.stringify(d, null, 2) }] });
+const wrap = (fn) => async (a) => { try { return ok(await fn(a)); } catch (e) { return { isError: true, content: [{ type: 'text', text: String(e.message || e) }] }; } };
+const server = new McpServer({ name: 'integrations', version: '0.1.0' });
+const reg = (name, description, inputSchema, fn) => server.registerTool(name, { description, inputSchema }, wrap(fn));
+
+reg('integrations_status', 'Show which connectors are live and which are in safe mock mode.', {}, () => ({ hr: hr.mode, firstbase: fb.mode, identity_provider: idp.provider, identity: idp.mode }));
+
+// HR source of truth (virtual HR until a real HR system is connected)
+reg('hr_add_new_starter', 'Add a new starter to the HR source of truth (this is what HR would do). Emails are generated if not given. start_date is YYYY-MM-DD.', {
+  name: z.string(), department: z.string(), start_date: z.string(), job_title: z.string().optional(), manager_email: z.string().optional(),
+  country: z.string().optional(), personal_email: z.string().optional(), work_email: z.string().optional(),
+}, (a) => hr.addNewStarter(a));
+reg('hr_mark_leaving', 'Record in the HR source of truth that someone is leaving (this is what HR would do). last_day is YYYY-MM-DD.', { person: z.string().describe('HR key, work email or full name'), last_day: z.string(), reason: z.string().optional() }, ({ person, ...r }) => hr.markLeaving(person, r));
+reg('hr_list_new_hires', 'List new starters (status hired) from the HR source of truth, optionally by start date range (YYYY-MM-DD).', { from: z.string().optional(), to: z.string().optional() }, (a) => hr.listNewHires(a));
+reg('hr_list_leavers', 'List people HR has marked as leaving.', {}, () => hr.listLeavers());
+reg('hr_get_new_hire', 'Get one person from the HR source of truth by key.', { key: z.string() }, ({ key }) => hr.getPerson(key));
+reg('hr_get_person', 'Find a person in the HR source of truth by HR key, work email or full name.', { person: z.string() }, ({ person }) => hr.getPerson(person));
+reg('hr_set_status', 'Update the HR status at the end of a workflow: "active" after onboarding, "left" after offboarding.', { person: z.string(), status: z.enum(['active', 'left']) }, ({ person, status }) => (status === 'active' ? hr.markStarted(person) : hr.markLeft(person)));
+
+// Firstbase
+reg('firstbase_package_for', 'Pick the Firstbase equipment package for a department and country (from config/firstbase-packages.json).', { department: z.string(), country: z.string() }, (a) => fb.packageFor(a));
+reg('firstbase_list_packages', 'List Firstbase equipment packages.', {}, () => fb.listPackages());
+reg('firstbase_create_person', 'Register a new starter in Firstbase with an equipment package, using their HR record. Does nothing if they already exist.', { hr_key: z.string(), package_id: z.string() }, async ({ hr_key, package_id }) => fb.createPerson(hr.getPerson(hr_key), package_id));
+reg('firstbase_offboard_person', 'Start Firstbase offboarding for a leaver: Firstbase sends them a return kit for their equipment.', { person_id: z.string() }, ({ person_id }) => fb.offboardPerson(person_id));
+reg('firstbase_get_returns', "Get the status of a leaver's equipment return.", { person_id: z.string() }, ({ person_id }) => fb.getReturns(person_id));
+reg('firstbase_find_person', 'Find a Firstbase person by email.', { email: z.string() }, ({ email }) => fb.findPerson(email));
+reg('firstbase_get_orders', "Get a person's Firstbase orders: status, items, tracking and expected delivery.", { person_id: z.string() }, ({ person_id }) => fb.getOrders(person_id));
+
+// Identity provider: Microsoft 365 (Entra ID + Intune) or Okta (+ Google Workspace)
+reg('identity_find_user', `Look up a ${IDP} account by work email. Returns null if it does not exist yet.`, { email: z.string() }, ({ email }) => idp.findUser(email));
+reg('identity_add_to_role_groups', `Add a user to the ${IDP} groups approved for their department (the group mapping file only). Cannot add any other group.`, { email: z.string(), department: z.string() }, ({ email, department }) => idp.addToRoleGroups(email, department));
+reg('identity_remove_from_role_groups', `Remove a leaver from the ${IDP} groups in the department mapping.`, { email: z.string(), department: z.string() }, ({ email, department }) => idp.removeFromRoleGroups(email, department));
+reg('identity_disable_account', `Block a leaver's ${IDP} account and sign them out everywhere. In live mode this needs the allow-lock setting, otherwise a human does it.`, { email: z.string() }, ({ email }) => idp.disableAccount(email));
+reg('identity_lock_leaver', `Lock a leaver out of everything in one go (${IDP}): block sign-in, sign out every session, remove their mapped groups (shared data access) and lock their managed devices. In live mode this needs the allow-lock setting, otherwise a human does it.`, { email: z.string(), department: z.string() }, ({ email, department }) => idp.lockLeaver(email, department));
+// Endpoint management (read-only)
+reg('endpoint_inventory', 'Read the managed devices, configuration profiles, compliance policies and certificates from Intune and/or Jamf Pro (or the simulated fleet). Each item says which tool manages it.', {}, () => endpoints.inventory());
+reg('endpoint_review', 'Review endpoint management: configurations nobody uses, devices not checking in, out-of-date settings and OS versions, Apple devices missing security fixes (MacAdmins SOFA), unencrypted devices, expiring certificates. Read-only.', {}, () => endpoints.review());
+reg('endpoint_updates', 'The weekly update digest: Apple OS releases and actively exploited fixes (SOFA), plus recent posts from Microsoft (Intune, Windows, Message Center), Jamf, Okta, Kandji and MacAdmins feeds (config/update-feeds.json). Read-only.', { days: z.number().int().min(1).max(31).default(7) }, ({ days }) => endpoints.updates({ days }));
+reg('endpoint_open_project', 'Run the review and put the findings on one project ticket with a checklist (a subtask per item) for a person to work. Re-running only adds new items. skip_keys leaves out findings you judged not worth doing. extra_items adds things to do that you found in the update feeds (each with a short key, e.g. the post or release, a title, the detail with its link, and the action).', {
+  skip_keys: z.array(z.string()).default([]), owner: z.string().default('it-admin'),
+  extra_items: z.array(z.object({ key: z.string(), title: z.string(), detail: z.string(), action: z.string(), area: z.string().default('Vendor update') })).default([]),
+}, async ({ skip_keys, owner, extra_items }) => {
+  const r = await endpoints.review();
+  const extra = extra_items.map((x) => ({ ...x, key: `news:${x.key}` }));
+  return { review: { source: r.source, counts: r.counts }, ...(await openEndpointProject(sd, { findings: [...r.findings.filter((f) => !skip_keys.includes(f.key)), ...extra], owner })) };
+});
+reg('integrations_endpoint_mode', 'Show whether endpoint data is live (Intune and/or Jamf Pro) or simulated.', {}, () => ({ endpoints: endpoints.mode }));
+
+// IT asset register
+reg('assets_list', 'List assets in the register, optionally for one person (email, HR key or name) or one status. Shows age and whether a refresh is due.', { person: z.string().optional(), status: z.string().optional() }, (a) => assets.list(a));
+reg('assets_review', 'Housekeeping report: devices due a refresh (3+ years), broken, missing details, still held by leavers, and spares.', {}, () => assets.review());
+reg('assets_update', 'Update an asset (assigned_to, status, notes, serial, purchase_date, model, type). Never deletes. Link the ticket.', { asset_id: z.string(), changes: z.record(z.any()), ticket_id: z.string().optional() }, (a) => assets.update(a));
+reg('assets_add', 'Add a device to the register.', { type: z.string(), model: z.string(), serial: z.string().optional(), assigned_to: z.string().optional(), purchase_date: z.string().optional() }, (a) => assets.add(a));
+reg('assets_request_replacement', 'Replace a broken, lost or out-of-date (3+ years) device. In simulation it places a Firstbase replacement order; with real Firstbase it stops for a human to approve the cost.', { asset_id: z.string(), reason: z.enum(['broken', 'lost', 'refresh']), ticket_id: z.string().optional() }, (a) => assets.requestReplacement(a));
+
+// Access requests (apps and groups), approved by the requester's manager
+reg('access_list_requestable', 'List the apps and groups people can request, and who approves each.', {}, () => access.listRequestable());
+reg('access_request_approval', "Start an access request on a ticket: checks the item is requestable, finds the approver (the requester's manager in HR, or a named person) and asks them. The approver is messaged automatically.", { ticket_id: z.string(), requester: z.string().describe('Requester work email or HR key'), access: z.string().describe('Exact name from access_list_requestable') }, (a) => access.requestApproval(a));
+reg('access_approval_status', "Check the approver's answer on an access-request ticket: pending, approved, rejected or granted.", { ticket_id: z.string() }, (a) => access.approvalStatus(a));
+reg('access_grant', `Grant the requested access in ${IDP} once the approver has replied approve on the ticket. Refuses anything not approved.`, { ticket_id: z.string() }, (a) => access.grant(a));
+reg('access_record_rejection', 'Record that the approver rejected the request.', { ticket_id: z.string() }, (a) => access.reject(a));
+
+// SSO app setup: staged behind a test user, released only after the requester's approval
+reg('sso_stage_app', `Set up single sign-on for an app in ${IDP} from its admin guide, staged: the app is created hidden and assigned ONLY to a new test group with a test user (sso-test-<app>@domain) for the requester. Opens a project ticket with check-and-pass subtasks and the values to paste into the app. Nobody else gets it until release.`, {
+  ticket_id: z.string(), app_name: z.string(), protocol: z.enum(['saml', 'oidc']),
+  saml: z.object({ acs_url: z.string(), entity_id: z.string(), nameid_format: z.string().optional(), relay_state: z.string().optional(), logout_url: z.string().optional(), attributes: z.array(z.object({ name: z.string(), value: z.string().describe('e.g. user.email, user.firstName') })).default([]) }).optional(),
+  oidc: z.object({ redirect_uris: z.array(z.string()), logout_uris: z.array(z.string()).optional(), login_url: z.string().optional() }).optional(),
+  guide_url: z.string().optional(), release_groups: z.array(z.string()).default([]).describe('Groups that should get the app once released'), notes: z.string().optional(),
+}, (a) => sso.stage(a));
+reg('sso_status', 'Show a staged or released SSO app: values, test group, test user, project ticket.', { app: z.string() }, (a) => sso.status(a));
+reg('sso_list', 'List SSO apps set up by the team and their status.', {}, () => sso.list());
+reg('sso_release_status', 'Has the requester replied "approve release" on the ticket? pending, approved, rejected or released.', { app: z.string() }, (a) => sso.releaseStatus(a));
+reg('sso_release', `Release a staged SSO app to its real groups in ${IDP} and disable the test user. Refuses unless the requester replied "approve release" on the ticket.`, { app: z.string(), groups: z.array(z.string()).optional() }, (a) => sso.release(a));
+reg('integrations_sso_mode', 'Show whether SSO setup is live or simulated, and whether live changes are switched on.', {}, () => ({ sso: sso.mode }));
+
+reg(
+  'send_template_email',
+  `Send an approved email template (from ${idp.provider === 'okta' ? 'Gmail' : 'Outlook'}) to a starter, leaver or their manager. The address comes from their HR record, never from free text.`,
+  {
+    template: z.enum(['device-choice', 'device-shipped', 'welcome-ready', 'leaver-equipment-return', 'leaver-manager-complete']),
+    hr_key: z.string(),
+    to: z.enum(['personal_email', 'work_email', 'manager_email']).default('personal_email'),
+    vars: z.record(z.any()).default({}),
+    ticket_id: z.string().optional(),
+  },
+  async ({ template, hr_key, to, vars, ticket_id }) => {
+    const h = hr.getPerson(hr_key);
+    const address = h[to];
+    if (!address) throw new Error(`New starter has no ${to} in HR`);
+    const first_name = h.first_name || h.name.split(' ')[0];
+    return idp.sendTemplateEmail({ template, to: address, ticketId: ticket_id, vars: { first_name, name: h.name, start_date: h.start_date, last_day: h.last_day, work_email: h.work_email, portal_url: fb.portalUrl, ...vars } });
+  }
+);
+
+await server.connect(new StdioServerTransport());

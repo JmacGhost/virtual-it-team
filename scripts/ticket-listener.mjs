@@ -1,0 +1,237 @@
+#!/usr/bin/env node
+// Ticket listener: wakes the agents as soon as work arrives, so nobody has to ask.
+//  - New service-desk tickets  -> Help Desk Triage (Haiku, low effort) triages and routes each one.
+//  - A user replies on a ticket -> the agent who owns it picks the conversation up again and answers.
+//  - New joiners/leavers in HR -> the Onboarding Coordinator starts their workflow straight away.
+//  - Every WORKFLOW_EVERY_MIN  -> one workflow pass, to move waiting steps along (orders shipping, returns).
+//  - Every SUPERVISE_EVERY_MIN -> the Help Desk Lead reviews open tickets: right owner, not stuck, human needed?
+//  - Every VIT_ASSET_REVIEW_EVERY_HOURS (weekly) -> the IT Asset Manager reviews the asset register.
+//  - Every VIT_ENDPOINT_REVIEW_EVERY_HOURS (weekly) -> the Endpoint Engineer reviews devices and configurations.
+//  - Every VIT_NETWORK_REVIEW_EVERY_HOURS (weekly) -> the Network Engineer checks every site and its Wi-Fi.
+//
+// Usage:  npm run listen            (runs until stopped; load your .env first)
+//         npm run listen -- --once  (one check, then exit)
+//         npm run listen -- --dry-run --once  (show what it would start, start nothing)
+// It also starts the chat + webhook gateway (chat/gateway.mjs) unless CHAT_GATEWAY=off.
+// Jobs run side by side (VIT_LISTEN_MAX_PARALLEL at once) and never two at once on the same ticket.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
+import { createJiraBackend } from '../mcp/servicedesk/backends/jira.mjs';
+import { findTicketWork } from '../mcp/servicedesk/conversation.mjs';
+import { createGateway } from '../chat/gateway.mjs';
+import { createHr } from '../mcp/integrations/lib.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const env = process.env;
+const args = new Set(process.argv.slice(2));
+const ONCE = args.has('--once');
+const DRY = args.has('--dry-run');
+const POLL_SEC = Number(env.VIT_LISTEN_INTERVAL_SEC || 60);
+const WORKFLOW_EVERY_MIN = Number(env.VIT_WORKFLOW_EVERY_MIN || 15);
+const SUPERVISE_EVERY_MIN = Number(env.VIT_SUPERVISE_EVERY_MIN || 30);
+const MAX_PARALLEL = Number(env.VIT_LISTEN_MAX_PARALLEL || 3);
+const dataDir = env.SERVICEDESK_DATA_DIR || path.join(root, 'data');
+const stateFile = path.join(dataDir, 'listener-state.json');
+const OFFICE_URL = env.OFFICE_URL || 'http://localhost:4317';
+
+const readState = () => { let s; try { s = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { s = {}; } return { tickets: [], people: [], replies: {}, lastWorkflowRun: 0, ...s }; };
+const writeState = (s) => { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(s, null, 2)); };
+const log = (...m) => console.log(new Date().toLocaleTimeString(), ...m);
+const office = (agent, status, text) => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'status', agent, status, text }) }).catch(() => {});
+
+// ---- the service desk ----
+const isJira = (env.SERVICEDESK_BACKEND || 'local') === 'jira';
+const sd = isJira ? createJiraBackend(env, { dataDir, kbDir: path.join(root, 'kb') }) : createLocalBackend({ dataDir, kbDir: path.join(root, 'kb') });
+
+// Jira: tickets people raise in Jira itself (not made by the agents) also count as new.
+async function newJiraTickets() {
+  const auth = 'Basic ' + Buffer.from(`${env.JIRA_EMAIL}:${env.JIRA_API_TOKEN}`).toString('base64');
+  const jql = `project = "${env.JIRA_PROJECT_KEY}" AND statusCategory = "To Do" AND issuetype not in subTaskIssueTypes() AND (labels is EMPTY OR labels != "virtual-it-team") AND created >= -7d ORDER BY created ASC`;
+  const res = await fetch(`${env.JIRA_BASE_URL.replace(/\/$/, '')}/rest/api/3/search/jql`, {
+    method: 'POST', headers: { authorization: auth, accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify({ jql, maxResults: 50, fields: ['summary'] }),
+  });
+  if (!res.ok) throw new Error(`Jira search failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  return (await res.json()).issues.map((i) => ({ kind: 'new', ticket: { id: i.key, summary: i.fields.summary } }));
+}
+
+// ---- running an agent ----
+let running = 0;
+// Vendors' own MCP servers (config/extra-mcp-servers.json): only their listed read-only tools are allowed.
+function extraTools() {
+  try {
+    const x = JSON.parse(fs.readFileSync(path.join(root, 'config/extra-mcp-servers.json'), 'utf8')).servers || {};
+    return Object.entries(x).filter(([, s]) => s.enabled).flatMap(([n, s]) => (s.allow === '*' ? [`mcp__${n}`] : (s.allow || []).map((t) => `mcp__${n}__${t}`)));
+  } catch { return []; }
+}
+function runClaude(label, agent, prompt, effort) {
+  const cmd = ['-p', prompt, '--agent', agent, '--allowedTools', 'mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'];
+  if (effort) cmd.push('--effort', effort);
+  if (DRY) { log(`[dry-run] would start ${agent}: ${label}`); return Promise.resolve(0); }
+  running++;
+  log(`starting ${agent}: ${label}`);
+  return new Promise((resolve) => {
+    const p = spawn(env.CLAUDE_BIN || 'claude', cmd, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], env });
+    p.on('error', (e) => { log(`could not start claude: ${e.message}`); running--; resolve(1); });
+    p.on('exit', (code) => { running--; log(`${agent} finished ${label} (exit ${code})`); resolve(code); });
+  });
+}
+
+// ---- job queue: up to MAX_PARALLEL at once, one at a time per ticket ----
+const queue = [];
+const busyTickets = new Set();
+let active = 0;
+function enqueue(job) { queue.push(job); pump(); }
+function pump() {
+  while (active < MAX_PARALLEL) {
+    const i = queue.findIndex((j) => !j.ticket || !busyTickets.has(j.ticket));
+    if (i < 0) return;
+    const job = queue.splice(i, 1)[0];
+    active++;
+    if (job.ticket) busyTickets.add(job.ticket);
+    job.run().finally(() => { active--; if (job.ticket) busyTickets.delete(job.ticket); pump(); });
+  }
+}
+const queued = (ticket) => busyTickets.has(ticket) || queue.some((j) => j.ticket === ticket);
+
+async function check() {
+  const state = readState();
+  let n = 0;
+
+  // 1. new tickets -> triage; user replies -> the agent who owns the ticket
+  try {
+    const work = [...(isJira ? await newJiraTickets() : []), ...(await findTicketWork(sd, state))];
+    for (const w of work) {
+      const t = w.ticket;
+      if (queued(t.id)) continue; // already being worked: pick the reply up on the next check
+      if (w.kind === 'new') {
+        if (state.tickets.includes(t.id)) continue;
+        state.tickets.push(t.id);
+        office('help-desk-triage', 'briefing', `New ticket ${t.id}: ${t.summary}`);
+        enqueue({ ticket: t.id, run: () => runClaude(t.id, 'help-desk-triage', `New ticket ${t.id} has arrived: "${t.summary}". Triage it and route it, following your instructions.`, 'low') });
+      } else {
+        state.replies[t.id] = w.comment.at;
+        office(w.agent, 'briefing', `${t.id}: the user replied`);
+        enqueue({ ticket: t.id, run: () => runClaude(`${t.id} (user replied)`, w.agent,
+          `The user replied on ticket ${t.id} ("${t.summary}", status ${t.status}): "${w.comment.body.slice(0, 1500)}". ` +
+          'Read the ticket and all its comments, then carry on helping them: answer with a public comment (user-comms skill, at most two steps or questions). ' +
+          'If you need more from them, set the status to waiting_on_user. If it was resolved but they say it still doesn\'t work, set it back to in_progress and keep going. ' +
+          'If they confirm it\'s fixed, thank them and set the status to closed. Escalate to help-desk-lead if you are stuck.', 'medium') });
+      }
+      n++;
+    }
+  } catch (e) { log(`ticket check failed: ${e.message}`); }
+
+  // 2. new joiners/leavers in HR -> start their workflow now; otherwise a regular pass for waiting steps
+  let peopleChanged = false;
+  try {
+    const hr = createHr({ env, dataDir });
+    for (const p of [...hr.listNewHires(), ...hr.listLeavers()]) {
+      const key = `${p.key}:${p.status}`;
+      if (!state.people.includes(key)) { state.people.push(key); peopleChanged = true; office('onboarding-coordinator', 'briefing', `${p.status === 'leaving' ? 'Leaver' : 'New starter'} in HR: ${p.name}`); }
+    }
+  } catch (e) { log(`HR check failed: ${e.message}`); }
+  const due = Date.now() - (state.lastWorkflowRun || 0) > WORKFLOW_EVERY_MIN * 60000;
+  if ((peopleChanged || due) && !queued('workflows')) {
+    state.lastWorkflowRun = Date.now();
+    enqueue({ ticket: 'workflows', run: () => runClaude(peopleChanged ? 'new HR changes' : 'scheduled pass', 'onboarding-coordinator',
+      'Run the onboarding and offboarding workflows now, following the onboarding-workflow skill. Hand steps that run at the same time to their agents together. Finish with a short report.') });
+    n++;
+  }
+  // 2b. senior IT decided a change request -> wake the agent that raised it, so the work carries on (or stops)
+  try {
+    state.changes = state.changes || {};
+    const decided = (await sd.search({ limit: 100 })).filter((t) => t.type === 'change' && t.meta?.change?.decision && !state.changes[t.id]);
+    for (const t of decided) {
+      const c = t.meta.change, agent = c.requested_by || 'help-desk-lead';
+      state.changes[t.id] = c.decision;
+      office(agent, 'briefing', `Senior IT ${c.decision} change ${t.id}`);
+      enqueue({ ticket: c.related_ticket || t.id, run: () => runClaude(`${t.id} ${c.decision}`, agent,
+        `Senior IT (${c.decided_by}) ${c.decision} change request ${t.id} ("${t.summary}")${c.related_ticket ? ` raised from ${c.related_ticket}` : ''}${c.reason ? `. Reason: ${c.reason}` : ''}. ` +
+        'Read both tickets. If approved, carry on with only what the change request described, within your own rules, and update the original ticket. ' +
+        'If rejected, don\'t make the change: tell the requester kindly on the original ticket and suggest what they can do instead.', 'low') });
+      n++;
+    }
+  } catch (e) { log(`change check failed: ${e.message}`); }
+  // 3. the Help Desk Lead reviews the desk: right owners, nothing stuck, humans brought in when needed
+  if (SUPERVISE_EVERY_MIN > 0 && Date.now() - (state.lastSupervision || 0) > SUPERVISE_EVERY_MIN * 60000 && !queued('supervision')) {
+    try {
+      const open = (await sd.search({ limit: 100 })).filter((t) => !t.parent && ['new', 'triaged', 'in_progress', 'waiting_on_user', 'escalated'].includes(t.status) && !['onboarding', 'offboarding', 'workflow', 'subtask', 'project', 'change'].includes(t.type));
+      if (open.length) {
+        state.lastSupervision = Date.now();
+        office('help-desk-lead', 'briefing', `Reviewing ${open.length} open ticket(s)`);
+        enqueue({ ticket: 'supervision', run: () => runClaude('desk review', 'help-desk-lead',
+          `Do a supervision pass of the help desk now, following your instructions. There are ${open.length} open tickets. Check each has the right owner, is moving, and goes to a human when it should. Finish with a short report.`, 'low') });
+        n++;
+      }
+    } catch (e) { log(`supervision check failed: ${e.message}`); }
+  }
+  // 4. the IT Asset Manager reviews the asset register (refresh due, broken, missing details, leavers' devices)
+  const ASSET_EVERY_H = Number(env.VIT_ASSET_REVIEW_EVERY_HOURS || 168);
+  if (ASSET_EVERY_H > 0 && Date.now() - (state.lastAssetReview || 0) > ASSET_EVERY_H * 3600e3 && !queued('assets')) {
+    state.lastAssetReview = Date.now();
+    office('it-asset-manager', 'briefing', 'Reviewing the asset register');
+    enqueue({ ticket: 'assets', run: () => runClaude('asset review', 'it-asset-manager', 'Review the asset register now, following your instructions (assets_review). Finish with a short report.', 'low') });
+    n++;
+  }
+  // 5. the Endpoint Engineer reviews device management and opens a project checklist for a person
+  const EP_EVERY_H = Number(env.VIT_ENDPOINT_REVIEW_EVERY_HOURS || 168);
+  if (EP_EVERY_H > 0 && Date.now() - (state.lastEndpointReview || 0) > EP_EVERY_H * 3600e3 && !queued('endpoints')) {
+    state.lastEndpointReview = Date.now();
+    office('endpoint-engineer', 'briefing', 'Reviewing devices and configurations');
+    enqueue({ ticket: 'endpoints', run: () => runClaude('endpoint review', 'endpoint-engineer', 'Do your endpoint review now, following your instructions. Finish with a short report.', 'low') });
+    n++;
+  }
+  // 6. the Network Engineer checks every site (offline devices, firmware, Wi-Fi security) and adds work to a checklist
+  const NET_EVERY_H = Number(env.VIT_NETWORK_REVIEW_EVERY_HOURS || 168);
+  if (NET_EVERY_H > 0 && Date.now() - (state.lastNetworkReview || 0) > NET_EVERY_H * 3600e3 && !queued('network')) {
+    state.lastNetworkReview = Date.now();
+    office('network-engineer', 'briefing', 'Checking sites and Wi-Fi');
+    enqueue({ ticket: 'network', run: () => runClaude('network review', 'network-engineer', 'Do your network review now, following your instructions. Finish with a short report.', 'low') });
+    n++;
+  }
+  // 7. security: the Head of Security's weekly threat briefing, the Security Engineer's weekly posture review
+  const SEC_DIGEST_H = Number(env.VIT_SECURITY_BRIEFING_EVERY_HOURS || 168);
+  if (SEC_DIGEST_H > 0 && Date.now() - (state.lastSecurityBriefing || 0) > SEC_DIGEST_H * 3600e3 && !queued('sec-briefing')) {
+    state.lastSecurityBriefing = Date.now();
+    office('head-of-security', 'briefing', 'Reading this week\'s threat landscape');
+    enqueue({ ticket: 'sec-briefing', run: () => runClaude('threat briefing', 'head-of-security', 'Do your weekly threat briefing now, following your instructions. Finish with a short report.', 'low') });
+    n++;
+  }
+  const SEC_POSTURE_H = Number(env.VIT_SECURITY_REVIEW_EVERY_HOURS || 168);
+  if (SEC_POSTURE_H > 0 && Date.now() - (state.lastSecurityReview || 0) > SEC_POSTURE_H * 3600e3 && !queued('sec-posture')) {
+    state.lastSecurityReview = Date.now();
+    office('security-engineer', 'briefing', 'Reviewing security posture');
+    enqueue({ ticket: 'sec-posture', run: () => runClaude('security posture review', 'security-engineer', 'Do your weekly security posture review now, following your instructions. Finish with a short report.', 'low') });
+    n++;
+  }
+  state.tickets = state.tickets.slice(-2000);
+  if (!DRY) writeState(state); // a dry run changes nothing
+  return n;
+}
+
+log(`Ticket listener on (${env.SERVICEDESK_BACKEND || 'local'} service desk). Checking every ${POLL_SEC}s${DRY ? ', dry run' : ''}.`);
+if (!ONCE && !DRY && env.CHAT_GATEWAY !== 'off') {
+  // a chat or webhook message starts the agents straight away instead of waiting for the next check
+  let soon = null;
+  const wake = () => { clearTimeout(soon); soon = setTimeout(() => tick(), 300); };
+  await createGateway({ env, sd, dataDir, log, onMessage: wake, office: (e) => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'chat', ...e }) }).catch(() => {}) }).start();
+}
+let checking = false;
+let again = false;
+const tick = async () => {
+  if (checking) { again = true; return; } // checks are quick; agents keep running in the background between checks
+  checking = true;
+  try {
+    const n = await check();
+    if (ONCE) {
+      while (active || queue.length) await new Promise((r) => setTimeout(r, 200));
+      log(`done: ${n} job(s)`); process.exit(0);
+    }
+  } finally { checking = false; if (again) { again = false; setTimeout(() => tick(), 0); } }
+};
+await tick();
+if (!ONCE) setInterval(tick, POLL_SEC * 1000);

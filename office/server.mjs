@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// Live office for the Virtual IT Team. No dependencies.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+const PORT = Number(process.env.OFFICE_PORT || 4317);
+const HOST = process.env.OFFICE_HOST || '127.0.0.1';
+const TICKETS = process.env.SERVICEDESK_DATA_DIR
+  ? path.join(process.env.SERVICEDESK_DATA_DIR, 'tickets.json')
+  : path.join(root, 'data', 'tickets.json');
+const STATUSES = ['idle', 'briefing', 'working', 'reporting', 'done', 'meeting', 'problem'];
+
+const team = JSON.parse(fs.readFileSync(path.join(here, 'team.json'), 'utf8'));
+const agents = new Map();
+for (const d of team.departments)
+  for (const a of d.agents)
+    agents.set(a.id, { ...a, department: d.id, role: a.role || readRole(a.id), status: 'idle', activity: [] });
+
+const feed = [];
+const clients = new Set();
+
+function readRole(id) {
+  const f = path.join(root, '.claude', 'agents', `${id}.md`);
+  if (!fs.existsSync(f)) return 'Planned role, not built yet.';
+  const m = fs.readFileSync(f, 'utf8').match(/^description:\s*(.+)$/m);
+  return m ? m[1].trim() : '';
+}
+function tickets() {
+  try {
+    return JSON.parse(fs.readFileSync(TICKETS, 'utf8')).tickets.map(({ comments, ...t }) => ({ ...t, comment_count: comments.length }));
+  } catch {
+    return [];
+  }
+}
+function state() {
+  return { company: team.company, departments: team.departments.map((d) => ({ id: d.id, name: d.name, color: d.color })), agents: [...agents.values()], feed: feed.slice(-100), tickets: tickets() };
+}
+function broadcast() {
+  const data = `data: ${JSON.stringify(state())}\n\n`;
+  for (const res of clients) res.write(data);
+}
+
+function applyEvent(ev) {
+  const at = new Date().toISOString();
+  if (ev.type === 'status') {
+    let a = agents.get(ev.agent);
+    if (!a) {
+      a = { id: ev.agent, name: ev.agent, emoji: '🤖', department: 'helpdesk', role: readRole(ev.agent), status: 'idle', activity: [] };
+      agents.set(ev.agent, a);
+    }
+    if (STATUSES.includes(ev.status)) a.status = ev.status;
+    if (ev.text) {
+      a.activity.push({ at, text: ev.text });
+      a.activity = a.activity.slice(-20);
+    }
+    feed.push({ at, agent: a.id, status: a.status, text: ev.text || a.status });
+  } else if (ev.type === 'ticket') {
+    const t = ev.ticket;
+    feed.push({ at, agent: t.assignee, status: 'ticket', text: `${t.id} ${ev.action}: ${t.summary} [${t.priority} · ${t.status}]` });
+    const assignee = agents.get(t.assignee);
+    if (assignee && t.priority === 'P1' && !['resolved', 'closed'].includes(t.status)) assignee.status = 'problem';
+  } else if (ev.type === 'workflow') {
+    const w = ev.workflow;
+    const text = w.complete ? `${w.ticket.id} ${w.ticket.summary}: COMPLETE` : `${w.ticket.id} ${w.progress}: ${w.current_step?.title} (${ev.action.replace('_', ' ')})`;
+    feed.push({ at, agent: w.current_step?.agent || 'onboarding-coordinator', status: 'workflow', text });
+    if (w.complete) { const a = agents.get('onboarding-coordinator'); if (a) a.status = 'done'; }
+  } else if (ev.type === 'comment') {
+    const c = ev.comment || {};
+    const author = String(c.author || '');
+    const fromUser = author.startsWith('user:') || author.includes('@');
+    const short = (s) => (s.length > 160 ? s.slice(0, 157) + '…' : s);
+    if (fromUser) {
+      feed.push({ at, agent: author.replace(/^user:/, ''), status: 'comment', text: `💬 ${ev.ticketId}: ${short(String(c.body || ''))}` });
+    } else if (c.visibility === 'public' && agents.has(author)) {
+      // an agent talking to the user: show it as a speech bubble over their head
+      const a = agents.get(author);
+      a.status = 'reporting';
+      a.activity.push({ at, text: `💬 ${short(String(c.body || ''))}` });
+      a.activity = a.activity.slice(-20);
+      feed.push({ at, agent: author, status: 'comment', text: `replied on ${ev.ticketId}: ${short(String(c.body || ''))}` });
+    } else {
+      feed.push({ at, agent: author, status: 'comment', text: `${ev.ticketId} ${c.visibility || 'internal'} note` });
+    }
+  }
+  if (feed.length > 500) feed.splice(0, feed.length - 500);
+  broadcast();
+}
+
+// Reflect ticket file changes made by any process.
+let lastMtime = 0;
+setInterval(() => {
+  try {
+    const m = fs.statSync(TICKETS).mtimeMs;
+    if (m !== lastMtime) {
+      lastMtime = m;
+      broadcast();
+    }
+  } catch {}
+}, 1500);
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.png': 'image/png', '.json': 'application/json' };
+const THREE_DIR = path.join(root, 'node_modules', 'three');
+
+// The test chat lives in the chat gateway (started by npm run listen); the office page talks to it through here.
+const CHAT_URL = process.env.CHAT_URL || `http://127.0.0.1:${process.env.CHAT_PORT || 4318}`;
+async function proxyChat(req, res, url) {
+  try {
+    let body;
+    if (req.method === 'POST') { body = ''; for await (const c of req) { body += c; if (body.length > 64e3) return res.writeHead(413).end(); } }
+    const r = await fetch(CHAT_URL + url.pathname.replace(/^\/chat/, '') + url.search, { method: req.method, headers: { 'content-type': 'application/json' }, body });
+    res.writeHead(r.status, { 'content-type': 'application/json' });
+    res.end(await r.text());
+  } catch {
+    res.writeHead(503, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: 'The chat is off. Start it with: npm run listen' }));
+  }
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  if (url.pathname === '/chat/api/messages' || url.pathname === '/chat/api/people' || (req.method === 'POST' && url.pathname === '/chat/api/send')) return proxyChat(req, res, url);
+  if (req.method === 'POST' && url.pathname === '/events') {
+    let body = '';
+    req.on('data', (c) => {
+      body += c;
+      if (body.length > 1e6) req.destroy();
+    });
+    req.on('end', () => {
+      try {
+        applyEvent(JSON.parse(body));
+        res.writeHead(204).end();
+      } catch (e) {
+        res.writeHead(400).end(String(e.message));
+      }
+    });
+    return;
+  }
+  if (url.pathname === '/api/state') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify(state()));
+  }
+  if (url.pathname === '/api/stream') {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+    res.write(`data: ${JSON.stringify(state())}\n\n`);
+    clients.add(res);
+    req.on('close', () => clients.delete(res));
+    return;
+  }
+  // three.js from node_modules, for the 3D office
+  if (url.pathname.startsWith('/vendor/three/')) {
+    const f = path.join(THREE_DIR, path.normalize(decodeURIComponent(url.pathname.slice('/vendor/three/'.length))).replace(/^(\.\.[/\\])+/, ''));
+    if (!f.startsWith(THREE_DIR) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return res.writeHead(404).end('Not found');
+    res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'max-age=86400' });
+    return fs.createReadStream(f).pipe(res);
+  }
+  const rel = url.pathname === '/' ? '3d.html' : url.pathname === '/2d' ? 'index.html' : decodeURIComponent(url.pathname);
+  const file = path.join(here, 'public', path.normalize(rel).replace(/^(\.\.[/\\])+/, ''));
+  if (!file.startsWith(path.join(here, 'public')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end('Not found');
+  res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': file.includes(`${path.sep}models${path.sep}`) ? 'max-age=86400' : 'no-store' });
+  fs.createReadStream(file).pipe(res);
+});
+
+server.listen(PORT, HOST, () => console.log(`Virtual IT Team office: http://${HOST}:${PORT}`));

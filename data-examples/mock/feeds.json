@@ -1,0 +1,201 @@
+{
+ "_help": "Simulated update feeds, used when the real ones can't be reached (offline or in tests). Dates are days ago.",
+ "sofa": {
+  "macOS": {
+   "majors": [
+    {
+     "major": "27",
+     "name": "macOS 27",
+     "latest": "27.2.1",
+     "released_days_ago": 5,
+     "releases": [
+      {
+       "version": "27.2.1",
+       "released_days_ago": 5,
+       "cves": 8,
+       "exploited": [
+        "CVE-2026-0001"
+       ]
+      },
+      {
+       "version": "27.2",
+       "released_days_ago": 37,
+       "cves": 274,
+       "exploited": []
+      },
+      {
+       "version": "27.0.1",
+       "released_days_ago": 65,
+       "cves": 0,
+       "exploited": []
+      },
+      {
+       "version": "27.0",
+       "released_days_ago": 80,
+       "cves": 120,
+       "exploited": [
+        "CVE-2026-0002"
+       ]
+      }
+     ]
+    },
+    {
+     "major": "26",
+     "name": "macOS 26",
+     "latest": "26.7.3",
+     "released_days_ago": 5,
+     "releases": [
+      {
+       "version": "26.7.3",
+       "released_days_ago": 5,
+       "cves": 9,
+       "exploited": [
+        "CVE-2026-0001"
+       ]
+      },
+      {
+       "version": "26.7.2",
+       "released_days_ago": 37,
+       "cves": 150,
+       "exploited": []
+      },
+      {
+       "version": "26.6",
+       "released_days_ago": 90,
+       "cves": 60,
+       "exploited": []
+      }
+     ]
+    },
+    {
+     "major": "15",
+     "name": "macOS 15",
+     "latest": "15.8.3",
+     "released_days_ago": 5,
+     "releases": [
+      {
+       "version": "15.8.3",
+       "released_days_ago": 5,
+       "cves": 9,
+       "exploited": [
+        "CVE-2026-0001"
+       ]
+      },
+      {
+       "version": "15.8.2",
+       "released_days_ago": 37,
+       "cves": 120,
+       "exploited": []
+      }
+     ]
+    },
+    {
+     "major": "13",
+     "name": "macOS 13",
+     "latest": "13.7.8",
+     "released_days_ago": 470,
+     "releases": [
+      {
+       "version": "13.7.8",
+       "released_days_ago": 470,
+       "cves": 20,
+       "exploited": [
+        "CVE-2025-0003"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "iOS": {
+   "majors": [
+    {
+     "major": "27",
+     "name": "iOS 27",
+     "latest": "27.2.1",
+     "released_days_ago": 5,
+     "releases": [
+      {
+       "version": "27.2.1",
+       "released_days_ago": 5,
+       "cves": 6,
+       "exploited": [
+        "CVE-2026-0004"
+       ]
+      },
+      {
+       "version": "27.1",
+       "released_days_ago": 50,
+       "cves": 40,
+       "exploited": []
+      }
+     ]
+    },
+    {
+     "major": "18",
+     "name": "iOS 18",
+     "latest": "18.7.9",
+     "released_days_ago": 205,
+     "releases": [
+      {
+       "version": "18.7.9",
+       "released_days_ago": 205,
+       "cves": 10,
+       "exploited": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "news": [
+  {
+   "vendor": "Apple",
+   "feed": "Apple developer releases",
+   "title": "macOS 27.2.1 (26B8132)",
+   "link": "https://developer.apple.com/news/releases/",
+   "summary": "Security update for macOS 27.",
+   "days_ago": 2
+  },
+  {
+   "vendor": "Microsoft",
+   "feed": "Intune Customer Success blog",
+   "title": "Plan for change: Intune ending support for an older macOS version",
+   "link": "https://techcommunity.microsoft.com/",
+   "summary": "Devices on the oldest supported macOS must update before the next Company Portal release.",
+   "days_ago": 3
+  },
+  {
+   "vendor": "Microsoft",
+   "feed": "Windows IT Pro blog",
+   "title": "Windows monthly security update and hotpatch notes",
+   "link": "https://techcommunity.microsoft.com/",
+   "summary": "This month's cumulative update and known issues.",
+   "days_ago": 1
+  },
+  {
+   "vendor": "Jamf",
+   "feed": "Jamf news",
+   "title": "Jamf Pro release: new DDM software update options",
+   "link": "https://www.jamf.com/",
+   "summary": "New declarative software update settings and blueprint changes.",
+   "days_ago": 4
+  },
+  {
+   "vendor": "Okta",
+   "feed": "Okta developer blog",
+   "title": "Okta Device Access and Desktop MFA changes",
+   "link": "https://developer.okta.com/",
+   "summary": "Changes to Desktop MFA for macOS and Windows.",
+   "days_ago": 5
+  },
+  {
+   "vendor": "MacAdmins",
+   "feed": "MacAdmins News",
+   "title": "This week in Mac admin: Platform SSO and FileVault changes",
+   "link": "https://www.macadmins.news/",
+   "summary": "Weekly roundup for Mac admins.",
+   "days_ago": 2
+  }
+ ]
+}

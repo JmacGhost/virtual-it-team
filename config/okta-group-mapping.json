@@ -1,0 +1,10 @@
+{
+  "_help": "Used when VIT_IDENTITY_PROVIDER=okta. The only Okta groups agents may add people to. Use the group id from Okta Admin > Directory > Groups (the 00g... id in the URL). Google Workspace groups follow if you push Okta groups to Google.",
+  "all_staff": [
+    { "id": "REPLACE-okta-all-staff-group-id", "name": "All Staff" }
+  ],
+  "departments": {
+    "Engineering": [{ "id": "REPLACE-okta-engineering-group-id", "name": "Engineering" }],
+    "Sales": [{ "id": "REPLACE-okta-sales-group-id", "name": "Sales Team" }]
+  }
+}

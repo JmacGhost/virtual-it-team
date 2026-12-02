@@ -1,0 +1,8 @@
+{
+  "_help": "What 'up to date' means for the Endpoint Engineer's review. Change these to match your standards.",
+  "stale_after_days": 14,
+  "unused_after_days": 30,
+  "review_policies_older_than_days": 365,
+  "minimum_os": { "Windows": "10.0.22631", "macOS": "14.0", "iOS": "17.0", "Android": "14" },
+  "certificate_warning_days": 30
+}

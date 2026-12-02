@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Virtual IT Team — 3D Office</title>
+<link rel="stylesheet" href="/office3d.css" />
+<script type="importmap">
+{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="scene"></div>
+<header class="glass">
+  <div class="brand"><span class="logo">VIT</span><b id="company">Virtual IT Team</b><span id="live" class="pill">● Connecting</span></div>
+  <nav>
+    <button id="btn-board">📋 Tickets</button>
+    <button id="btn-demo">▶ Onboarding demo</button>
+    <button id="btn-demo-off">▶ Offboarding demo</button>
+    <button id="btn-hall">📣 All hands</button>
+    <button id="btn-clear" title="Clear the speech bubbles over everyone's heads. New activity still shows.">🧹 Clear bubbles</button>
+    <button id="btn-time">🌙 Night</button>
+    <button id="btn-tour">🎥 Tour</button>
+    <a class="btn" href="/2d">2D view</a>
+  </nav>
+</header>
+<aside id="feedPanel" class="glass"><h2>Live feed</h2><ol id="feed"><li class="muted">Waiting for activity… Tell Claude Code about a new starter, or press Demo.</li></ol></aside>
+<aside id="teamPanel" class="glass">
+  <h2>Team</h2>
+  <ul id="team"></ul>
+  <div id="detail" class="muted">Click an agent (here or in the office) to see what they're doing.</div>
+  <div class="legend"></div>
+</aside>
+<section id="chatBox" class="glass">
+  <div class="chat-head"><b>💬 IT Help test chat</b><label>as <input id="chatWho" type="text" list="chatPeople" value="Maya" placeholder="first name or email" aria-label="Who you are testing as: a first name or an email"><datalist id="chatPeople"></datalist></label><button id="chatToggle" aria-label="Hide chat">–</button></div>
+  <ol id="chatLog"><li class="muted">Say what's wrong, like "Outlook keeps saying Working offline". Watch the agents react.</li></ol>
+  <form id="chatForm"><input id="chatText" placeholder="Message IT… (start with new: for a separate ticket)" autocomplete="off"><button>Send</button></form>
+</section>
+<div id="hint" class="glass">Drag to look around · Scroll to zoom · Click an agent</div>
+<dialog id="board">
+  <div class="board-head"><h2>📋 Ticket board</h2><span class="muted">Live from the service desk</span><button id="close-board" aria-label="Close">✕</button></div>
+  <div id="board-cols"></div>
+</dialog>
+<div id="loading">Building the office…</div>
+<script type="module" src="/office3d.js"></script>
+</body>
+</html>

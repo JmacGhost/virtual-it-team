@@ -1,0 +1,31 @@
+{
+  "name": "virtual-it-team",
+  "version": "1.13.0",
+  "private": true,
+  "type": "module",
+  "description": "Virtual IT Team: AI agents with roles, skills and MCP connections. Help Desk first.",
+  "scripts": {
+    "office": "node office/server.mjs",
+    "servicedesk": "node mcp/servicedesk/server.mjs",
+    "seed": "node scripts/seed.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "install-config": "sh scripts/install-claude-config.sh",
+    "workflows": "sh scripts/run-workflows.sh",
+    "reset-demo": "node scripts/seed.mjs --reset",
+    "listen": "node scripts/ticket-listener.mjs",
+    "setup": "sh setup.sh",
+    "package": "sh scripts/package.sh",
+    "sso-secret": "node scripts/sso-secret.mjs",
+    "connect": "node scripts/connect.mjs",
+    "public-demo": "node scripts/build-public-demo.mjs",
+    "approve-change": "node scripts/approve-change.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.0",
+    "zod": "^3.25.76",
+    "three": "^0.170.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

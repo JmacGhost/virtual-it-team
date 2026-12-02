@@ -1,0 +1,27 @@
+---
+name: escalation-handoff
+description: Hand a ticket to a specialist or a human with everything they need. Use when Tier 1 can't resolve, an admin change is needed, or the issue is P1/security.
+---
+
+# Escalation handoff
+
+## Who owns what
+| Area | Escalate to |
+|---|---|
+| Any change: admin (password reset, MFA, licences, groups, permissions) or configuration | Senior IT, as a change request (`servicedesk_change_request`, skill `change-request`) |
+| Devices beyond Tier 1, configuration questions | `endpoint-engineer` (read-only; changes go to senior IT) |
+| Wi-Fi, VPN, internet, many users offline | `network-engineer` (read-only; changes go to senior IT) |
+| Phishing, compromised account, lost device | Security - human, immediately |
+| Servers, M365 tenant settings, backups | SysAdmin - human for now |
+
+## Handoff note (internal comment on the ticket)
+```
+ESCALATION -> <team>
+Ticket: <id>  Priority: <P>  Requester: <email>
+Symptom: <one or two lines, the user's words>
+Impact: <who/how many can't work>
+Tried: <numbered steps and results>
+Evidence: <error text, lookups done, timestamps>
+Needed: <the exact action or decision needed>
+```
+Then call `servicedesk_update_ticket` with `assignee: "<team>"`. For a change, raise a change request instead of setting `approval_needed` yourself. Tell the requester who now has it and when they'll hear next.

@@ -1,0 +1,149 @@
+{
+  "mcpServers": {
+    "servicedesk": {
+      "command": "node",
+      "args": [
+        "mcp/servicedesk/server.mjs"
+      ],
+      "env": {
+        "SERVICEDESK_BACKEND": "${SERVICEDESK_BACKEND:-local}",
+        "JIRA_BASE_URL": "${JIRA_BASE_URL:-}",
+        "JIRA_EMAIL": "${JIRA_EMAIL:-}",
+        "JIRA_API_TOKEN": "${JIRA_API_TOKEN:-}",
+        "JIRA_PROJECT_KEY": "${JIRA_PROJECT_KEY:-}",
+        "JIRA_SUBTASK_TYPE": "${JIRA_SUBTASK_TYPE:-Subtask}",
+        "OFFICE_URL": "http://localhost:4317",
+        "DOCS_PUBLISH_URL": "${DOCS_PUBLISH_URL:-}",
+        "DOCS_PUBLISH_TOKEN": "${DOCS_PUBLISH_TOKEN:-}",
+        "DOCS_PUBLISH_EMAIL": "${DOCS_PUBLISH_EMAIL:-}",
+        "DOCS_LINK_BASE": "${DOCS_LINK_BASE:-}",
+        "VIT_IDENTITY_PROVIDER": "${VIT_IDENTITY_PROVIDER:-microsoft}",
+        "M365_MODE": "${M365_MODE:-mock}",
+        "AZURE_TENANT_ID": "${AZURE_TENANT_ID:-}",
+        "AZURE_CLIENT_ID": "${AZURE_CLIENT_ID:-}",
+        "AZURE_CLIENT_SECRET": "${AZURE_CLIENT_SECRET:-}",
+        "M365_SENDER_MAILBOX": "${M365_SENDER_MAILBOX:-}",
+        "VIT_SIMULATE": "${VIT_SIMULATE:-on}",
+        "GOOGLE_MODE": "${GOOGLE_MODE:-mock}",
+        "GOOGLE_SERVICE_ACCOUNT_FILE": "${GOOGLE_SERVICE_ACCOUNT_FILE:-}",
+        "GOOGLE_ADMIN_EMAIL": "${GOOGLE_ADMIN_EMAIL:-}",
+        "GOOGLE_SENDER_MAILBOX": "${GOOGLE_SENDER_MAILBOX:-}"
+      }
+    },
+    "integrations": {
+      "command": "node",
+      "args": [
+        "mcp/integrations/server.mjs"
+      ],
+      "env": {
+        "VIT_IDENTITY_PROVIDER": "${VIT_IDENTITY_PROVIDER:-microsoft}",
+        "FIRSTBASE_API_KEY": "${FIRSTBASE_API_KEY:-}",
+        "FIRSTBASE_PORTAL_URL": "${FIRSTBASE_PORTAL_URL:-https://app.firstbasehq.com}",
+        "M365_MODE": "${M365_MODE:-mock}",
+        "AZURE_TENANT_ID": "${AZURE_TENANT_ID:-}",
+        "AZURE_CLIENT_ID": "${AZURE_CLIENT_ID:-}",
+        "AZURE_CLIENT_SECRET": "${AZURE_CLIENT_SECRET:-}",
+        "M365_SENDER_MAILBOX": "${M365_SENDER_MAILBOX:-}",
+        "M365_ALLOW_ACCOUNT_DISABLE": "${M365_ALLOW_ACCOUNT_DISABLE:-false}",
+        "VIT_COMPANY_DOMAIN": "${VIT_COMPANY_DOMAIN:-contoso.com}",
+        "VIT_SIMULATE": "${VIT_SIMULATE:-on}",
+        "OKTA_MODE": "${OKTA_MODE:-mock}",
+        "OKTA_ORG_URL": "${OKTA_ORG_URL:-}",
+        "OKTA_API_TOKEN": "${OKTA_API_TOKEN:-}",
+        "OKTA_ALLOW_ACCOUNT_LOCK": "${OKTA_ALLOW_ACCOUNT_LOCK:-false}",
+        "GOOGLE_MODE": "${GOOGLE_MODE:-mock}",
+        "GOOGLE_SERVICE_ACCOUNT_FILE": "${GOOGLE_SERVICE_ACCOUNT_FILE:-}",
+        "GOOGLE_ADMIN_EMAIL": "${GOOGLE_ADMIN_EMAIL:-}",
+        "GOOGLE_SENDER_MAILBOX": "${GOOGLE_SENDER_MAILBOX:-}",
+        "SERVICEDESK_BACKEND": "${SERVICEDESK_BACKEND:-local}",
+        "JIRA_BASE_URL": "${JIRA_BASE_URL:-}",
+        "JIRA_EMAIL": "${JIRA_EMAIL:-}",
+        "JIRA_API_TOKEN": "${JIRA_API_TOKEN:-}",
+        "JIRA_PROJECT_KEY": "${JIRA_PROJECT_KEY:-}",
+        "JIRA_SUBTASK_TYPE": "${JIRA_SUBTASK_TYPE:-Subtask}",
+        "JAMF_MODE": "${JAMF_MODE:-mock}",
+        "JAMF_URL": "${JAMF_URL:-}",
+        "JAMF_CLIENT_ID": "${JAMF_CLIENT_ID:-}",
+        "JAMF_CLIENT_SECRET": "${JAMF_CLIENT_SECRET:-}"
+      }
+    },
+    "ms365": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@softeria/ms-365-mcp-server@0.196.0",
+        "--org-mode",
+        "--read-only"
+      ]
+    },
+    "network": {
+      "command": "node",
+      "args": [
+        "mcp/network/server.mjs"
+      ],
+      "env": {
+        "SERVICEDESK_BACKEND": "${SERVICEDESK_BACKEND:-local}",
+        "JIRA_BASE_URL": "${JIRA_BASE_URL:-}",
+        "JIRA_EMAIL": "${JIRA_EMAIL:-}",
+        "JIRA_API_TOKEN": "${JIRA_API_TOKEN:-}",
+        "JIRA_PROJECT_KEY": "${JIRA_PROJECT_KEY:-}",
+        "JIRA_SUBTASK_TYPE": "${JIRA_SUBTASK_TYPE:-Subtask}",
+        "UNIFI_MODE": "${UNIFI_MODE:-mock}",
+        "UNIFI_API_KEY": "${UNIFI_API_KEY:-}",
+        "UNIFI_CONSOLE_URL": "${UNIFI_CONSOLE_URL:-}",
+        "UNIFI_LOCAL_API_KEY": "${UNIFI_LOCAL_API_KEY:-}",
+        "MERAKI_MODE": "${MERAKI_MODE:-mock}",
+        "MERAKI_API_KEY": "${MERAKI_API_KEY:-}",
+        "MERAKI_ORG_ID": "${MERAKI_ORG_ID:-}",
+        "MERAKI_BASE_URL": "${MERAKI_BASE_URL:-}",
+        "MIST_MODE": "${MIST_MODE:-mock}",
+        "MIST_API_TOKEN": "${MIST_API_TOKEN:-}",
+        "MIST_ORG_ID": "${MIST_ORG_ID:-}",
+        "MIST_HOST": "${MIST_HOST:-api.mist.com}",
+        "PANOS_MODE": "${PANOS_MODE:-mock}",
+        "PANOS_HOSTS": "${PANOS_HOSTS:-}",
+        "PANOS_API_KEY": "${PANOS_API_KEY:-}"
+      }
+    },
+    "security": {
+      "command": "node",
+      "args": [
+        "mcp/security/server.mjs"
+      ],
+      "env": {
+        "SERVICEDESK_BACKEND": "${SERVICEDESK_BACKEND:-local}",
+        "JIRA_BASE_URL": "${JIRA_BASE_URL:-}",
+        "JIRA_EMAIL": "${JIRA_EMAIL:-}",
+        "JIRA_API_TOKEN": "${JIRA_API_TOKEN:-}",
+        "JIRA_PROJECT_KEY": "${JIRA_PROJECT_KEY:-}",
+        "JIRA_SUBTASK_TYPE": "${JIRA_SUBTASK_TYPE:-Subtask}",
+        "UNIFI_MODE": "${UNIFI_MODE:-mock}",
+        "UNIFI_API_KEY": "${UNIFI_API_KEY:-}",
+        "UNIFI_CONSOLE_URL": "${UNIFI_CONSOLE_URL:-}",
+        "UNIFI_LOCAL_API_KEY": "${UNIFI_LOCAL_API_KEY:-}",
+        "MERAKI_MODE": "${MERAKI_MODE:-mock}",
+        "MERAKI_API_KEY": "${MERAKI_API_KEY:-}",
+        "MERAKI_ORG_ID": "${MERAKI_ORG_ID:-}",
+        "MERAKI_BASE_URL": "${MERAKI_BASE_URL:-}",
+        "MIST_MODE": "${MIST_MODE:-mock}",
+        "MIST_API_TOKEN": "${MIST_API_TOKEN:-}",
+        "MIST_ORG_ID": "${MIST_ORG_ID:-}",
+        "MIST_HOST": "${MIST_HOST:-api.mist.com}",
+        "PANOS_MODE": "${PANOS_MODE:-mock}",
+        "PANOS_HOSTS": "${PANOS_HOSTS:-}",
+        "PANOS_API_KEY": "${PANOS_API_KEY:-}",
+        "SECURITY_ALERT_WEBHOOKS": "${SECURITY_ALERT_WEBHOOKS:-}",
+        "SECURITY_NOTIFY_MIN_SEVERITY": "${SECURITY_NOTIFY_MIN_SEVERITY:-medium}",
+        "M365_MODE": "${M365_MODE:-mock}",
+        "AZURE_TENANT_ID": "${AZURE_TENANT_ID:-}",
+        "AZURE_CLIENT_ID": "${AZURE_CLIENT_ID:-}",
+        "AZURE_CLIENT_SECRET": "${AZURE_CLIENT_SECRET:-}",
+        "VIT_IDENTITY_PROVIDER": "${VIT_IDENTITY_PROVIDER:-microsoft}",
+        "JAMF_MODE": "${JAMF_MODE:-mock}",
+        "JAMF_URL": "${JAMF_URL:-}",
+        "JAMF_CLIENT_ID": "${JAMF_CLIENT_ID:-}",
+        "JAMF_CLIENT_SECRET": "${JAMF_CLIENT_SECRET:-}"
+      }
+    }
+  }
+}

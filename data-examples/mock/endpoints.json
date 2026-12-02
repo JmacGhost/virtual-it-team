@@ -1,0 +1,185 @@
+{
+  "_help": "Simulated Intune + Jamf fleet for the Endpoint Engineer. 'source' is which tool manages it (intune or jamf). Dates are relative to 'now' when the review runs: last_sync_days_ago, modified_days_ago.",
+  "devices": [
+    {
+      "id": "dev-1",
+      "name": "JBLAKE-MBA",
+      "os": "macOS",
+      "os_version": "27.2.1",
+      "user": "jordan.blake@contoso.com",
+      "last_sync_days_ago": 0,
+      "compliance": "compliant",
+      "encrypted": true,
+      "source": "jamf"
+    },
+    {
+      "id": "dev-2",
+      "name": "Jordan's iPhone",
+      "os": "iOS",
+      "os_version": "27.1",
+      "user": "jordan.blake@contoso.com",
+      "last_sync_days_ago": 1,
+      "compliance": "compliant",
+      "encrypted": true,
+      "source": "jamf"
+    },
+    {
+      "id": "dev-3",
+      "name": "SALES-LT-0412",
+      "os": "Windows",
+      "os_version": "10.0.19045",
+      "user": "manager.sales@contoso.com",
+      "last_sync_days_ago": 3,
+      "compliance": "noncompliant",
+      "encrypted": true,
+      "source": "intune"
+    },
+    {
+      "id": "dev-4",
+      "name": "JLEE-MBP",
+      "os": "macOS",
+      "os_version": "13.6",
+      "user": "jamie.lee@contoso.com",
+      "last_sync_days_ago": 2,
+      "compliance": "noncompliant",
+      "encrypted": false,
+      "source": "jamf"
+    },
+    {
+      "id": "dev-5",
+      "name": "FIN-DESK-07",
+      "os": "Windows",
+      "os_version": "10.0.22631",
+      "user": "former.staff@contoso.com",
+      "last_sync_days_ago": 47,
+      "compliance": "unknown",
+      "encrypted": true,
+      "source": "intune"
+    },
+    {
+      "id": "dev-6",
+      "name": "MEETING-ROOM-PC",
+      "os": "Windows",
+      "os_version": "10.0.22631",
+      "user": null,
+      "last_sync_days_ago": 19,
+      "compliance": "compliant",
+      "encrypted": true,
+      "source": "intune"
+    },
+    {
+      "id": "dev-7",
+      "source": "jamf",
+      "name": "DESIGN-MBP-02",
+      "os": "macOS",
+      "os_version": "26.6",
+      "user": "jordan.blake@contoso.com",
+      "last_sync_days_ago": 1,
+      "compliance": "compliant",
+      "encrypted": true
+    }
+  ],
+  "configurations": [
+    {
+      "id": "cfg-1",
+      "name": "Windows - BitLocker",
+      "kind": "configuration",
+      "platform": "Windows",
+      "assigned_groups": [
+        "All Windows Devices"
+      ],
+      "devices_applied": 3,
+      "errors": 0,
+      "modified_days_ago": 120,
+      "source": "intune"
+    },
+    {
+      "id": "cfg-2",
+      "name": "macOS - FileVault",
+      "kind": "configuration",
+      "platform": "macOS",
+      "assigned_groups": [
+        "All Macs"
+      ],
+      "devices_applied": 1,
+      "errors": 1,
+      "modified_days_ago": 90,
+      "source": "jamf"
+    },
+    {
+      "id": "cfg-3",
+      "name": "Windows - Legacy VPN (Cisco)",
+      "kind": "configuration",
+      "platform": "Windows",
+      "assigned_groups": [],
+      "devices_applied": 0,
+      "errors": 0,
+      "modified_days_ago": 640,
+      "source": "intune"
+    },
+    {
+      "id": "cfg-4",
+      "name": "macOS - Wi-Fi Guest (old SSID)",
+      "kind": "configuration",
+      "platform": "macOS",
+      "assigned_groups": [
+        "Test Macs"
+      ],
+      "devices_applied": 0,
+      "errors": 0,
+      "modified_days_ago": 410,
+      "source": "jamf"
+    },
+    {
+      "id": "cfg-5",
+      "name": "Windows - Compliance baseline",
+      "kind": "compliance",
+      "platform": "Windows",
+      "assigned_groups": [
+        "All Windows Devices"
+      ],
+      "devices_applied": 3,
+      "errors": 0,
+      "modified_days_ago": 500,
+      "min_os": "10.0.19041",
+      "source": "intune"
+    },
+    {
+      "id": "cfg-6",
+      "name": "macOS - Compliance baseline",
+      "kind": "compliance",
+      "platform": "macOS",
+      "assigned_groups": [
+        "All Macs"
+      ],
+      "devices_applied": 2,
+      "errors": 0,
+      "modified_days_ago": 60,
+      "min_os": "14.0",
+      "source": "jamf"
+    },
+    {
+      "id": "cfg-7",
+      "name": "Windows - Update ring (Broad)",
+      "kind": "update",
+      "platform": "Windows",
+      "assigned_groups": [
+        "All Windows Devices"
+      ],
+      "devices_applied": 3,
+      "errors": 0,
+      "modified_days_ago": 30,
+      "source": "intune"
+    }
+  ],
+  "certificates": [
+    {
+      "name": "Apple MDM push certificate",
+      "expires_in_days": 21
+    },
+    {
+      "name": "Apple Business Manager token",
+      "expires_in_days": 200
+    }
+  ]
+}

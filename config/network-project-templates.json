@@ -1,0 +1,65 @@
+{
+  "_help": "Checklists the Network Engineer puts on a project ticket, one subtask per step. 'pass' is what checked-and-passed means. Edit freely.",
+  "templates": {
+    "new-site-wifi": {
+      "name": "New site Wi-Fi",
+      "description": "Wi-Fi and network for a new site or office, from requirements to sign-off.",
+      "steps": [
+        { "title": "Requirements", "do": "Head count, devices per person, rooms (meeting rooms, warehouse, outdoor), floor plans, ISP circuit, go-live date, who is the on-site contact.", "pass": "Written on the ticket and agreed with the requester." },
+        { "title": "Predictive design and site survey", "do": "Predictive design from the floor plans (Ekahau / Hamina / vendor planner), then an on-site walk for walls, ceilings, interference and mounting points.", "pass": "Design shows -67 dBm or better in every working area, with AP positions marked." },
+        { "title": "Design sign-off", "do": "AP count and placement, channel plan (5 GHz / 6 GHz, 20-40 MHz in offices), switch ports and PoE budget, uplinks.", "pass": "Design attached and approved by IT." },
+        { "title": "Bill of materials and order", "do": "Access points, switches (PoE+/PoE++), gateway/firewall, licences, mounts, patch leads. Raise the order.", "pass": "Order confirmed with a delivery date before install day." },
+        { "title": "Cabling and power", "do": "Cat6/6A drop to every AP position, labelled at both ends; PoE budget checked per switch.", "pass": "Cable test results for every drop; PoE budget has 20% headroom." },
+        { "title": "VLANs, DHCP and firewall", "do": "Staff, guest, IoT and voice VLANs; DHCP scopes sized for 2x the devices; DNS; firewall rules (guest internet-only).", "pass": "Each VLAN gets an address and reaches only what it should (tested from a laptop)." },
+        { "title": "Authentication", "do": "Staff Wi-Fi on 802.1X (WPA3/WPA2-Enterprise) with RADIUS (NPS, Cloud RADIUS, or Okta/Entra-backed); certificates or Wi-Fi profiles pushed by Intune/Jamf (ask the Endpoint Engineer). Guest on a portal or rotating password.", "pass": "A managed laptop and phone join staff Wi-Fi with no password prompt; an unmanaged device can't." },
+        { "title": "Controller configuration", "do": "Create the site from the standard template: SSIDs, VLAN tags, band steering, minimum data rates, roaming (802.11r/k/v), alerts.", "pass": "Site matches the template; config exported and attached." },
+        { "title": "Install and adopt", "do": "Mount, cable and adopt every AP and switch; name them by floor and position; update firmware to the site baseline.", "pass": "Every device online in the controller with the right name and firmware." },
+        { "title": "Validation survey", "do": "Walk the site: coverage, roaming between APs on a call, speed test per area, guest isolation test.", "pass": "Coverage matches the design, a Teams/Zoom call survives roaming, guest can't reach staff devices." },
+        { "title": "Monitoring and documentation", "do": "Alerts to the service desk (AP offline, gateway down), floor plan with AP labels, IP plan, contacts and ISP details in the KB.", "pass": "Test alert creates a ticket; KB article published." },
+        { "title": "Handover and sign-off", "do": "Brief the help desk, tell staff the Wi-Fi names, close out with the requester.", "pass": "Requester confirms the site works; ticket closed." }
+      ]
+    },
+    "wifi-refresh": {
+      "name": "Wi-Fi refresh",
+      "description": "Replace or upgrade the Wi-Fi at an existing site (old APs, Wi-Fi 6E/7, more capacity).",
+      "steps": [
+        { "title": "Current state", "do": "Export the current AP list, firmware, client counts, problem areas and complaints.", "pass": "Baseline attached to the ticket." },
+        { "title": "Survey and design", "do": "Survey (or predictive design) for the new hardware, especially 6 GHz which needs more APs.", "pass": "Design shows -67 dBm in every working area." },
+        { "title": "Order and stage", "do": "Order hardware; pre-adopt and update firmware before install day.", "pass": "All new devices staged and on baseline firmware." },
+        { "title": "Swap plan", "do": "Out-of-hours swap, one floor at a time, with rollback (keep old APs until sign-off).", "pass": "Plan agreed with the site contact and help desk." },
+        { "title": "Swap", "do": "Replace the APs; move switch ports if PoE needs changed.", "pass": "Every new AP online; old ones offline and labelled for return or disposal." },
+        { "title": "Validation survey", "do": "Coverage, roaming and speed per area.", "pass": "Equal or better than the baseline everywhere." },
+        { "title": "Retire old hardware", "do": "Remove old APs from the controller; hand them to the IT Asset Manager for disposal.", "pass": "Asset register updated." }
+      ]
+    },
+    "office-move": {
+      "name": "Office move (network)",
+      "description": "Network and Wi-Fi for moving an office to a new location.",
+      "steps": [
+        { "title": "ISP circuit", "do": "Order the circuit early (lead times are often 30 to 90 days); plan a 4G/5G backup.", "pass": "Circuit live and tested before move week." },
+        { "title": "New site Wi-Fi", "do": "Follow the new-site-wifi checklist for the new office (survey, design, cabling, install).", "pass": "New site signed off." },
+        { "title": "Move day plan", "do": "What moves when, who is on site, how to roll back, printers and meeting rooms.", "pass": "Plan shared with the office and help desk." },
+        { "title": "Old site", "do": "Remove equipment, cancel the old circuit, factory reset and return or dispose devices.", "pass": "Old site removed from the controller; circuit cancelled; asset register updated." }
+      ]
+    },
+    "site-wifi-issue": {
+      "name": "Site-wide Wi-Fi issue",
+      "description": "Wi-Fi is down or poor for many people at one site.",
+      "steps": [
+        { "title": "Scope", "do": "Which floors/areas, since when, all devices or some, staff or guest SSID.", "pass": "Scope written on the ticket." },
+        { "title": "Controller check", "do": "AP and switch status, recent changes, firmware updates, alerts at that site.", "pass": "Down or changed devices identified (or ruled out)." },
+        { "title": "Upstream check", "do": "Gateway/firewall, ISP circuit, DHCP scope exhaustion, DNS, RADIUS server.", "pass": "Each one checked and noted." },
+        { "title": "RF check", "do": "Channel utilisation, interference, AP transmit power, client counts per AP.", "pass": "No AP over the capacity baseline, utilisation under 50%." },
+        { "title": "Fix and confirm", "do": "Apply the fix through the change process; confirm with people on site.", "pass": "Users at the site confirm it works; monitoring is quiet for 24 hours." },
+        { "title": "Prevent", "do": "Root cause, alert that would have caught it earlier, KB article.", "pass": "Root cause and KB article on the ticket." }
+      ]
+    },
+    "network-review": {
+      "name": "Network review",
+      "description": "Work through the findings from the Network Engineer's review of a site.",
+      "steps": [
+        { "title": "Read the review", "do": "Read the findings below and confirm each one is real (not a planned change or a spare device).", "pass": "Each finding either has a subtask or a note saying why it's fine." }
+      ]
+    }
+  }
+}

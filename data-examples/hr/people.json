@@ -1,0 +1,462 @@
+[
+  {
+    "key": "HR-0042",
+    "name": "Alex Morgan",
+    "first_name": "Alex",
+    "last_name": "Morgan",
+    "work_email": "alex.morgan@contoso.com",
+    "personal_email": "alex.morgan@personal.example",
+    "start_date": "2026-12-14",
+    "department": "Engineering",
+    "job_title": "Software Engineer",
+    "manager_email": "jamie.lee@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "1 Example Street",
+      "city": "London",
+      "region": "",
+      "postal_code": "N1 1AA"
+    },
+    "status": "hired"
+  },
+  {
+    "key": "HR-0007",
+    "name": "Jordan Blake",
+    "first_name": "Jordan",
+    "last_name": "Blake",
+    "work_email": "jordan.blake@contoso.com",
+    "personal_email": "jordan.blake@personal.example",
+    "start_date": "2024-03-04",
+    "department": "Sales",
+    "job_title": "Account Executive",
+    "manager_email": "manager.sales@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "22 Sample Road",
+      "city": "Manchester",
+      "region": "",
+      "postal_code": "M1 2AB"
+    },
+    "status": "active"
+  },
+  {
+    "key": "HR-1100",
+    "name": "Amir Hassan",
+    "first_name": "Amir",
+    "last_name": "Hassan",
+    "work_email": "amir.hassan@contoso.com",
+    "personal_email": "amir.hassan@personal.example",
+    "start_date": "2022-01-10",
+    "department": "Engineering",
+    "job_title": "Head of Engineering",
+    "manager_email": "ceo@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "Manchester",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1101",
+    "name": "Maya Patel",
+    "first_name": "Maya",
+    "last_name": "Patel",
+    "work_email": "maya.patel@contoso.com",
+    "personal_email": "maya.patel@personal.example",
+    "start_date": "2023-02-11",
+    "department": "Engineering",
+    "job_title": "Software Engineer",
+    "manager_email": "amir.hassan@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1102",
+    "name": "Tom Walker",
+    "first_name": "Tom",
+    "last_name": "Walker",
+    "work_email": "tom.walker@contoso.com",
+    "personal_email": "tom.walker@personal.example",
+    "start_date": "2024-03-12",
+    "department": "Engineering",
+    "job_title": "Software Engineer",
+    "manager_email": "amir.hassan@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1103",
+    "name": "Zara Ahmed",
+    "first_name": "Zara",
+    "last_name": "Ahmed",
+    "work_email": "zara.ahmed@contoso.com",
+    "personal_email": "zara.ahmed@personal.example",
+    "start_date": "2025-04-13",
+    "department": "Design",
+    "job_title": "Design Lead",
+    "manager_email": "ceo@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "Manchester",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1104",
+    "name": "Ben Carter",
+    "first_name": "Ben",
+    "last_name": "Carter",
+    "work_email": "ben.carter@contoso.com",
+    "personal_email": "ben.carter@personal.example",
+    "start_date": "2022-05-14",
+    "department": "Design",
+    "job_title": "Product Designer",
+    "manager_email": "zara.ahmed@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1105",
+    "name": "Chloe Evans",
+    "first_name": "Chloe",
+    "last_name": "Evans",
+    "work_email": "chloe.evans@contoso.com",
+    "personal_email": "chloe.evans@personal.example",
+    "start_date": "2023-06-15",
+    "department": "Marketing",
+    "job_title": "Marketing Manager",
+    "manager_email": "ceo@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1106",
+    "name": "Omar Farouk",
+    "first_name": "Omar",
+    "last_name": "Farouk",
+    "work_email": "omar.farouk@contoso.com",
+    "personal_email": "omar.farouk@personal.example",
+    "start_date": "2024-07-16",
+    "department": "Engineering",
+    "job_title": "DevOps Engineer",
+    "manager_email": "amir.hassan@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "Manchester",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1107",
+    "name": "Lucy Green",
+    "first_name": "Lucy",
+    "last_name": "Green",
+    "work_email": "lucy.green@contoso.com",
+    "personal_email": "lucy.green@personal.example",
+    "start_date": "2025-08-17",
+    "department": "Marketing",
+    "job_title": "Content Marketer",
+    "manager_email": "chloe.evans@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1108",
+    "name": "Raj Iyer",
+    "first_name": "Raj",
+    "last_name": "Iyer",
+    "work_email": "raj.iyer@contoso.com",
+    "personal_email": "raj.iyer@personal.example",
+    "start_date": "2022-09-18",
+    "department": "Finance",
+    "job_title": "Finance Manager",
+    "manager_email": "ceo@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1109",
+    "name": "Ella Johnson",
+    "first_name": "Ella",
+    "last_name": "Johnson",
+    "work_email": "ella.johnson@contoso.com",
+    "personal_email": "ella.johnson@personal.example",
+    "start_date": "2023-01-10",
+    "department": "Finance",
+    "job_title": "Accountant",
+    "manager_email": "raj.iyer@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "Manchester",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1110",
+    "name": "Jack King",
+    "first_name": "Jack",
+    "last_name": "King",
+    "work_email": "jack.king@contoso.com",
+    "personal_email": "jack.king@personal.example",
+    "start_date": "2024-02-11",
+    "department": "Sales",
+    "job_title": "Sales Manager",
+    "manager_email": "ceo@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1111",
+    "name": "Nina Lopez",
+    "first_name": "Nina",
+    "last_name": "Lopez",
+    "work_email": "nina.lopez@contoso.com",
+    "personal_email": "nina.lopez@personal.example",
+    "start_date": "2025-03-12",
+    "department": "Sales",
+    "job_title": "Account Executive",
+    "manager_email": "jack.king@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1112",
+    "name": "Sean Murphy",
+    "first_name": "Sean",
+    "last_name": "Murphy",
+    "work_email": "sean.murphy@contoso.com",
+    "personal_email": "sean.murphy@personal.example",
+    "start_date": "2022-04-13",
+    "department": "Operations",
+    "job_title": "Operations Manager",
+    "manager_email": "ceo@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "Manchester",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1113",
+    "name": "Aisha Noor",
+    "first_name": "Aisha",
+    "last_name": "Noor",
+    "work_email": "aisha.noor@contoso.com",
+    "personal_email": "aisha.noor@personal.example",
+    "start_date": "2023-05-14",
+    "department": "People",
+    "job_title": "People Partner",
+    "manager_email": "ceo@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1114",
+    "name": "Dan Owens",
+    "first_name": "Dan",
+    "last_name": "Owens",
+    "work_email": "dan.owens@contoso.com",
+    "personal_email": "dan.owens@personal.example",
+    "start_date": "2024-06-15",
+    "department": "Sales",
+    "job_title": "Account Executive",
+    "manager_email": "jack.king@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1115",
+    "name": "Grace Price",
+    "first_name": "Grace",
+    "last_name": "Price",
+    "work_email": "grace.price@contoso.com",
+    "personal_email": "grace.price@personal.example",
+    "start_date": "2025-07-16",
+    "department": "Engineering",
+    "job_title": "QA Engineer",
+    "manager_email": "amir.hassan@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "Manchester",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1116",
+    "name": "Kofi Mensah",
+    "first_name": "Kofi",
+    "last_name": "Mensah",
+    "work_email": "kofi.mensah@contoso.com",
+    "personal_email": "kofi.mensah@personal.example",
+    "start_date": "2022-08-17",
+    "department": "Operations",
+    "job_title": "Office Coordinator",
+    "manager_email": "sean.murphy@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1117",
+    "name": "Mia Quinn",
+    "first_name": "Mia",
+    "last_name": "Quinn",
+    "work_email": "mia.quinn@contoso.com",
+    "personal_email": "mia.quinn@personal.example",
+    "start_date": "2023-09-18",
+    "department": "Design",
+    "job_title": "UX Researcher",
+    "manager_email": "zara.ahmed@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1118",
+    "name": "Luis Rivera",
+    "first_name": "Luis",
+    "last_name": "Rivera",
+    "work_email": "luis.rivera@contoso.com",
+    "personal_email": "luis.rivera@personal.example",
+    "start_date": "2024-01-10",
+    "department": "Engineering",
+    "job_title": "Data Analyst",
+    "manager_email": "amir.hassan@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "Manchester",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  },
+  {
+    "key": "HR-1119",
+    "name": "Hana Sato",
+    "first_name": "Hana",
+    "last_name": "Sato",
+    "work_email": "hana.sato@contoso.com",
+    "personal_email": "hana.sato@personal.example",
+    "start_date": "2025-02-11",
+    "department": "Marketing",
+    "job_title": "Social Media Lead",
+    "manager_email": "chloe.evans@contoso.com",
+    "country": "GB",
+    "address": {
+      "street": "",
+      "city": "London",
+      "region": "",
+      "postal_code": ""
+    },
+    "status": "active",
+    "office_robot": true
+  }
+]

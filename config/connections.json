@@ -1,0 +1,967 @@
+{
+  "_help": "Which connections each role uses. npm run connect walks through this list, saves the keys in .env (never in tickets or git), switches the connection on and reinstalls the agents. npm run connect -- --status shows what's connected. CONNECTIONS-BY-ROLE.md is made from this file (npm run connect -- --doc).",
+  "roles": [
+    {
+      "id": "dispatcher",
+      "name": "Source of Truth",
+      "agents": [
+        "main"
+      ],
+      "summary": "Your Claude Code session. Receives every request, hands work out, and sees every connection below. Holds the company-wide settings and the ticket and HR sources of truth.",
+      "connections": [
+        {
+          "id": "company",
+          "name": "Company settings",
+          "kind": "setting",
+          "for": "Your email domain and safe mode.",
+          "vars": [
+            {
+              "key": "VIT_COMPANY_DOMAIN",
+              "label": "Email domain, e.g. yourcompany.com"
+            },
+            {
+              "key": "VIT_SIMULATE",
+              "label": "on = simulate anything without keys, off = fail loudly"
+            }
+          ],
+          "getIt": [
+            "Nothing to create."
+          ]
+        },
+        {
+          "id": "jira",
+          "name": "Service desk: Jira (built in)",
+          "kind": "token",
+          "optional": true,
+          "for": "Every ticket, subtask and comment, for every agent. Leave empty to use the built-in service desk.",
+          "set": {
+            "SERVICEDESK_BACKEND": "jira"
+          },
+          "vars": [
+            {
+              "key": "JIRA_BASE_URL",
+              "label": "Jira address, e.g. https://yourcompany.atlassian.net"
+            },
+            {
+              "key": "JIRA_EMAIL",
+              "label": "Email of the Jira service account"
+            },
+            {
+              "key": "JIRA_API_TOKEN",
+              "label": "Jira API token",
+              "secret": true
+            },
+            {
+              "key": "JIRA_PROJECT_KEY",
+              "label": "Project key, e.g. IT",
+              "optional": true
+            },
+            {
+              "key": "JIRA_SUBTASK_TYPE",
+              "label": "Sub-task issue type name (usually Subtask)",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Use a service account that can create and edit issues in the IT project only.",
+            "id.atlassian.com > Security > API tokens > Create API token."
+          ]
+        },
+        {
+          "id": "hr-source",
+          "name": "HR source of truth",
+          "kind": "setting",
+          "for": "Who works here, joiners and leavers. Built in today (data/hr/people.json). To read your real HR platform, connect it under People & Onboarding.",
+          "vars": [],
+          "getIt": [
+            "Nothing to add here. Import people into data/hr/people.json (shape in data-examples/hr/people.json), or connect BambooHR or HiBob under People & Onboarding."
+          ]
+        },
+        {
+          "id": "chat",
+          "name": "Chat, Slack, Teams and webhooks (Ask IT channel)",
+          "kind": "webhook",
+          "optional": true,
+          "for": "People message IT from an Ask IT channel in Slack or Teams, Slack DMs or the chat page, and other tools send requests in. Every new channel post is its own ticket; its thread is the conversation.",
+          "vars": [
+            {
+              "key": "WEBHOOK_SECRET",
+              "label": "Shared secret for incoming webhooks (openssl rand -hex 24)",
+              "secret": true
+            },
+            {
+              "key": "OUTGOING_WEBHOOKS",
+              "label": "Slack/Teams webhook URLs that get new tickets and replies (comma separated)",
+              "secret": true,
+              "optional": true
+            },
+            {
+              "key": "SLACK_BOT_TOKEN",
+              "label": "Slack bot token (xoxb-...)",
+              "secret": true,
+              "optional": true
+            },
+            {
+              "key": "SLACK_APP_TOKEN",
+              "label": "Slack app-level token for Socket Mode (xapp-...)",
+              "secret": true,
+              "optional": true
+            },
+            {
+              "key": "ASK_IT_SLACK_CHANNELS",
+              "label": "Slack Ask IT channel id(s), comma separated (C...)",
+              "optional": true
+            },
+            {
+              "key": "ASK_IT_STAFF",
+              "label": "IT staff emails (their posts don't open tickets; thread replies become internal notes)",
+              "optional": true
+            },
+            {
+              "key": "TEAMS_REPLY_WEBHOOK",
+              "label": "Teams Workflow URL that replies in the user's thread (post as Flow bot)",
+              "secret": true,
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Slack: api.slack.com/apps > Create app > Socket Mode on; bot scopes chat:write, im:history, im:read, users:read, users:read.email.",
+            "Teams: a Workflows (Power Automate) 'When a Teams webhook request is received' flow; paste its URL in OUTGOING_WEBHOOKS.",
+            "Ask IT channel, Slack: add channels:history and the message.channels bot event, invite the app to the channel, copy its id.",
+            "Ask IT channel, Teams: two Teams Workflows (new posts in, replies out) and ChannelMessage.Read.All on the Microsoft 365 app. Steps in chat/ASK-IT-CHANNEL.md."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "identity",
+      "name": "Identity provider (pick Microsoft or Okta + Google)",
+      "agents": [
+        "help-desk-triage",
+        "help-desk-lead",
+        "help-desk-tech",
+        "help-desk-access-manager",
+        "onboarding-coordinator",
+        "endpoint-engineer",
+        "security-analyst",
+        "security-engineer"
+      ],
+      "summary": "One place for your identity provider. Pick Microsoft 365 or Okta + Google Workspace, then add that side's keys and MCP servers. Help Desk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs) all use what you set here.",
+      "connections": [
+        {
+          "id": "idp",
+          "name": "Which identity provider you use",
+          "kind": "setting",
+          "ask": "always",
+          "for": "Pick one. The setup then asks only for that side's keys and MCP server, and every role uses it.",
+          "vars": [
+            {
+              "key": "VIT_IDENTITY_PROVIDER",
+              "label": "Identity provider",
+              "choices": [
+                {
+                  "value": "microsoft",
+                  "label": "Microsoft 365: Entra ID, Intune and Outlook"
+                },
+                {
+                  "value": "okta",
+                  "label": "Okta + Google Workspace: Okta sign-in, Gmail and Google devices"
+                }
+              ]
+            }
+          ],
+          "getIt": [
+            "Nothing to create. Changing it later reinstalls the agents for you."
+          ]
+        },
+        {
+          "id": "m365",
+          "name": "Microsoft 365 / Entra ID / Outlook (users, groups, email)",
+          "kind": "token",
+          "when": {
+            "VIT_IDENTITY_PROVIDER": "microsoft"
+          },
+          "mode": {
+            "key": "M365_MODE",
+            "live": "live"
+          },
+          "for": "Find users, add and remove group membership, send onboarding emails, lock leavers (only when allowed), create SSO apps (hidden, test user first).",
+          "vars": [
+            {
+              "key": "AZURE_TENANT_ID",
+              "label": "Directory (tenant) ID"
+            },
+            {
+              "key": "AZURE_CLIENT_ID",
+              "label": "Application (client) ID"
+            },
+            {
+              "key": "AZURE_CLIENT_SECRET",
+              "label": "Client secret value",
+              "secret": true
+            },
+            {
+              "key": "M365_SENDER_MAILBOX",
+              "label": "Mailbox the team sends from",
+              "optional": true
+            },
+            {
+              "key": "M365_ALLOW_ACCOUNT_DISABLE",
+              "label": "true lets agents lock leavers (keep false until you trust it)",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Entra admin center > App registrations > New registration.",
+            "API permissions (application, admin consent): User.Read.All, GroupMember.ReadWrite.All, Mail.Send, DeviceManagementManagedDevices.Read.All. For SSO app setup also Application.ReadWrite.All, AppRoleAssignment.ReadWrite.All, Group.ReadWrite.All and User.ReadWrite.All.",
+            "Only for locking leavers: User.ReadWrite.All and DeviceManagementManagedDevices.PrivilegedOperations.All.",
+            "Certificates & secrets > New client secret. Limit Mail.Send to the sender mailbox with an Exchange application access policy."
+          ]
+        },
+        {
+          "id": "ms365-mcp",
+          "name": "Microsoft 365 MCP server (read-only, built in)",
+          "kind": "setting",
+          "when": {
+            "VIT_IDENTITY_PROVIDER": "microsoft"
+          },
+          "for": "Lets the Help Desk read users, groups, mail and Teams in Microsoft 365 directly. Started with --read-only, so it cannot change anything.",
+          "vars": [],
+          "getIt": [
+            "Nothing to paste: it's switched on when you pick Microsoft.",
+            "Sign in once with an admin account: npx -y @softeria/ms-365-mcp-server@0.196.0 --org-mode --read-only --login (it shows a code to enter at microsoft.com/devicelogin)."
+          ]
+        },
+        {
+          "id": "intune",
+          "name": "Microsoft Intune (devices, for the Endpoint Engineer)",
+          "kind": "token",
+          "when": {
+            "VIT_IDENTITY_PROVIDER": "microsoft"
+          },
+          "for": "Devices, compliance, configuration profiles and Message Center posts. Uses the same Entra app as above.",
+          "vars": [],
+          "getIt": [
+            "Add these application permissions to the same Entra app: DeviceManagementConfiguration.Read.All, DeviceManagementManagedDevices.Read.All, DeviceManagementServiceConfig.Read.All, ServiceMessage.Read.All. Grant admin consent."
+          ]
+        },
+        {
+          "id": "okta",
+          "name": "Okta (users, groups, sign-in)",
+          "kind": "token",
+          "when": {
+            "VIT_IDENTITY_PROVIDER": "okta"
+          },
+          "mode": {
+            "key": "OKTA_MODE",
+            "live": "live"
+          },
+          "for": "Find users, group membership for joiners and leavers, lock leavers (only when allowed), create SSO apps (hidden, test user first).",
+          "vars": [
+            {
+              "key": "OKTA_ORG_URL",
+              "label": "Okta address, e.g. https://yourcompany.okta.com"
+            },
+            {
+              "key": "OKTA_API_TOKEN",
+              "label": "Okta API token",
+              "secret": true
+            },
+            {
+              "key": "OKTA_ALLOW_ACCOUNT_LOCK",
+              "label": "true lets agents suspend leavers (keep false until you trust it)",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Okta Admin > Security > Administrators: a custom admin role that can read users and manage only your mapped groups (plus apps, for SSO setup).",
+            "Signed in as that admin: Security > API > Tokens > Create token.",
+            "Put your Okta group ids in config/okta-group-mapping.json."
+          ]
+        },
+        {
+          "id": "google",
+          "name": "Google Workspace admin (email, sign-outs, phones)",
+          "kind": "token",
+          "when": {
+            "VIT_IDENTITY_PROVIDER": "okta"
+          },
+          "mode": {
+            "key": "GOOGLE_MODE",
+            "live": "live"
+          },
+          "for": "Send onboarding emails, sign leavers out, block lost phones.",
+          "vars": [
+            {
+              "key": "GOOGLE_SERVICE_ACCOUNT_FILE",
+              "label": "Path to the service account JSON key (keep it outside this folder)"
+            },
+            {
+              "key": "GOOGLE_ADMIN_EMAIL",
+              "label": "Admin the service account acts as"
+            },
+            {
+              "key": "GOOGLE_SENDER_MAILBOX",
+              "label": "Mailbox the team sends from",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Google Cloud > IAM > Service accounts > create one and a JSON key.",
+            "Google Admin > Security > API controls > Domain-wide delegation: add its client id with the scopes gmail.send, admin.directory.user.security, admin.directory.device.mobile.action and admin.directory.device.mobile.readonly (full addresses in SETUP-CONNECTIONS.md)."
+          ]
+        },
+        {
+          "id": "okta-mcp",
+          "name": "Okta MCP server (read-only)",
+          "kind": "mcp",
+          "mcp": "okta",
+          "optional": true,
+          "when": {
+            "VIT_IDENTITY_PROVIDER": "okta"
+          },
+          "for": "Lets the Help Desk and Security look up users, groups, apps, policies and sign-in logs in Okta directly. Only .read scopes, so it cannot change anything.",
+          "vars": [
+            {
+              "key": "OKTA_MCP_CLIENT_ID",
+              "label": "Client ID of the Okta API service app"
+            },
+            {
+              "key": "OKTA_MCP_KEY_ID",
+              "label": "Key ID (kid) of its public key",
+              "optional": true
+            },
+            {
+              "key": "OKTA_MCP_PRIVATE_KEY",
+              "label": "Private key (PEM, one line); empty = browser sign-in",
+              "secret": true,
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Okta Admin > Applications > Create App Integration > API Services, client auth Public key / Private key.",
+            "Okta API Scopes: grant okta.users.read, okta.groups.read, okta.apps.read, okta.policies.read, okta.logs.read only.",
+            "Needs uv installed on this machine (brew install uv)."
+          ]
+        },
+        {
+          "id": "google-workspace-mcp",
+          "name": "Google Workspace MCP server (Gmail, Drive, Calendar, Docs, Sheets, Chat and more)",
+          "kind": "mcp",
+          "mcp": "google-workspace",
+          "optional": true,
+          "when": {
+            "VIT_IDENTITY_PROVIDER": "okta"
+          },
+          "for": "Lets the Access Manager, Help Desk and Security Analyst look things up across Google: a mailbox's messages, who a Drive folder is shared with, calendars, shared drives. Runs with --read-only; anything that changes Google (sharing, delegation, mail settings) goes to senior IT as a change request.",
+          "vars": [
+            {
+              "key": "GOOGLE_OAUTH_CLIENT_ID",
+              "label": "OAuth client ID (Desktop app) from Google Cloud"
+            },
+            {
+              "key": "GOOGLE_OAUTH_CLIENT_SECRET",
+              "label": "OAuth client secret",
+              "secret": true
+            },
+            {
+              "key": "USER_GOOGLE_EMAIL",
+              "label": "The IT admin account it signs in as"
+            }
+          ],
+          "getIt": [
+            "Google Cloud > APIs & Services: enable the Gmail, Drive, Calendar, Docs, Sheets and Chat APIs (the ones you want).",
+            "Credentials > Create credentials > OAuth client ID > Desktop app. Copy the client ID and secret.",
+            "Needs uv installed on this machine (brew install uv). The first time it runs it opens a browser to sign in as USER_GOOGLE_EMAIL.",
+            "Docs: https://github.com/taylorwilsdon/google_workspace_mcp"
+          ]
+        },
+        {
+          "id": "sso",
+          "name": "SSO app setup (Access Manager)",
+          "kind": "setting",
+          "optional": true,
+          "for": "Creates SAML/OIDC apps from an admin guide, hidden and assigned to a test user, released only after the requester replies 'approve release'.",
+          "vars": [
+            {
+              "key": "VIT_ALLOW_SSO_SETUP",
+              "label": "true lets the Access Manager create apps in Okta or Entra"
+            },
+            {
+              "key": "VIT_SSO_RELEASE_APPROVER",
+              "label": "Who must approve releases (empty = the person who asked)",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Uses the Okta token or the Entra app above. Okta: the admin role also needs to manage apps. Entra: the extra SSO permissions listed above.",
+            "Every new SSO app first goes to senior IT as a change request."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "helpdesk",
+      "name": "Help Desk (Triage, Lead, Tech, Access Manager)",
+      "agents": [
+        "help-desk-triage",
+        "help-desk-lead",
+        "help-desk-tech",
+        "help-desk-access-manager"
+      ],
+      "summary": "Works the service desk, users' accounts and devices, access requests and SSO app setup. Its identity provider, email and SSO connections are under Identity provider.",
+      "connections": [
+        {
+          "id": "docs",
+          "name": "Fix documentation (where new fixes are published)",
+          "kind": "webhook",
+          "optional": true,
+          "for": "Every fix that isn't already a known fix is written up as a KB article and sent here. The ticket gets the link. Use a URL, an email address, or both. With neither, articles stay in kb/ on this machine.",
+          "vars": [
+            {
+              "key": "DOCS_PUBLISH_URL",
+              "label": "URL the article is POSTed to as JSON (Power Automate, Zapier, Make, n8n, or your own endpoint that files it in Confluence, SharePoint, Notion or Google Drive)",
+              "optional": true
+            },
+            {
+              "key": "DOCS_PUBLISH_TOKEN",
+              "label": "Bearer token for that URL, if it needs one",
+              "secret": true,
+              "optional": true
+            },
+            {
+              "key": "DOCS_PUBLISH_EMAIL",
+              "label": "Email address(es) the article is sent to, comma separated (sent from the company mailbox)",
+              "optional": true
+            },
+            {
+              "key": "DOCS_LINK_BASE",
+              "label": "Link to the folder or space where people read the docs (the ticket link becomes <this>/<article>.md unless the URL replies with its own link)",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "URL: make a flow that starts with 'When an HTTP request is received' (Power Automate) or a 'Catch hook' (Zapier), add a step that creates the page or file from title and markdown, and reply with JSON {\"url\": \"<link to the new page>\"}.",
+            "Email: any mailbox or distribution list your docs team watches, or a Confluence/SharePoint/Notion email-in address. It's sent through the identity provider's mailbox, so email must be live there (until then it's saved to data/outbox/).",
+            "Payload sent to the URL: {title, file, markdown, ticket, source}."
+          ]
+        },
+        {
+          "id": "atlassian-mcp",
+          "name": "Atlassian remote MCP server (Jira)",
+          "kind": "mcp",
+          "mcp": "atlassian",
+          "optional": true,
+          "for": "Extra Jira and Confluence search for the Help Desk. The built-in Jira connection above already covers tickets.",
+          "vars": [],
+          "getIt": [
+            "Nothing to paste: run /mcp in claude once and sign in with Atlassian.",
+            "Then ask Claude to list the atlassian tools and copy the read-only ones (search, get) into allow in config/extra-mcp-servers.json."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "people",
+      "name": "People & Onboarding (Onboarding Coordinator)",
+      "agents": [
+        "onboarding-coordinator"
+      ],
+      "summary": "Runs joiners and leavers and looks after how the HR platform is set up and used.",
+      "connections": [
+        {
+          "id": "bamboohr",
+          "name": "BambooHR MCP server (hosted by BambooHR)",
+          "kind": "mcp",
+          "mcp": "bamboohr",
+          "optional": true,
+          "for": "Read employees, start dates, managers and leavers straight from BambooHR.",
+          "vars": [
+            {
+              "key": "BAMBOOHR_SUBDOMAIN",
+              "label": "The part of your BambooHR address before .bamboohr.com"
+            }
+          ],
+          "getIt": [
+            "A BambooHR admin turns on Settings > Apps > AI Connectors for your access level.",
+            "Then run /mcp in claude and sign in with BambooHR (OAuth, nothing to paste).",
+            "Ask Claude to list the bamboohr tools and copy the read-only ones into allow."
+          ]
+        },
+        {
+          "id": "hibob",
+          "name": "HiBob (Bob MCP)",
+          "kind": "mcp",
+          "mcp": "hibob",
+          "optional": true,
+          "for": "Read people data from Bob, with the signed-in person's own Bob permissions.",
+          "vars": [],
+          "url": true,
+          "getIt": [
+            "A Bob admin turns on Bob MCP. Copy the MCP URL from apidocs.hibob.com; the script asks for it.",
+            "Run /mcp in claude and sign in with Bob."
+          ]
+        },
+        {
+          "id": "email-templates",
+          "name": "Onboarding emails",
+          "kind": "setting",
+          "for": "Welcome, laptop choice and leaver emails. They go out through the Microsoft 365 or Google mailbox set up under Help Desk.",
+          "vars": [],
+          "getIt": [
+            "Edit the wording in config/email-templates/."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "assets",
+      "name": "IT Assets (IT Asset Manager)",
+      "agents": [
+        "it-asset-manager"
+      ],
+      "summary": "Owns the asset register and every device: joiners, movers and leavers through Firstbase, broken and lost kit, refreshes.",
+      "connections": [
+        {
+          "id": "firstbase",
+          "name": "Firstbase API (built in)",
+          "kind": "token",
+          "for": "Register new starters, order their kit, start returns for leavers.",
+          "vars": [
+            {
+              "key": "FIRSTBASE_API_KEY",
+              "label": "Firstbase API key",
+              "secret": true
+            },
+            {
+              "key": "FIRSTBASE_PORTAL_URL",
+              "label": "Firstbase portal address",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Firstbase > Settings > API > create a key.",
+            "Map departments to packages in config/firstbase-packages.json."
+          ]
+        },
+        {
+          "id": "firstbase-mcp",
+          "name": "Firstbase MCP server (official)",
+          "kind": "mcp",
+          "mcp": "firstbase",
+          "optional": true,
+          "url": true,
+          "for": "Look up orders, inventory and people in Firstbase directly.",
+          "vars": [],
+          "getIt": [
+            "A Firstbase admin turns on the MCP Server toggle, sets each tool area (Orders, Inventory, People) to read only, and copies the URL from the mcp_servers snippet. The script asks for it.",
+            "Run /mcp in claude and sign in with your company SSO."
+          ]
+        },
+        {
+          "id": "asset-register",
+          "name": "Asset register",
+          "kind": "setting",
+          "for": "The list of every device, owner and age (data/assets.json).",
+          "vars": [
+            {
+              "key": "VIT_REFRESH_YEARS",
+              "label": "Devices this many years old are due a refresh"
+            },
+            {
+              "key": "VIT_ASSET_REVIEW_EVERY_HOURS",
+              "label": "How often the register is reviewed (168 = weekly)"
+            }
+          ],
+          "getIt": [
+            "Export from Firstbase or your MDM into data/assets.json (shape in data-examples/assets.json)."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "endpoint",
+      "name": "Endpoint Engineer (MDM platform manager)",
+      "agents": [
+        "endpoint-engineer"
+      ],
+      "summary": "Owns the MDM platforms: Intune and Jamf Pro, device compliance, OS and security updates. Read-only. Intune is set up under Identity provider.",
+      "connections": [
+        {
+          "id": "jamf",
+          "name": "Jamf Pro (built in)",
+          "kind": "token",
+          "mode": {
+            "key": "JAMF_MODE",
+            "live": "live"
+          },
+          "for": "Macs, iPhones and iPads: inventory, check-ins, OS versions and profiles.",
+          "vars": [
+            {
+              "key": "JAMF_URL",
+              "label": "Jamf Pro address, e.g. https://yourcompany.jamfcloud.com"
+            },
+            {
+              "key": "JAMF_CLIENT_ID",
+              "label": "API client ID"
+            },
+            {
+              "key": "JAMF_CLIENT_SECRET",
+              "label": "API client secret",
+              "secret": true
+            }
+          ],
+          "getIt": [
+            "Jamf Pro > Settings > API roles and clients.",
+            "Role: Read Computers, Read Mobile Devices, Read macOS Configuration Profiles, Read iOS Configuration Profiles.",
+            "API client with that role > Generate client secret."
+          ]
+        },
+        {
+          "id": "jamf-mcp",
+          "name": "Jamf Pro MCP server (community)",
+          "kind": "mcp",
+          "mcp": "jamf-pro",
+          "optional": true,
+          "command": true,
+          "for": "Extra Jamf Pro look-ups. Made by the community, not Jamf, so check it before you turn it on. Reuses the Jamf keys above.",
+          "vars": [],
+          "getIt": [
+            "Follow its README (github.com/dbankscard/jamf-mcp-server) for the start command; the script asks for it."
+          ]
+        },
+        {
+          "id": "feeds",
+          "name": "Update feeds",
+          "kind": "setting",
+          "for": "Weekly Microsoft, Apple (SOFA), Jamf, Okta and MacAdmins news. Public, no keys.",
+          "vars": [
+            {
+              "key": "VIT_ENDPOINT_REVIEW_EVERY_HOURS",
+              "label": "How often the devices are reviewed (168 = weekly)"
+            }
+          ],
+          "getIt": [
+            "Add or remove feeds in config/update-feeds.json. Standards in config/endpoint-baseline.json."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "network",
+      "name": "Network Engineer (sites, offices, Wi-Fi)",
+      "agents": [
+        "network-engineer"
+      ],
+      "summary": "Every site's network and Wi-Fi, new-site projects and the weekly health check. Read-only.",
+      "connections": [
+        {
+          "id": "unifi",
+          "name": "UniFi",
+          "kind": "token",
+          "optional": true,
+          "mode": {
+            "key": "UNIFI_MODE",
+            "live": "live"
+          },
+          "for": "Sites, devices, Wi-Fi and clients.",
+          "vars": [
+            {
+              "key": "UNIFI_API_KEY",
+              "label": "Site Manager API key (unifi.ui.com)",
+              "secret": true,
+              "optional": true
+            },
+            {
+              "key": "UNIFI_CONSOLE_URL",
+              "label": "Local console address (optional)",
+              "optional": true
+            },
+            {
+              "key": "UNIFI_LOCAL_API_KEY",
+              "label": "Local Network app API key (optional)",
+              "secret": true,
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "unifi.ui.com > API > Create API key (read-only), and/or the Network app > Settings > Control Plane > Integrations."
+          ]
+        },
+        {
+          "id": "meraki",
+          "name": "Cisco Meraki",
+          "kind": "token",
+          "optional": true,
+          "mode": {
+            "key": "MERAKI_MODE",
+            "live": "live"
+          },
+          "for": "Networks, devices, SSIDs.",
+          "vars": [
+            {
+              "key": "MERAKI_API_KEY",
+              "label": "Meraki API key from a read-only org admin",
+              "secret": true
+            },
+            {
+              "key": "MERAKI_ORG_ID",
+              "label": "Organisation ID"
+            }
+          ],
+          "getIt": [
+            "Dashboard > Organization > Administrators: a read-only admin. Signed in as them: My profile > API access > Generate key."
+          ]
+        },
+        {
+          "id": "mist",
+          "name": "Juniper Mist",
+          "kind": "token",
+          "optional": true,
+          "mode": {
+            "key": "MIST_MODE",
+            "live": "live"
+          },
+          "for": "Sites, APs, WLANs.",
+          "vars": [
+            {
+              "key": "MIST_API_TOKEN",
+              "label": "Org API token (Observer role)",
+              "secret": true
+            },
+            {
+              "key": "MIST_ORG_ID",
+              "label": "Org ID"
+            },
+            {
+              "key": "MIST_HOST",
+              "label": "API host, e.g. api.mist.com or api.eu.mist.com",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Mist > Organization > Settings > API Token > Create, role Observer."
+          ]
+        },
+        {
+          "id": "panos",
+          "name": "Palo Alto firewalls",
+          "kind": "token",
+          "optional": true,
+          "mode": {
+            "key": "PANOS_MODE",
+            "live": "live"
+          },
+          "for": "Firewall health, versions and HA.",
+          "vars": [
+            {
+              "key": "PANOS_HOSTS",
+              "label": "Firewall or Panorama addresses (comma separated)"
+            },
+            {
+              "key": "PANOS_API_KEY",
+              "label": "API key of a read-only admin",
+              "secret": true
+            }
+          ],
+          "getIt": [
+            "Device > Admin Roles: a role with XML API read only. Create an admin with it and generate its API key."
+          ]
+        },
+        {
+          "id": "meraki-mcp",
+          "name": "Cisco Meraki MCP server",
+          "kind": "mcp",
+          "mcp": "meraki",
+          "optional": true,
+          "command": true,
+          "for": "Meraki's own MCP server. Reuses MERAKI_API_KEY.",
+          "vars": [],
+          "getIt": [
+            "Start command from developer.cisco.com/meraki/api-v1/mcp-server/; the script asks for it."
+          ]
+        },
+        {
+          "id": "mist-mcp",
+          "name": "Juniper Mist MCP server",
+          "kind": "mcp",
+          "mcp": "mist",
+          "optional": true,
+          "for": "Mist's own MCP server. Reuses MIST_API_TOKEN. Needs uv.",
+          "vars": [],
+          "getIt": [
+            "Nothing more to paste."
+          ]
+        },
+        {
+          "id": "review",
+          "name": "Weekly network review",
+          "kind": "setting",
+          "for": "How often every site is checked.",
+          "vars": [
+            {
+              "key": "VIT_NETWORK_REVIEW_EVERY_HOURS",
+              "label": "Hours between reviews (168 = weekly)"
+            }
+          ],
+          "getIt": [
+            "Standards in config/network-baseline.json."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "name": "Security (Analyst, Engineer, Head of Security)",
+      "agents": [
+        "security-analyst",
+        "security-engineer",
+        "head-of-security"
+      ],
+      "summary": "Alerts become tickets, the Analyst investigates, the Engineer reviews posture, the Head of Security watches the threat landscape. Read-only on every security tool.",
+      "connections": [
+        {
+          "id": "alert-intake",
+          "name": "Alert webhooks in (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender)",
+          "kind": "webhook",
+          "for": "Every alert becomes a ticket. Each tool posts to http://<this machine>:4318/webhook/security/<tool> with this secret.",
+          "vars": [
+            {
+              "key": "SECURITY_WEBHOOK_SECRET",
+              "label": "Shared secret the tools send as x-vit-secret (openssl rand -hex 24)",
+              "secret": true
+            }
+          ],
+          "getIt": [
+            "Make the gateway reachable from the internet (a tunnel or your proxy), then add the webhook in each tool: see SETUP-CONNECTIONS.md step 12."
+          ]
+        },
+        {
+          "id": "alert-out",
+          "name": "Alerts out to Slack / Teams",
+          "kind": "webhook",
+          "optional": true,
+          "for": "Instant messages for new alerts.",
+          "vars": [
+            {
+              "key": "SECURITY_ALERT_WEBHOOKS",
+              "label": "Slack incoming webhook and/or Teams Workflows URLs (comma separated)",
+              "secret": true
+            },
+            {
+              "key": "SECURITY_NOTIFY_MIN_SEVERITY",
+              "label": "Lowest severity to announce: info, low, medium, high, critical",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Slack: api.slack.com/apps > Incoming Webhooks > add to your security channel.",
+            "Teams: channel > Workflows > 'Post to a channel when a webhook request is received'."
+          ]
+        },
+        {
+          "id": "crowdstrike-mcp",
+          "name": "CrowdStrike Falcon MCP server",
+          "kind": "mcp",
+          "mcp": "crowdstrike",
+          "optional": true,
+          "for": "Detections, incidents and hosts in Falcon. Needs uv.",
+          "vars": [
+            {
+              "key": "FALCON_CLIENT_ID",
+              "label": "Falcon API client ID"
+            },
+            {
+              "key": "FALCON_CLIENT_SECRET",
+              "label": "Falcon API client secret",
+              "secret": true
+            },
+            {
+              "key": "FALCON_BASE_URL",
+              "label": "API base URL for your cloud",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Falcon > Support and resources > API clients and keys > Add new API client, Read scopes only (Alerts, Hosts, Incidents, Detections)."
+          ]
+        },
+        {
+          "id": "splunk-mcp",
+          "name": "Splunk MCP server",
+          "kind": "mcp",
+          "mcp": "splunk",
+          "optional": true,
+          "url": true,
+          "for": "Search your Splunk logs.",
+          "vars": [
+            {
+              "key": "SPLUNK_MCP_TOKEN",
+              "label": "Splunk token for a read-only user",
+              "secret": true
+            }
+          ],
+          "getIt": [
+            "Install the Splunk MCP Server app, create a token for a user that can only search; the script asks for its URL."
+          ]
+        },
+        {
+          "id": "datadog-mcp",
+          "name": "Datadog MCP server",
+          "kind": "mcp",
+          "mcp": "datadog",
+          "optional": true,
+          "url": true,
+          "for": "Logs, monitors and security signals in Datadog.",
+          "vars": [
+            {
+              "key": "DD_API_KEY",
+              "label": "Datadog API key",
+              "secret": true
+            },
+            {
+              "key": "DD_APP_KEY",
+              "label": "Datadog application key with read scopes",
+              "secret": true
+            }
+          ],
+          "getIt": [
+            "Datadog > Organization settings > API keys and Application keys (scope it to read). The script asks for the MCP URL for your Datadog site."
+          ]
+        },
+        {
+          "id": "jamf-protect-mcp",
+          "name": "Jamf Protect MCP server",
+          "kind": "mcp",
+          "mcp": "jamf-protect",
+          "optional": true,
+          "command": true,
+          "for": "Mac threat alerts in Jamf Protect, if your Jamf account offers an MCP server.",
+          "vars": [],
+          "getIt": [
+            "The script asks for its start command."
+          ]
+        },
+        {
+          "id": "schedules",
+          "name": "Weekly briefing and posture review",
+          "kind": "setting",
+          "for": "How often the Head of Security briefs and the Engineer reviews.",
+          "vars": [
+            {
+              "key": "VIT_SECURITY_BRIEFING_EVERY_HOURS",
+              "label": "Hours between briefings (168 = weekly)"
+            },
+            {
+              "key": "VIT_SECURITY_REVIEW_EVERY_HOURS",
+              "label": "Hours between posture reviews (168 = weekly)"
+            }
+          ],
+          "getIt": [
+            "Your tools list: config/security-stack.json. Controls: config/security-baseline.json."
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "users": [
+    { "id": "sim-user-7", "mail": "jordan.blake@contoso.com", "userPrincipalName": "jordan.blake@contoso.com", "displayName": "Jordan Blake", "department": "Sales", "accountEnabled": true, "groups": ["All Staff", "Sales Team"],
+      "devices": [ { "name": "JBLAKE-MBA", "type": "MacBook Air", "locked": false }, { "name": "Jordan's iPhone", "type": "iPhone 15", "locked": false } ] }
+  ]
+}

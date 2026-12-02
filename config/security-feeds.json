@@ -1,0 +1,17 @@
+{
+  "_help": "Security news the Head of Security reads for the weekly threat briefing. Add or remove any RSS/Atom feed. CISA's Known Exploited Vulnerabilities list is read separately and matched to config/security-stack.json.",
+  "days": 7,
+  "per_feed": 8,
+  "feeds": [
+    { "vendor": "NCSC (UK)", "name": "NCSC news", "type": "rss", "url": "https://www.ncsc.gov.uk/api/1/services/v1/news-rss-feed.xml" },
+    { "vendor": "CISA", "name": "CISA cybersecurity advisories", "type": "rss", "url": "https://www.cisa.gov/cybersecurity-advisories/all.xml" },
+    { "vendor": "Microsoft", "name": "Microsoft Security Response Center blog", "type": "rss", "url": "https://msrc.microsoft.com/blog/feed" },
+    { "vendor": "SANS", "name": "SANS Internet Storm Center", "type": "rss", "url": "https://isc.sans.edu/rssfeed_full.xml" },
+    { "vendor": "News", "name": "BleepingComputer security", "type": "rss", "url": "https://www.bleepingcomputer.com/feed/" },
+    { "vendor": "News", "name": "Krebs on Security", "type": "rss", "url": "https://krebsonsecurity.com/feed/" },
+    { "vendor": "News", "name": "The Record", "type": "rss", "url": "https://therecord.media/feed" },
+    { "vendor": "Okta", "name": "Okta security blog", "type": "rss", "url": "https://sec.okta.com/rss.xml" },
+    { "vendor": "Jamf", "name": "Jamf Threat Labs / news", "type": "rss", "url": "https://www.jamf.com/rss.xml" },
+    { "vendor": "CrowdStrike", "name": "CrowdStrike blog", "type": "rss", "url": "https://www.crowdstrike.com/en-us/blog/feed" }
+  ]
+}

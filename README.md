@@ -1,0 +1,190 @@
+# Virtual IT Team
+
+A virtual IT department made of Claude Code agents. Each agent has a role, its own skills and its
+own MCP connections. **Help Desk first**, for end users, **Microsoft 365 first**, or **Okta + Google Workspace**.
+
+## What's in phase 1
+| Piece | Where |
+|---|---|
+| Help Desk Lead and Help Desk Tech agents | `.claude/agents/` |
+| Skills: triage, KB lookup, runbooks, escalation, user comms, KB authoring | `.claude/skills/` |
+| Service desk MCP server (built-in ticket store, pluggable for your service desk app) | `mcp/servicedesk/` |
+| Microsoft 365 connector (Outlook, Teams, Entra ID, SharePoint), **read-only** | `.mcp.json` |
+| Live office page: desks, live statuses, ticket board, activity feed | `office/` |
+| Hooks that send agent activity to the office | `hooks/`, `.claude/settings.json` |
+| Starter KB articles | `kb/` |
+
+## Setup (one command)
+```bash
+cd virtual-it-team
+./setup.sh        # installs packages, agents, skills, MCP servers, demo data, runs the tests
+npm run office    # open http://127.0.0.1:4317
+```
+In a second terminal, in the same folder:
+```bash
+set -a; . ./.env; set +a; claude
+```
+Approve the project MCP servers when asked. Everything runs in simulation until you add your
+connections to `.env` (see `SETUP-CONNECTIONS.md`). Easiest: `npm run connect` asks for each role's keys; the list of what each
+role connects to is in `CONNECTIONS-BY-ROLE.md`.
+
+Try: *"sam@contoso.com says Outlook keeps saying Working offline"*.
+
+## The team: models and effort
+| Agent | Model | Effort | Does |
+|---|---|---|---|
+| help-desk-triage | Haiku | low | First look at every new ticket: answers how-tos from the KB, routes the rest to the right agent |
+| help-desk-lead | Sonnet | medium | Supervises the desk every 30 minutes: right owner, nothing stuck, escalates to a human. Also P1 and sensitive tickets |
+| help-desk-tech | Sonnet | medium | Device, software and everyday issues |
+| help-desk-access-manager | Sonnet | low | Requests for apps and groups: manager approval, then grants (only from `config/requestable-access.json`). Sets up SSO (SAML/OIDC) for new apps from the vendor's admin guide, staged behind a test user, released only after you reply "approve release" |
+| onboarding-coordinator | Sonnet | low | Joiners and leavers, hands out steps |
+| it-asset-manager | Sonnet | low | Asset register (weekly review), joiners/movers/leavers equipment, broken or lost hardware, 3-year refresh |
+| endpoint-engineer | Sonnet | low | Pure endpoint support, read-only. Weekly review of Intune and Jamf Pro (or a simulated fleet): unused configurations, devices not checking in, out-of-date settings and OS versions, Apple devices missing actively exploited fixes (MacAdmins SOFA). Reads the week's Microsoft, Apple, Jamf, Okta and MacAdmins updates. Opens one project ticket with a checklist for you |
+| network-engineer | Sonnet | low | Sites, offices and Wi-Fi across UniFi, Meraki, Juniper Mist and Palo Alto (plus any vendor MCP server you add), read-only. Plans new-site Wi-Fi, refreshes and office moves as one project ticket with check-and-pass subtasks, works site-wide Wi-Fi issues, and checks every site weekly |
+| security-analyst | Sonnet | low | Works every security alert (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender or any webhook): enriches it, decides true/false positive, opens an incident checklist or writes the rule tuning. Read-only |
+| security-engineer | Sonnet | low | Weekly security posture review of the corporate estate (identity, endpoints, network, email, logging) and known-exploited vulnerabilities in your stack, as project checklists with owners. Read-only |
+| head-of-security | Sonnet | low | Weekly threat briefing from CISA KEV, NCSC, CISA and security news; owns escalated incidents and the security queue; posts urgent items to Slack/Teams. Read-only |
+
+Change these in `claude-config/dot-claude/agents/*.md` (`model:` and `effort:`), then run
+`npm run install-config`.
+
+## Hands-free mode (ticket listener)
+```bash
+set -a; . ./.env; set +a; npm run listen
+```
+Checks for new tickets every 60 seconds (local store or Jira) and starts Help Desk Triage on each
+one. New HR joiners and leavers, and every 15 minutes anyway, start the Onboarding Coordinator, which
+hands out steps that can run at the same time together (for example Firstbase and Microsoft 365
+groups). Up to 3 jobs run at once. Try it safely first: `node scripts/ticket-listener.mjs --once --dry-run`.
+
+## Talking with users: replies, chat and webhooks
+Tickets are conversations. When an agent needs something it posts a public comment and sets the ticket to
+*waiting on user*. When the user answers, the listener wakes the agent who owns the ticket, which carries on
+until the user confirms it's fixed. Several tickets are worked at the same time (`VIT_LISTEN_MAX_PARALLEL`),
+but never two jobs on the same ticket.
+
+`npm run listen` also starts the chat and webhook gateway on port 4318:
+- **Test chat page:** http://127.0.0.1:4318. Type as a user, and the agents' replies appear there.
+- **Incoming webhook:** any tool can `POST /webhook/inbound` with `{"from": "user@company.com", "text": "..."}`
+  and the header `x-vit-secret: <WEBHOOK_SECRET>`. A new conversation opens a ticket; a follow-up joins it.
+  Add `"ticket_id"` to reply to a specific ticket, or start the text with `new:` to force a new one.
+- **Outgoing webhooks:** every new ticket and team reply is posted to each URL in `OUTGOING_WEBHOOKS`
+  (a Slack incoming webhook, a Teams Workflows HTTP trigger, or any tool as plain JSON).
+- **Slack two-way chat:** set `SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN` and users can DM your Slack app.
+  It uses Socket Mode, so no public URL is needed.
+
+**Access requests:** the Access Manager asks the requester's manager (from HR) on the chat page, Slack DM or your
+outgoing webhook. The manager replies "approve" or "reject"; access is only granted after the manager's own approval.
+
+Webhooks are one-way on their own: an outgoing Slack webhook posts to one channel and can't hear replies.
+For a real back-and-forth, use the Slack app, or a pair of Teams Workflows (see `SETUP-CONNECTIONS.md`).
+
+## Microsoft 365 or Okta + Google
+Set `VIT_IDENTITY_PROVIDER` in `.env`, then run `npm run install-config`:
+- `microsoft` (default): Entra ID for accounts and groups, Intune for devices, Outlook for email.
+- `okta`: Okta for accounts, groups and sign-in, Google Workspace for email (Gmail), Google sign-out and
+  phones/tablets. The Endpoint Engineer reads Jamf Pro and/or Intune (read-only) for device configuration.
+
+The agents use the same `identity_*` tools either way, so nothing else changes. Both run in simulation until
+their keys are set. Groups are mapped in `config/m365-group-mapping.json` or `config/okta-group-mapping.json`.
+
+## Sharing it with someone else
+```bash
+npm run package   # builds dist/virtual-it-team-<version>.zip without your .env or data
+```
+They unzip it, run `./setup.sh`, fill in `.env` with their own connections, and run.
+
+## 3D office (built in, free)
+`npm run office` now opens a **3D office** at http://localhost:4317. It's built with three.js, furniture from the
+**Kenney Furniture Kit** and characters from **Kenney Mini Characters** (both CC0, free for any use; licences in
+`office/public/models/`). Each department gets a room with a desk per agent. Agents walk, sit at their desks while
+working, go to the meeting room for meetings, and show a coloured status ring and speech bubble with what they're doing.
+It also has a ticket board with onboarding subtasks, a live feed, day/night, and a camera tour. The old flat view is at `/2d`.
+The team floor has 20 colleagues (from `data/hr/people.json`) who work, print, get water and visit the lounge and kitchen.
+At the front is the **Town Hall**, a theatre with a stage, screen and tiered benches. Press **📣 All hands** and everyone
+walks over and sits down, the Source of Truth presents slides built from live ticket and project numbers, then everyone goes back to work.
+Visitors come and go through the **revolving door** in the middle of the glass front. **🧹 Clear bubbles** wipes the
+speech bubbles over everyone's heads before a new test; anything new after that still shows.
+
+## 3D office (Agent Office plugin)
+The team also works with the open-source **Agent Office 3D** plugin (MIT, github.com/GENERAL009/Agent-Office),
+the same kind of 3D office shown in Bekhruz AI's video. Each agent in `.claude/agents/` gets a desk, and the
+plugin's own Claude Code hooks animate them while they work. The team list is in `.agent-office.json`.
+```bash
+claude plugin marketplace add GENERAL009/Agent-Office
+claude plugin install agent-office@agent-office
+```
+Then in `claude`, in this folder: `/agent-office:office`. That opens the **free** 3D office, which is drawn in code.
+For the **premium** furnished office with animated people, buy the Synty POLYGON Office pack, install Blender,
+and run `/agent-office:premium <pack folder>`. See the plugin's PREMIUM.md for the steps.
+The built-in 2D office (`npm run office`) keeps working alongside it and shows the ticket board.
+
+## Joiners and leavers (virtual company, fully simulated)
+Out of the box this is a **virtual company**: a fake HR source of truth, simulated Firstbase and simulated
+Microsoft 365. You can just tell it about people and watch the whole workflow run. When someone else sets this
+up for real, they plug in their own HR system, Jira, Firstbase and Microsoft 365 keys, and the same agents and
+workflows run live.
+
+**Try it:**
+```bash
+npm run reset-demo      # fresh virtual company: Alex (starting soon) and Jordan (current employee)
+npm run office          # terminal 1, then open http://localhost:4317
+claude                  # terminal 2, in this folder
+```
+Then just say things like:
+- *"We've got a new starter on Monday: Sam Patel, joining Sales as an Account Executive."*
+- *"Jordan Blake is leaving this Friday."*
+- *"Run the onboarding and offboarding workflows."*
+
+The Onboarding Coordinator records it in HR (the way HR would), opens the ticket with its subtasks, and hands
+each step to the right agent until it's marked **COMPLETE**. Watch the desks, feed and ticket board in the office.
+Emails are written to `data/outbox/` so you can read them. `npm run workflows` does one run without chatting.
+
+**Onboarding (7 subtasks):** verify HR record → register in Firstbase with an equipment package → email "choose
+your device" → confirm the order → email shipping date and tracking → add to Microsoft 365 groups → final check,
+welcome email, **COMPLETE**.
+
+**Offboarding (6 subtasks):** verify leaver in HR → **at the same time:** (a) lock everything (block sign-in, sign out
+everywhere, remove groups and shared data, lock managed devices) and (b) start the Firstbase return and email the
+leaver that Firstbase will contact them to book a pickup date → pickup date booked → equipment returned → tell the
+manager, **COMPLETE**. Press **▶ Offboarding demo** in the 3D office to watch it.
+
+Steps can't be skipped or done out of order. In simulation, Firstbase moves one stage each time it's checked
+(device picked → shipped; return kit sent → delivered → sent back → returned), so a run looks like the real
+thing played over a few days. Edit the steps in `config/workflows/`.
+
+## Going live (for someone deploying it)
+Copy `.env.example` to `.env`, fill it in, and load it with `set -a; . ./.env; set +a` before running `claude`.
+- **Jira:** `SERVICEDESK_BACKEND=jira`, plus the site URL, email, API token and project key. Each workflow becomes a Jira Task with Subtasks.
+- **Firstbase:** `FIRSTBASE_API_KEY`. Then put real package ids in `config/firstbase-packages.json`.
+- **Microsoft 365:** an Entra app registration with User.Read.All, GroupMember.ReadWrite.All and Mail.Send (plus User.ReadWrite.All and DeviceManagementManagedDevices.PrivilegedOperations.All if agents may lock leavers and their devices), and `M365_MODE=live`. Put real group ids in `config/m365-group-mapping.json`. Account disabling stays with a human unless `M365_ALLOW_ACCOUNT_DISABLE=true`.
+- **HR source of truth:** add an adapter in `mcp/integrations/lib.mjs` (`createHr`) for their HR system. The agents don't change.
+- Schedule `scripts/run-workflows.sh` every 15 minutes (cron or launchd) so waiting steps get re-checked automatically.
+
+## Hosting it on a server (AWS VM or Docker)
+Run the whole team on one small VM so it works without your laptop: `docker compose up -d --build` gives you the office over HTTPS with a login, and the webhook URL for Slack, Teams or n8n. Step by step for AWS EC2 (plus a no-Docker option) in [HOSTING.md](HOSTING.md).
+
+## Public demo of the office (view-only)
+`npm run public-demo` builds `dist/public-demo/`: the 3D office with the made-up demo company only, no chat and nothing that starts agents. Visitors can play the onboarding and offboarding demos, run an all hands and look at the ticket board, all in their own browser. Put the folder on any static host (S3, GitHub Pages, Netlify). Add `--pack --cdn` for hosts that only serve web files, such as a Claude page.
+
+## Safety
+- **Ask IT channel.** People can post in a shared Slack or Teams channel. Each new post becomes its own ticket, the conversation stays in its thread, and IT staff replies there are internal notes. See [chat/ASK-IT-CHANNEL.md](chat/ASK-IT-CHANNEL.md).
+- **Every new fix is documented.** Before a ticket is resolved, the agent runs `servicedesk_document_fix` (skill `kb-authoring`). A fix that isn't already in the KB becomes a new article, published to the company's docs destination (`DOCS_PUBLISH_URL` and/or `DOCS_PUBLISH_EMAIL`), and the ticket gets the link. A known or recurring fix links its existing article. The service desk refuses to resolve a ticket without one, unless there was nothing to fix (`no_doc_reason`).
+- **Every change goes to senior IT first.** When any agent finds that something needs changing (an account, MFA, a licence, a device, MDM, Wi-Fi, a firewall, SSO, a tenant or security setting, new software), it raises one change-request ticket assigned to senior IT (`CHANGE_APPROVER`) with approval needed, linked to the original ticket. Nothing changes until a person approves: `npm run approve-change -- --list`, then `npm run approve-change -- HD-1042 --by "Your name"` (add `--reject "why"` to say no). The agent that raised it is woken up to carry on or to tell the requester. Agents can't approve, reassign or close change requests.
+- Microsoft 365, Okta and Google are read-only for agents, except adding/removing the groups in the mapping file and locking leavers (only when the allow-lock setting is on).
+- Emails go out only from approved templates, to the address in the HR record.
+- Password, MFA, licence, permission and device changes are flagged on the ticket as
+  **Needs human approval**.
+- Agents talk to users only through ticket comments. No deletes.
+
+## Connecting your service desk app
+See `mcp/servicedesk/backends/README.md`. Add an adapter, then set `SERVICEDESK_BACKEND`
+in `.mcp.json`. The agents and skills don't change.
+
+## Editing agents and skills
+The source copies live in `claude-config/` and the installed copies in `.claude/` and `.mcp.json`. Edit `claude-config/`, then re-run the install script.
+
+## Adding the next role
+1. Add `claude-config/dot-claude/agents/<role>.md` (role prompt, tools, model).
+2. Add skills under `claude-config/dot-claude/skills/`, then re-run the install script.
+3. Set `"planned": false` (or remove `planned`) for it in `office/team.json`.

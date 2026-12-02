@@ -1,0 +1,35 @@
+{
+  "_help": "Checklists the security team puts on a project ticket. 'owner' is who usually does the step. Edit freely.",
+  "templates": {
+    "incident": {
+      "name": "Security incident",
+      "description": "A confirmed (true positive) security alert. Steps follow NIST: contain, investigate, eradicate, recover, learn.",
+      "steps": [
+        { "title": "Confirm and scope", "do": "Confirm what happened, which users, devices and data are involved, and when it started.", "pass": "Scope written on the ticket with timestamps.", "owner": "security-analyst" },
+        { "title": "Tell the right people", "do": "Head of Security informed; decide if legal/DPO, leadership or the insurer must be told (personal data: 72-hour GDPR clock).", "pass": "Decision and who was told recorded.", "owner": "head-of-security" },
+        { "title": "Contain", "do": "A person isolates the device in the EDR, disables or resets the account, revokes sessions/tokens, blocks the indicator.", "pass": "No further activity from the device/account in the logs for 1 hour.", "owner": "it-admin" },
+        { "title": "Investigate", "do": "Timeline from SIEM and EDR: initial access, what ran, persistence, lateral movement, data touched.", "pass": "Root cause found, or the gaps written down.", "owner": "security-analyst" },
+        { "title": "Eradicate", "do": "Remove persistence and malware, patch the hole, rotate exposed secrets.", "pass": "Scans and EDR clean; hole closed.", "owner": "security-engineer" },
+        { "title": "Recover", "do": "Return the device/account to service (rebuild if in doubt), watch closely for a week.", "pass": "User working again; no repeat alerts for 7 days.", "owner": "it-admin" },
+        { "title": "Lessons learned", "do": "Short write-up: what happened, what worked, what to change (detections, controls, training).", "pass": "Write-up in the KB and follow-up actions ticketed.", "owner": "head-of-security" }
+      ]
+    },
+    "vulnerability": {
+      "name": "Vulnerability response",
+      "description": "A known-exploited vulnerability affects something we run.",
+      "steps": [
+        { "title": "Confirm exposure", "do": "Which devices/systems run the affected version? Is it internet-facing?", "pass": "List of affected assets on the ticket.", "owner": "security-engineer" },
+        { "title": "Mitigate now", "do": "Apply the vendor's workaround or restrict access until patched.", "pass": "Mitigation in place or not needed (with reason).", "owner": "it-admin" },
+        { "title": "Patch", "do": "Patch through the MDM / network team, highest exposure first; CISA due date is the outer limit.", "pass": "Every affected asset on a fixed version.", "owner": "it-admin" },
+        { "title": "Hunt", "do": "Look in SIEM/EDR for signs it was exploited before patching (vendor IoCs).", "pass": "Hunt done and result recorded.", "owner": "security-analyst" }
+      ]
+    },
+    "hardening": {
+      "name": "Security hardening",
+      "description": "Close the gaps from the Security Engineer's posture review.",
+      "steps": [
+        { "title": "Agree priorities", "do": "Head of Security picks the order: anything internet-facing or identity-related first.", "pass": "Order agreed on the ticket.", "owner": "head-of-security" }
+      ]
+    }
+  }
+}

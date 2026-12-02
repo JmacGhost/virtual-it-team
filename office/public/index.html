@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Virtual IT Team — Office</title>
+<link rel="stylesheet" href="/office.css" />
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">VIT</span> <b id="company">Virtual IT Team</b> <span class="sub">IT · Help Desk</span> <span id="live" class="pill">● Connecting</span></div>
+  <nav>
+    <button id="btn-board">📋 Ticket board</button>
+    <button id="btn-demo">▶ Play demo</button>
+  </nav>
+</header>
+<main>
+  <aside id="feedPanel"><h2>Live feed</h2><ol id="feed"><li class="muted">Waiting for activity… Give Claude Code an IT request, or press “Play demo”.</li></ol></aside>
+  <section id="floor" aria-label="Office floor"></section>
+  <aside id="teamPanel">
+    <h2>Team</h2>
+    <ul id="team"></ul>
+    <div class="legend"></div>
+    <div id="detail" class="muted">Click an agent to see what they're doing.</div>
+  </aside>
+</main>
+<dialog id="board">
+  <div class="board-head"><h2>📋 Ticket board</h2><span class="muted">Live from the service desk</span><button id="close-board" aria-label="Close">✕</button></div>
+  <div id="board-cols"></div>
+</dialog>
+<script src="/office.js"></script>
+</body>
+</html>

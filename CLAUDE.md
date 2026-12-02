@@ -1,0 +1,47 @@
+# Virtual IT Team
+
+A team of Claude Code agents, one per IT role, each with its own skills and MCP connections.
+The team serves **end users** and is **Microsoft 365 first**, with **Okta + Google Workspace** as the other supported setup (`VIT_IDENTITY_PROVIDER` in `.env`).
+
+## How work flows
+- **New tickets** go to `help-desk-triage` first (Haiku, low effort): it triages, answers simple how-tos from the KB and routes the rest. The ticket listener (`npm run listen`) does this automatically.
+- **Tickets are conversations.** Public comments reach the user wherever they wrote from (test chat page, Slack, Teams, webhooks, Jira email). When the user replies, the listener wakes the ticket's owner to carry on.
+- **IT requests typed in chat** (not yet a ticket), P1s and sensitive issues go to `help-desk-lead`. Don't work IT requests in the main session; delegate.
+- **Joiners and leavers** ("new starter on Monday...", "X is leaving Friday") go to `onboarding-coordinator`. Everything starts from the **HR source of truth**: it records the person in HR, then runs onboarding or offboarding as one ticket with ordered subtasks (Jira: Task + Subtasks), handing each step to the right agent until the ticket is marked **COMPLETE**. See the `onboarding-workflow` skill.
+- Report back in one short summary: ticket id, status, what the user was told, and anything needing a human.
+
+## Team-wide rules
+- **Every piece of work has a ticket.** Onboarding steps are subtasks. Groups run in order; steps in the same group run at the same time (hand them out together).
+- **The identity provider (Microsoft 365, or Okta + Google) is read-only for agents**, except in joiner/leaver workflows through the `identity_*` tools: adding/removing the groups in `config/m365-group-mapping.json` or `config/okta-group-mapping.json`, and locking a leaver (account, sessions, devices; live only with `M365_ALLOW_ACCOUNT_DISABLE=true` or `OKTA_ALLOW_ACCOUNT_LOCK=true`). Password resets, MFA, licences, other permissions, account disable and device actions always need a human.
+- **Every new fix is documented.** Before a ticket is resolved, the agent runs `servicedesk_document_fix` (skill `kb-authoring`). A fix that isn't already in the KB becomes a new article, published to the company's docs destination (`DOCS_PUBLISH_URL` and/or `DOCS_PUBLISH_EMAIL`), and the ticket gets the link. A known or recurring fix links its existing article. The service desk refuses to resolve a ticket without one, unless there was nothing to fix (`no_doc_reason`).
+- **Every change goes to senior IT first.** Any admin or configuration change (accounts, MFA, licences, permissions, devices, MDM, network, firewall, SSO/IdP, tenant or security settings, new software or vendors) is raised as a change request with `servicedesk_change_request` (skill `change-request`). It's assigned to senior IT with approval needed; nothing changes until they approve with `npm run approve-change` (or in the service desk). Agents can't approve, reassign or close change requests.
+- **Emails to users** go only through `send_template_email` (approved templates, address taken from HR). For everything else, use public ticket comments.
+- **Equipment:** agents register people in Firstbase and track orders, but never place, change or cancel orders.
+- **No deletes.** No secrets, passwords or MFA codes in tickets, KB, email or chat.
+- This is a **virtual company** until real keys are set: HR is virtual and Firstbase and the identity provider are **simulated** (`integrations_status` shows which). Mention it in reports.
+
+## Roles
+| Agent | Department | Status |
+|---|---|---|
+| help-desk-triage | Help Desk (Haiku, low effort): routes every ticket | Live |
+| help-desk-access-manager | Help Desk: app and group access, manager-approved; SSO app setup staged behind a test user, released on approval | Live |
+| endpoint-engineer | IT Operations: pure endpoint support (Intune + Jamf Pro), read-only weekly review and vendor update digest, project checklists for a person | Live |
+| network-engineer | IT Operations: sites, offices and Wi-Fi (UniFi, Meraki, Mist, Palo Alto, vendor MCP servers), read-only, project tickets with check-and-pass subtasks | Live |
+| security-analyst | Security: alert triage (true/false positive), incident checklists, rule tuning; read-only | Live |
+| security-engineer | Security: weekly posture review and vulnerability projects for corporate IT; read-only | Live |
+| head-of-security | Security: weekly threat briefing, escalated incidents, Slack/Teams notifications; read-only | Live |
+| help-desk-lead | Help Desk | Live |
+| help-desk-tech | Help Desk | Live |
+| onboarding-coordinator | People & Onboarding | Live |
+| it-asset-manager | People & Onboarding | Live |
+| desktop-support, network, security, sysadmin | IT Operations | Planned |
+
+## Project layout
+- `claude-config/` source for `.claude/` (agents, skills, hooks) and `.mcp.json`. Install with `npm run install-config`
+- `mcp/servicedesk/` tickets + workflows (local store or Jira); `mcp/integrations/` HR, Firstbase, identity + email (Microsoft 365 in `lib.mjs`, Okta + Google in `okta-google.mjs`)
+- `config/` onboarding steps, Firstbase package mapping, group mappings (Microsoft 365 and Okta), email templates
+- `office/` live office page; `hooks/` send agent activity to it
+- `kb/` knowledge base; `data/` local tickets, virtual HR, simulated connector state and email outbox (git-ignored); `data-examples/` the starting virtual company
+
+
+Roles can be updated from a job description: see config/job-descriptions/README.md.

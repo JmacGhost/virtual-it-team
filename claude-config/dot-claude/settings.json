@@ -1,0 +1,69 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__servicedesk__servicedesk_search",
+      "mcp__servicedesk__servicedesk_get_ticket",
+      "mcp__servicedesk__servicedesk_kb_search"
+    ]
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/hooks/office-event.mjs\" prompt"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/hooks/office-event.mjs\" pre"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Task|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/hooks/office-event.mjs\" post"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/hooks/office-event.mjs\" subagent-stop"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/hooks/office-event.mjs\" stop"
+          }
+        ]
+      }
+    ]
+  },
+  "enabledMcpjsonServers": [
+    "servicedesk",
+    "integrations",
+    "network",
+    "security"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "_help": "Map department/country to a Firstbase package. First matching rule wins; blank fields match anything. Get real package ids from firstbase_list_packages once the API key is set.",
+  "rules": [
+    { "department": "Engineering", "country": null, "packageId": "REPLACE-engineering-package-id", "name": "Engineering (MacBook Pro)" },
+    { "department": "Sales", "country": null, "packageId": "REPLACE-sales-package-id", "name": "Sales (MacBook Air or Windows laptop)" }
+  ],
+  "default": { "packageId": "REPLACE-standard-package-id", "name": "Standard laptop" }
+}

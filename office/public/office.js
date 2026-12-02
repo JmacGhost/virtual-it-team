@@ -1,0 +1,89 @@
+const STATUSES = ['idle', 'briefing', 'working', 'reporting', 'done', 'meeting', 'problem'];
+const color = (s) => `var(--${STATUSES.includes(s) ? s : 'idle'})`;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+let S = null, selected = null;
+
+$('.legend').innerHTML = STATUSES.map((s) => `<span><i class="dot" style="background:${color(s)}"></i>${s}</span>`).join('');
+
+function render() {
+  if (!S) return;
+  $('#company').textContent = S.company;
+  const byDept = (d) => S.agents.filter((a) => a.department === d.id);
+  $('#floor').innerHTML = S.departments.map((d) => `
+    <div class="room"><h3><i style="background:${d.color}"></i>${esc(d.name)}</h3><div class="desks">
+    ${byDept(d).map((a) => {
+      const last = a.activity.at(-1);
+      return `<div class="desk ${a.status} ${a.planned ? 'planned' : ''} ${selected === a.id ? 'sel' : ''}" data-id="${esc(a.id)}">
+        <div class="avatar" style="border-color:${color(a.status)}">${esc(a.emoji)}</div>
+        ${last && a.status !== 'idle' ? `<div class="bubble">${esc(last.text)}</div>` : ''}
+        <div class="name">${esc(a.name)}</div><div class="st">${a.planned ? 'Coming soon' : esc(a.status)}</div></div>`;
+    }).join('')}</div></div>`).join('');
+  $('#team').innerHTML = S.agents.filter((a) => !a.planned).map((a) =>
+    `<li data-id="${esc(a.id)}"><i class="dot" style="background:${color(a.status)}"></i><div>${esc(a.emoji)} ${esc(a.name)}<small>${esc(a.status)}</small></div></li>`).join('');
+  if (S.feed.length)
+    $('#feed').innerHTML = S.feed.slice().reverse().map((f) => {
+      const a = S.agents.find((x) => x.id === f.agent);
+      return `<li><time>${hhmm(f.at)}</time><b>${esc(a ? a.emoji + ' ' + a.name : f.agent || '')}</b> ${esc(f.text)}</li>`;
+    }).join('');
+  renderDetail();
+  if ($('#board').open) renderBoard();
+}
+function renderDetail() {
+  const a = S.agents.find((x) => x.id === selected);
+  if (!a) return;
+  $('#detail').innerHTML = `<b>${esc(a.emoji)} ${esc(a.name)}</b><p>${esc(a.role)}</p><p>Status: <b style="color:${color(a.status)}">${esc(a.status)}</b></p>
+    <div class="muted">Recent activity</div><ul>${a.activity.slice().reverse().map((x) => `<li>${hhmm(x.at)} ${esc(x.text)}</li>`).join('') || '<li>Nothing yet.</li>'}</ul>`;
+}
+const COLS = [
+  ['To do', ['new', 'triaged']],
+  ['In progress', ['in_progress', 'waiting_on_user', 'escalated']],
+  ['Done', ['resolved', 'closed']],
+];
+function steps(t) {
+  const subs = S.tickets.filter((x) => x.parent === t.id).sort((a, b) => a.step - b.step);
+  if (!subs.length) return '';
+  const done = subs.filter((x) => ['resolved', 'closed'].includes(x.status)).length;
+  return `<div class="meta">Subtasks ${done}/${subs.length}</div><ol class="subs">${subs.map((x) =>
+    `<li class="${['resolved', 'closed'].includes(x.status) ? 'ok' : x.status}">${esc(x.summary.replace(/^\[\d+\/\d+\] /, ''))} <span class="muted">· ${esc(x.assignee)}</span>${x.approval_needed ? ' ⚠' : ''}</li>`).join('')}</ol>`;
+}
+function renderBoard() {
+  $('#board-cols').innerHTML = COLS.map(([title, sts]) => {
+    const ts = S.tickets.filter((t) => t.type !== 'subtask' && sts.includes(t.status));
+    return `<div class="col"><h4>${title} ${ts.length}</h4>${ts.map((t) => `<div class="card ${esc(t.priority)}"><b>${esc(t.id)}</b> ${esc(t.summary)}
+      <div class="meta">${esc(t.priority)} · ${esc(t.category)} · ${esc(t.status.replace(/_/g, ' '))} · ${esc(t.assignee)}</div>
+      ${steps(t)}${t.approval_needed ? '<div class="flag">⚠ Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
+  }).join('');
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-id]');
+  if (el) { selected = el.dataset.id; render(); }
+});
+$('#btn-board').onclick = () => { $('#board').showModal(); renderBoard(); };
+$('#close-board').onclick = () => $('#board').close();
+
+const post = (ev) => fetch('/events', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ev) });
+$('#btn-demo').onclick = async () => {
+  const steps = [
+    { type: 'status', agent: 'main', status: 'briefing', text: '"Outlook keeps saying Working offline" from sam@contoso.com' },
+    { type: 'status', agent: 'help-desk-lead', status: 'briefing', text: 'Triage: email-calendar, P3, one user' },
+    { type: 'status', agent: 'help-desk-lead', status: 'working', text: 'KB search: outlook offline' },
+    { type: 'status', agent: 'help-desk-tech', status: 'briefing', text: 'Assigned DEMO ticket: Outlook offline' },
+    { type: 'status', agent: 'help-desk-tech', status: 'working', text: 'Runbook: Outlook not syncing, step 2' },
+    { type: 'status', agent: 'help-desk-tech', status: 'reporting', text: 'Fixed: Working Offline toggle was on' },
+    { type: 'status', agent: 'help-desk-lead', status: 'reporting', text: 'Asked Sam to confirm; KB article updated' },
+    { type: 'status', agent: 'help-desk-tech', status: 'done', text: 'Ticket resolved' },
+    { type: 'status', agent: 'help-desk-lead', status: 'done', text: 'Ticket resolved, waiting on user confirmation' },
+    { type: 'status', agent: 'main', status: 'idle', text: 'Waiting for the next request' },
+  ];
+  for (const s of steps) { await post(s); await new Promise((r) => setTimeout(r, 1200)); }
+};
+
+function connect() {
+  const es = new EventSource('/api/stream');
+  es.onopen = () => { $('#live').textContent = '● Live'; $('#live').classList.add('on'); };
+  es.onmessage = (m) => { S = JSON.parse(m.data); render(); };
+  es.onerror = () => { $('#live').textContent = '● Reconnecting'; $('#live').classList.remove('on'); };
+}
+connect();

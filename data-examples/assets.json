@@ -1,0 +1,11 @@
+{
+  "_help": "The asset register. Export it from Firstbase or your MDM, or let the IT Asset Manager keep it. purchase_date is YYYY-MM-DD.",
+  "assets": [
+    { "id": "AST-0001", "type": "Laptop", "model": "MacBook Air 13\" M3", "serial": "C02SIM0001", "assigned_to": "jordan.blake@contoso.com", "purchase_date": "2024-02-21", "status": "in_use", "source": "firstbase" },
+    { "id": "AST-0002", "type": "Phone", "model": "iPhone 15", "serial": "F2LSIM0002", "assigned_to": "jordan.blake@contoso.com", "purchase_date": "2024-02-21", "status": "in_use", "source": "firstbase" },
+    { "id": "AST-0003", "type": "Laptop", "model": "Dell Latitude 7420", "serial": "DLSIM0003", "assigned_to": "manager.sales@contoso.com", "purchase_date": "2022-05-10", "status": "in_use", "source": "firstbase" },
+    { "id": "AST-0004", "type": "Laptop", "model": "MacBook Pro 14\" M4", "serial": "C02SIM0004", "assigned_to": "jamie.lee@contoso.com", "purchase_date": "2025-01-16", "status": "in_use", "source": "firstbase" },
+    { "id": "AST-0005", "type": "Monitor", "model": "Dell U2723QE", "serial": "", "assigned_to": "jamie.lee@contoso.com", "purchase_date": "", "status": "in_use", "source": "manual" },
+    { "id": "AST-0006", "type": "Laptop", "model": "MacBook Air 13\" M2", "serial": "C02SIM0006", "assigned_to": null, "purchase_date": "2023-09-01", "status": "spare", "source": "firstbase" }
+  ]
+}

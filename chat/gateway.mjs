@@ -1,0 +1,362 @@
+// Chat and webhook gateway: lets users raise and reply to tickets from outside the service desk,
+// and sends the team's replies back to them.
+//
+//  IN  - POST /webhook/inbound  any tool (Teams Workflows, Slack Workflow Builder, Zapier, Make, a form)
+//        sends {"from": "user@company.com", "text": "...", "ticket_id"?: "HD-1004", "source"?: "teams"}
+//        with header  x-vit-secret: <WEBHOOK_SECRET>.  New conversation -> new ticket; otherwise a reply.
+//      - Slack two-way chat (optional): DMs to your Slack app arrive over Socket Mode, so no public URL needed.
+//      - Ask IT channels: a Slack channel (ASK_IT_SLACK_CHANNELS) or a Teams channel (a Teams Workflow posts each
+//        new channel message here). Every new post is its own ticket; replies in its thread are the conversation.
+//        Posts from IT staff (ASK_IT_STAFF) never open tickets; their thread replies become internal notes.
+//        Teams thread replies are read with Microsoft Graph (the M365 app, ChannelMessage.Read.All).
+//      - The test chat page at http://127.0.0.1:4318 (simulation).
+//  OUT - every public reply from the team goes back where the user wrote from (Slack DM/thread, the test page)
+//        and to each URL in OUTGOING_WEBHOOKS (Slack incoming webhook, Teams Workflows, or any tool as JSON).
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { undeliveredAgentReplies } from '../mcp/servicedesk/conversation.mjs';
+import { decide } from '../mcp/integrations/access.mjs';
+import { createAlerts } from '../mcp/security/alerts.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const now = () => new Date().toISOString();
+const firstName = (email) => (email.split('@')[0].split(/[._-]/)[0] || '').replace(/^./, (c) => c.toUpperCase());
+
+export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = () => {}, office = () => {}, onMessage = () => {} }) {
+  const transcriptFile = path.join(dataDir, 'chat', 'messages.json');
+  const readT = () => (fs.existsSync(transcriptFile) ? JSON.parse(fs.readFileSync(transcriptFile, 'utf8')) : []);
+  const record = (m) => { const all = readT(); all.push({ at: now(), ...m }); fs.mkdirSync(path.dirname(transcriptFile), { recursive: true }); fs.writeFileSync(transcriptFile, JSON.stringify(all.slice(-2000), null, 2)); };
+  const outgoing = (env.OUTGOING_WEBHOOKS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const slack = env.SLACK_BOT_TOKEN ? createSlack({ env, fetchImpl, log }) : null;
+  const alerts = createAlerts({ env, dataDir, sd, fetchImpl, log });
+  const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const askItSlack = new Set(list(env.ASK_IT_SLACK_CHANNELS));
+  const staff = new Set(list(env.ASK_IT_STAFF).map((e) => e.toLowerCase()));
+  const isStaff = (email) => staff.has(String(email || '').toLowerCase());
+  const teamsReplyHook = env.TEAMS_REPLY_WEBHOOK || '';
+  const sentToTeams = new Set(); // our own posts, so a reply flow that posts as a person isn't read back as the user
+  const OPEN = ['new', 'triaged', 'in_progress', 'waiting_on_user', 'escalated'];
+  const plain = (x) => String(x || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+  // the ticket a chat thread belongs to (Slack thread ts or Teams root message id), whoever writes in it
+  async function ticketForThread(thread) {
+    if (!thread) return null;
+    const hit = (await sd.search({ limit: 200 })).find((t) => !t.parent && t.meta?.chat?.thread === String(thread));
+    return hit ? sd.getTicket(hit.id) : null;
+  }
+  async function staffNote(t, from, text, source) {
+    await sd.addComment(t.id, { body: `${source} thread note from ${from}: ${text}`, visibility: 'internal', author: `it:${from}` });
+    record({ ticket: t.id, user: from, from: 'it-staff', text, source });
+    onMessage(t.id);
+  }
+
+  // Testing as someone from HR by first name ("Maya") or full name instead of an email address.
+  const people = () => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'hr', 'people.json'), 'utf8')).filter((p) => p.work_email && !['left'].includes(p.status)); } catch { return []; } };
+  function resolveUser(who) {
+    const w = String(who || '').trim().toLowerCase();
+    if (!w || w.includes('@')) return w;
+    const all = people();
+    let hits = all.filter((p) => String(p.name || '').toLowerCase() === w);
+    if (!hits.length) hits = all.filter((p) => String(p.first_name || '').toLowerCase() === w);
+    if (hits.length === 1) return hits[0].work_email.toLowerCase();
+    if (hits.length > 1) throw new Error(`More than one ${who} in HR: ${hits.map((p) => p.name).join(', ')}. Use the full name.`);
+    throw new Error(`Nobody called "${who}" in HR. Use a first name from the list, or an email address.`);
+  }
+
+  // ---------- outgoing ----------
+  function webhookBody(url, event) {
+    const { kind, ticket: t, text } = event;
+    const line = `${t.id} ${kind === 'created' ? 'opened' : kind === 'reply' ? 'reply to' : kind === 'approval' ? 'approval asked of' : 'update for'} ${t.requester}: ${text}`;
+    const host = new URL(url).host;
+    if (host === 'hooks.slack.com') return { text: line };
+    if (/logic\.azure\.com|powerplatform|powerautomate/.test(host))
+      return { to: t.requester, ticket_id: t.id, summary: t.summary, status: t.status, kind, text, url: t.url || null };
+    return { event: `ticket.${kind}`, ticket: { id: t.id, summary: t.summary, status: t.status, priority: t.priority, requester: t.requester, url: t.url || null }, text, at: now() };
+  }
+  async function sendOutgoing(event) {
+    for (const url of outgoing) {
+      try {
+        const res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(webhookBody(url, event)) });
+        if (!res.ok) log(`webhook ${new URL(url).host} answered ${res.status}`);
+      } catch (e) { log(`webhook ${url.slice(0, 40)} failed: ${e.message}`); }
+    }
+  }
+  async function tellUser(t, text, kind) {
+    const chat = t.meta?.chat || {};
+    if (chat.provider === 'slack' && slack) await slack.post(chat.channel, text, chat.thread).catch((e) => log(`Slack post failed: ${e.message}`));
+    if (chat.provider === 'teams' && teamsReplyHook && chat.thread) {
+      // a Teams Workflow ("When an HTTP request is received" -> "Reply with a message in a channel") posts it in the thread
+      sentToTeams.add(`${t.id}|${plain(text)}`);
+      await fetchImpl(teamsReplyHook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ team: chat.team, channel: chat.channel, thread: chat.thread, ticket_id: t.id, text }) })
+        .then((r) => { if (!r.ok) log(`Teams reply flow answered ${r.status}`); }).catch((e) => log(`Teams reply failed: ${e.message}`));
+    }
+    record({ ticket: t.id, user: t.requester, from: 'it', text });
+    await sendOutgoing({ kind, ticket: t, text });
+  }
+
+  // ---------- incoming ----------
+  async function openTicketFor(email, ticketId, thread) {
+    if (ticketId) { try { return await sd.getTicket(ticketId); } catch { return null; } }
+    const mine = await sd.search({ requester: email, limit: 20 });
+    const recent = (t) => Date.now() - Date.parse(t.updated_at) < 24 * 3600e3;
+    // only conversations that started in chat or a webhook; anything else gets its own ticket
+    const pick = mine.find((t) => !t.parent && t.meta?.chat && (thread ? t.meta.chat.thread === thread : true) &&
+      (['new', 'triaged', 'in_progress', 'waiting_on_user', 'escalated'].includes(t.status) || (t.status === 'resolved' && recent(t))));
+    return pick ? sd.getTicket(pick.id) : null;
+  }
+
+  // One message from a user, from any source. Returns { ticket, created }.
+  async function handleInbound({ from, text, ticket_id, source = 'webhook', thread, channel, team, ts, force_new = false }) {
+    from = resolveUser(from);
+    text = /<\/?[a-z][^>]*>/i.test(String(text || '')) ? plain(text) : String(text || '').trim();
+    if (thread != null) thread = String(thread);
+    if (!force_new && !ticket_id && thread) { const byThread = await ticketForThread(thread); if (byThread) ticket_id = byThread.id; }
+    if (!/^[^@\s]+@[^@\s]+$/.test(from)) throw new Error('"from" must be the user\'s email address');
+    if (!text) throw new Error('"text" is empty');
+    const forceNew = force_new || /^new[:\s]/i.test(text);
+    if (forceNew) text = text.replace(/^new[:\s]+/i, '');
+    // an approver answering an access request
+    let existing = null;
+    if (!forceNew && !ticket_id) {
+      const waiting = (await sd.search({ limit: 100 })).filter((t) => t.meta?.approval?.status === 'pending' && t.meta.approval.approver === from);
+      const own = await openTicketFor(from, null, thread);
+      if (waiting.length && (decide(text) || !own)) existing = await sd.getTicket(waiting[0].id);
+      else existing = own;
+    } else if (!forceNew) existing = await openTicketFor(from, ticket_id, thread);
+    const isApprover = existing?.meta?.approval?.approver === from && existing.requester !== from;
+    const chat = { provider: source, channel: channel || null, ...(team ? { team } : {}), thread: thread || ts || null, delivered_at: now() };
+    if (existing) {
+      if (!existing.meta?.chat && !isApprover) await sd.updateTicket(existing.id, { meta: { chat } }); // replies now go back to this chat
+      record({ ticket: existing.id, user: from, from: 'user', text, source });
+      await sd.addComment(existing.id, { body: text, visibility: 'public', author: `user:${from}` });
+      office({ type: 'comment', ticketId: existing.id, comment: { author: from, visibility: 'public', body: text } });
+      onMessage(existing.id);
+      return { ticket: existing, created: false };
+    }
+    const summary = text.split(/[.!?\n]/)[0].slice(0, 90) || 'Help request';
+    const channelName = ['teams', 'slack', 'email', 'portal'].includes(source) ? source : 'portal';
+    const t = await sd.createTicket({ summary, description: text, requester: from, channel: channelName, meta: { chat } });
+    record({ ticket: t.id, user: from, from: 'user', text, source });
+    if (!t.meta?.chat) await sd.updateTicket(t.id, { meta: { chat } });
+    office({ type: 'ticket', action: 'created', ticket: t });
+    await tellUser({ ...t, meta: { chat } }, `Hi ${firstName(from)}, thanks. I've logged this as ${t.id} and the IT team is on it. Reply here to add anything.`, 'created');
+    onMessage(t.id);
+    return { ticket: t, created: true };
+  }
+
+  // A message in an Ask IT channel. New top-level post -> its own ticket (the post is the thread).
+  // Reply in a ticket's thread -> the conversation. IT staff: never a new ticket; thread replies are internal notes.
+  async function channelPost({ from, text, source, channel, team, thread, ts }) {
+    from = resolveUser(from);
+    if (thread && String(thread) !== String(ts)) {
+      const t = await ticketForThread(thread);
+      if (!t) return null; // a thread that isn't a ticket (chit-chat)
+      if (isStaff(from)) { await staffNote(t, from, plain(text), source); return { ticket: t, created: false }; }
+      return handleInbound({ from, text, ticket_id: t.id, source, channel, team, thread });
+    }
+    if (isStaff(from)) return null;
+    return handleInbound({ from, text, source, channel, team, thread: ts, force_new: true });
+  }
+
+  // Teams can't send thread replies to a workflow, so they're read with Microsoft Graph (application permission
+  // ChannelMessage.Read.All on the Microsoft 365 app, plus User.Read.All to see who wrote).
+  let graphToken = null;
+  async function graph(p) {
+    if (!graphToken || graphToken.exp < Date.now() + 60e3) {
+      const r = await fetchImpl(`https://login.microsoftonline.com/${env.AZURE_TENANT_ID}/oauth2/v2.0/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: env.AZURE_CLIENT_ID, client_secret: env.AZURE_CLIENT_SECRET, scope: 'https://graph.microsoft.com/.default', grant_type: 'client_credentials' }) });
+      const j = await r.json();
+      if (!j.access_token) throw new Error(`Graph sign-in failed: ${j.error_description || j.error || r.status}`);
+      graphToken = { value: j.access_token, exp: Date.now() + j.expires_in * 1000 };
+    }
+    const r = await fetchImpl(`https://graph.microsoft.com/v1.0${p}`, { headers: { authorization: `Bearer ${graphToken.value}` } });
+    if (!r.ok) throw new Error(`Graph ${r.status} on ${p.split('?')[0]}`);
+    return r.json();
+  }
+  const teamsGraphOn = () => !!(env.AZURE_TENANT_ID && env.AZURE_CLIENT_ID && env.AZURE_CLIENT_SECRET) && env.TEAMS_READ_REPLIES !== 'off';
+  const upn = {};
+  async function pollTeamsReplies() {
+    if (!teamsGraphOn()) return 0;
+    let n = 0;
+    for (const s of await sd.search({ limit: 200 })) {
+      const c = s.meta?.chat;
+      if (c?.provider !== 'teams' || !c.team || !c.channel || !c.thread || !OPEN.concat('resolved').includes(s.status)) continue;
+      const seen = c.teams_seen || s.created_at || '';
+      const { value = [] } = await graph(`/teams/${encodeURIComponent(c.team)}/channels/${encodeURIComponent(c.channel)}/messages/${encodeURIComponent(c.thread)}/replies?$top=50`);
+      const fresh = value.filter((m) => m.createdDateTime > seen && m.from?.user?.id && !m.from.application && m.messageType === 'message').sort((a, b) => a.createdDateTime.localeCompare(b.createdDateTime));
+      if (!fresh.length) continue;
+      for (const m of fresh) {
+        const uid = m.from.user.id;
+        const from = (upn[uid] ||= await graph(`/users/${uid}?$select=mail,userPrincipalName`).then((u) => (u.mail || u.userPrincipalName || '').toLowerCase()));
+        const text = plain(m.body?.content);
+        if (!from || !text || sentToTeams.has(`${s.id}|${text}`)) continue;
+        await channelPost({ from, text, source: 'teams', channel: c.channel, team: c.team, thread: c.thread, ts: m.id });
+        n++;
+      }
+      const t = await sd.getTicket(s.id);
+      await sd.updateTicket(s.id, { meta: { chat: { ...t.meta.chat, teams_seen: fresh.at(-1).createdDateTime } } });
+    }
+    return n;
+  }
+
+  // Asks the approver of a new access request (chat page, Slack DM, webhooks).
+  async function askApprover(t) {
+    const ap = t.meta.approval;
+    const text = `Hi ${firstName(ap.approver)}, ${ap.requester} has asked for access to ${ap.access} (ticket ${t.id}). Reply "approve" or "reject".`;
+    if (slack) await slack.dm(ap.approver, text).catch((e) => log(`Slack DM to approver failed: ${e.message}`));
+    record({ ticket: t.id, user: ap.approver, from: 'it', text });
+    await sendOutgoing({ kind: 'approval', ticket: { ...t, requester: ap.approver }, text });
+    await sd.updateTicket(t.id, { meta: { approval: { ...ap, notified_at: now() } } });
+  }
+
+  // Sends the team's new public replies to users who wrote in from chat or a webhook.
+  async function deliverReplies() {
+    let sent = 0;
+    for (const s of await sd.search({ limit: 100 })) {
+      if (s.meta?.approval?.status === 'pending' && !s.meta.approval.notified_at) { await askApprover(await sd.getTicket(s.id)); sent++; }
+      if (!s.meta?.chat || s.comment_count === 0) continue;
+      const t = await sd.getTicket(s.id);
+      const replies = undeliveredAgentReplies(t, t.meta.chat.delivered_at);
+      if (!replies.length) continue;
+      for (const c of replies) { await tellUser(t, c.body, t.status === 'resolved' ? 'resolved' : 'reply'); sent++; }
+      await sd.updateTicket(t.id, { meta: { chat: { ...t.meta.chat, delivered_at: replies.at(-1).at } } });
+    }
+    return sent;
+  }
+
+  // ---------- HTTP: incoming webhook + test chat page ----------
+  // "local" = this machine itself (the office page, a script here). Anything that came through a reverse proxy
+  // (Caddy, a load balancer) carries X-Forwarded-For and is treated as coming from outside, even though the
+  // proxy connects from 127.0.0.1 when it runs on the same server.
+  const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && !req.headers['x-forwarded-for'] && !req.headers.forwarded;
+  function listen(port = Number(env.CHAT_PORT || 4318), host = env.CHAT_HOST || '127.0.0.1') {
+    const page = fs.readFileSync(path.join(here, 'chat.html'), 'utf8');
+    const srv = http.createServer(async (req, res) => {
+      const url = new URL(req.url, 'http://x');
+      const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+      try {
+        if (req.method === 'GET' && url.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page); }
+        if (req.method === 'GET' && url.pathname === '/api/messages') {
+          const user = resolveUser(url.searchParams.get('user') || '');
+          const mine = readT().filter((m) => m.user === user);
+          // closed tickets drop out of the chat (the full history stays on the ticket and in data/chat/messages.json)
+          const closed = new Set();
+          for (const id of new Set(mine.map((m) => m.ticket).filter(Boolean))) {
+            try { if ((await sd.getTicket(id)).status === 'closed') closed.add(id); } catch {}
+          }
+          return send(200, mine.filter((m) => !closed.has(m.ticket)).slice(-100));
+        }
+        // security alerts from Datadog, Splunk, CrowdStrike, Jamf Protect, Defender... -> a ticket each + Slack/Teams
+        if (req.method === 'POST' && /^\/webhook\/security(\/[\w-]+)?$/.test(url.pathname)) {
+          const local = isLocal(req);
+          const secret = env.SECURITY_WEBHOOK_SECRET || env.WEBHOOK_SECRET;
+          const given = req.headers['x-vit-secret'] || url.searchParams.get('key'); // Splunk can't set headers, so ?key= works too
+          if (!local && (!secret || given !== secret)) return send(401, { error: 'missing or wrong x-vit-secret (or ?key=)' });
+          let body = '';
+          for await (const chunk of req) { body += chunk; if (body.length > 512e3) return send(413, { error: 'too big' }); }
+          const hint = url.pathname.split('/')[3] || '';
+          const items = (() => { const j = JSON.parse(body || '{}'); return Array.isArray(j) ? j : [j]; })();
+          const out = [];
+          for (const item of items.slice(0, 50)) {
+            const r = await alerts.ingest(item, hint);
+            out.push({ alert: r.alert?.id || null, ticket: r.ticket || null, duplicate: !!r.duplicate, ignored: r.ignored || undefined });
+            if (r.ticket && !r.duplicate) {
+              office({ type: 'ticket', action: 'created', ticket: { id: r.ticket, summary: `[Security ${r.alert.severity}] ${r.alert.title}`, requester: 'security-alerts', status: 'new', priority: r.alert.severity } });
+              log(`security alert ${r.alert.id} (${r.alert.severity}, ${r.alert.source}) -> ${r.ticket}`);
+            }
+            if (r.ticket) onMessage(r.ticket);
+          }
+          return send(200, { received: out.length, results: out });
+        }
+        if (req.method === 'GET' && url.pathname === '/api/people') {
+          if (!isLocal(req)) return send(403, { error: 'local only' });
+          return send(200, people().filter((p) => p.status !== 'hired').map((p) => ({ first_name: p.first_name, name: p.name, email: p.work_email, department: p.department, job_title: p.job_title, office: !!p.office_robot })));
+        }
+        if (req.method === 'POST' && (url.pathname === '/webhook/inbound' || url.pathname === '/api/send')) {
+          const local = url.pathname === '/api/send';
+          if (local && !isLocal(req)) return send(403, { error: 'local only' });
+          if (!local && (!env.WEBHOOK_SECRET || req.headers['x-vit-secret'] !== env.WEBHOOK_SECRET)) return send(401, { error: 'missing or wrong x-vit-secret' });
+          let body = '';
+          for await (const chunk of req) { body += chunk; if (body.length > 64e3) return send(413, { error: 'too big' }); }
+          const j = JSON.parse(body || '{}');
+          if (j.ask_it) { // a post in a Teams (or other) Ask IT channel, from the Teams Workflow
+            const r = await channelPost({ from: j.from, text: j.text, source: j.source || 'teams', channel: j.channel, team: j.team, thread: j.thread || null, ts: j.message_id || j.ts });
+            return send(200, r ? { ticket_id: r.ticket.id, created: r.created } : { ignored: true });
+          }
+          const r = await handleInbound({ ...j, source: local ? 'chat-page' : j.source || 'webhook' });
+          return send(200, { ticket_id: r.ticket.id, created: r.created });
+        }
+        send(404, { error: 'not found' });
+      } catch (e) { send(400, { error: e.message }); }
+    });
+    srv.listen(port, host, () => log(`Chat + webhooks on http://${host}:${port} (test chat page at /, incoming webhook at POST /webhook/inbound)`));
+    return srv;
+  }
+
+  async function start() {
+    const srv = listen();
+    if (slack) await slack.connect((m) => slackMessage(m).catch((e) => log(`Slack message failed: ${e.message}`)));
+    const timer = setInterval(() => deliverReplies().catch((e) => log(`reply delivery failed: ${e.message}`)), Number(env.CHAT_DELIVER_SEC || 2) * 1000);
+    if (teamsGraphOn()) log('Teams: reading replies in Ask IT ticket threads with Microsoft Graph');
+    const teamsTimer = setInterval(() => pollTeamsReplies().catch((e) => log(`Teams replies: ${e.message}`)), Number(env.TEAMS_POLL_SEC || 30) * 1000);
+    return { stop: () => { clearInterval(timer); clearInterval(teamsTimer); srv.close(); slack?.close(); } };
+  }
+
+  // Slack: DMs to the app work as before; posts in an Ask IT channel go through channelPost; other channels are ignored.
+  async function slackMessage(m) {
+    if (m.channel_type === 'im' || (!m.channel_type && !askItSlack.size)) return handleInbound({ ...m, source: 'slack' });
+    if (askItSlack.has(m.channel)) return channelPost({ ...m, source: 'slack' });
+    return null;
+  }
+
+  return { handleInbound, channelPost, slackMessage, pollTeamsReplies, deliverReplies, listen, start, webhookBody };
+}
+
+// ---------- Slack two-way chat over Socket Mode (no public URL needed) ----------
+// Needs a Slack app with Socket Mode on, an app-level token (connections:write) in SLACK_APP_TOKEN,
+// a bot token in SLACK_BOT_TOKEN with chat:write, im:history, users:read, users:read.email,
+// and the "message.im" bot event. Users DM the app; each DM thread is one ticket.
+// Ask IT channel: also add channels:history (and groups:history for a private channel), the "message.channels"
+// (and "message.groups") bot events, invite the app to the channel and put its id in ASK_IT_SLACK_CHANNELS.
+export function createSlack({ env, fetchImpl = fetch, log = () => {} }) {
+  let ws = null, closed = false;
+  const api = async (method, body, token = env.SLACK_BOT_TOKEN) => {
+    const res = await fetchImpl(`https://slack.com/api/${method}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify(body || {}) });
+    const j = await res.json();
+    if (!j.ok) throw new Error(`Slack ${method}: ${j.error}`);
+    return j;
+  };
+  const emails = {};
+  const emailOf = async (user) => (emails[user] ||= (await api('users.info', { user })).user?.profile?.email);
+  return {
+    post: (channel, text, thread_ts) => api('chat.postMessage', { channel, text, ...(thread_ts ? { thread_ts } : {}) }),
+    // DM someone by email (needs users:read.email and im:write)
+    async dm(email, text) {
+      const { user } = await fetchImpl(`https://slack.com/api/users.lookupByEmail?email=${encodeURIComponent(email)}`, { headers: { authorization: `Bearer ${env.SLACK_BOT_TOKEN}` } }).then((r) => r.json());
+      if (!user) throw new Error(`no Slack user for ${email}`);
+      const { channel } = await api('conversations.open', { users: user.id });
+      return api('chat.postMessage', { channel: channel.id, text });
+    },
+    async connect(onMessage) {
+      if (!env.SLACK_APP_TOKEN) { log('Slack: SLACK_APP_TOKEN missing, so only outgoing posts work'); return; }
+      if (typeof WebSocket === 'undefined') { log('Slack two-way chat needs Node.js 22 or newer'); return; }
+      const open = async () => {
+        const { url } = await api('apps.connections.open', {}, env.SLACK_APP_TOKEN);
+        ws = new WebSocket(url);
+        ws.onmessage = async (ev) => {
+          const msg = JSON.parse(ev.data);
+          if (msg.envelope_id) ws.send(JSON.stringify({ envelope_id: msg.envelope_id }));
+          const e = msg.payload?.event;
+          if (msg.type !== 'events_api' || !e || e.type !== 'message' || e.bot_id || e.subtype) return;
+          const from = await emailOf(e.user).catch(() => null);
+          if (!from) return log(`Slack: no email for user ${e.user} (add users:read.email)`);
+          onMessage({ from, text: e.text, channel: e.channel, channel_type: e.channel_type, thread: e.thread_ts || null, ts: e.ts });
+        };
+        ws.onclose = () => { if (!closed) setTimeout(() => open().catch((err) => log(`Slack reconnect failed: ${err.message}`)), 5000); };
+        log('Slack: connected (Socket Mode)');
+      };
+      await open().catch((e) => log(`Slack connect failed: ${e.message}`));
+    },
+    close() { closed = true; ws?.close(); },
+  };
+}

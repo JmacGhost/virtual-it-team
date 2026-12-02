@@ -1,0 +1,6 @@
+{
+  "users": [
+    { "id": "sim-okta-7", "mail": "jordan.blake@contoso.com", "login": "jordan.blake@contoso.com", "displayName": "Jordan Blake", "department": "Sales", "status": "ACTIVE", "accountEnabled": true, "groups": ["All Staff", "Sales Team"],
+      "devices": [ { "name": "JBLAKE-MBA", "type": "MacBook Air", "locked": false }, { "name": "Jordan's Pixel", "type": "Pixel 9", "locked": false } ] }
+  ]
+}

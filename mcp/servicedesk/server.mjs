@@ -1,0 +1,303 @@
+#!/usr/bin/env node
+// Service desk MCP server. One stable tool set for the agents, pluggable backend underneath.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { createLocalBackend } from './backends/local.mjs';
+import { createJiraBackend } from './backends/jira.mjs';
+import { createWorkflowEngine } from './workflow.mjs';
+import { createDocPublisher } from './doc-publish.mjs';
+import { isWorkflow } from './conversation.mjs';
+import { createIdentity } from '../integrations/lib.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const dirs = {
+  dataDir: process.env.SERVICEDESK_DATA_DIR || path.join(root, 'data'),
+  kbDir: process.env.SERVICEDESK_KB_DIR || path.join(root, 'kb'),
+};
+const BACKENDS = {
+  local: () => createLocalBackend(dirs),
+  jira: () => createJiraBackend(process.env, dirs),
+};
+const backendName = process.env.SERVICEDESK_BACKEND || 'local';
+if (!BACKENDS[backendName]) throw new Error(`Unknown SERVICEDESK_BACKEND "${backendName}"`);
+const sd = BACKENDS[backendName]();
+const configDir = process.env.VIT_CONFIG_DIR || path.join(root, 'config');
+const wf = createWorkflowEngine(sd, configDir);
+// fix documentation goes out through the company mailbox (Microsoft 365 or Gmail; data/outbox until live)
+let mailer = null;
+const docs = createDocPublisher({
+  env: process.env, dataDir: dirs.dataDir, kbDir: dirs.kbDir,
+  sendEmail: (m) => (mailer ||= createIdentity({ env: process.env, dataDir: dirs.dataDir, configDir })).sendTemplateEmail(m),
+});
+
+const OFFICE_URL = process.env.OFFICE_URL || 'http://localhost:4317';
+function notifyOffice(event) {
+  fetch(`${OFFICE_URL}/events`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ source: 'servicedesk', ...event }),
+  }).catch(() => {}); // the office page is optional
+}
+
+const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
+const fail = (e) => ({ isError: true, content: [{ type: 'text', text: String(e.message || e) }] });
+const wrap = (fn) => async (args) => {
+  try {
+    return ok(await fn(args));
+  } catch (e) {
+    return fail(e);
+  }
+};
+
+const Priority = z.enum(['P1', 'P2', 'P3', 'P4']);
+const Status = z.enum(sd.statuses);
+
+const server = new McpServer({ name: 'servicedesk', version: '0.1.0' });
+
+server.registerTool(
+  'servicedesk_create_ticket',
+  {
+    description: 'Create a new IT ticket for an end user. Run servicedesk_search first to avoid duplicates.',
+    inputSchema: {
+      summary: z.string().describe('One line, in words the user would recognise'),
+      requester: z.string().describe('Requester email'),
+      description: z.string().optional(),
+      priority: Priority.optional(),
+      category: z.string().optional(),
+      device: z.string().optional(),
+      channel: z.enum(['teams', 'slack', 'email', 'portal', 'claude']).optional(),
+      assignee: z.string().optional(),
+    },
+  },
+  wrap(async (a) => {
+    const t = await sd.createTicket(a);
+    notifyOffice({ type: 'ticket', action: 'created', ticket: t });
+    return t;
+  })
+);
+
+server.registerTool(
+  'servicedesk_get_ticket',
+  { description: 'Get a ticket with all its comments.', inputSchema: { id: z.string() } },
+  wrap(({ id }) => sd.getTicket(id))
+);
+
+server.registerTool(
+  'servicedesk_update_ticket',
+  {
+    description:
+      'Update ticket fields. Set approval_needed=true when a human must approve an admin change (password, MFA, licence, permission, device).',
+    inputSchema: {
+      id: z.string(),
+      status: Status.optional(),
+      priority: Priority.optional(),
+      category: z.string().optional(),
+      summary: z.string().optional(),
+      assignee: z.string().optional(),
+      device: z.string().optional(),
+      approval_needed: z.boolean().optional(),
+      no_doc_reason: z.string().optional().describe('Only when resolving a ticket that had no fix to document (duplicate, spam, cancelled). Recorded on the ticket.'),
+    },
+  },
+  wrap(async ({ id, no_doc_reason, ...patch }) => {
+    const cur = await sd.getTicket(id);
+    // every fix is documented: a ticket is only resolved once it links its doc (new or known fix)
+    if (['resolved', 'closed'].includes(patch.status) && cur && cur.type !== 'change' && !isWorkflow(cur) && !cur.meta?.doc) {
+      if (!no_doc_reason)
+        throw new Error(`${id} has no fix documentation yet. Run servicedesk_document_fix first: write a new article if this fix isn't in the KB, or link the existing article if it's a known fix. If there was nothing to fix (duplicate, spam, cancelled), pass no_doc_reason.`);
+      await sd.addComment(id, { body: `Resolved without fix documentation: ${no_doc_reason}`, visibility: 'internal', author: 'servicedesk' });
+      patch.meta = { doc: { none: no_doc_reason } };
+    }
+    // a change request is approved and closed by a senior IT person (npm run approve-change, or in the service desk), never by an agent
+    if (cur?.type === 'change' && (patch.approval_needed === false || ['resolved', 'closed'].includes(patch.status) || (patch.assignee && patch.assignee !== cur.assignee)))
+      throw new Error(`${id} is a change request waiting for senior IT. Only they can approve, reassign or close it. Leave it as it is and wait for their decision.`);
+    const t = await sd.updateTicket(id, patch);
+    notifyOffice({ type: 'ticket', action: 'updated', ticket: t });
+    return t;
+  })
+);
+
+// Every change goes to senior IT first: one change-request ticket, approval needed, assigned to them.
+const CHANGE_APPROVER = process.env.CHANGE_APPROVER || 'senior-it';
+server.registerTool(
+  'servicedesk_change_request',
+  {
+    description:
+      'Raise a change request for senior IT to review BEFORE anything is changed: any admin change (password, MFA, licence, group, permission, device action) ' +
+      'or configuration change (Intune/Jamf profile, Wi-Fi, firewall, switch, SSO/IdP, tenant or security setting, new software or vendor). ' +
+      'Creates one change ticket assigned to senior IT with approval needed and links it to the ticket it came from. Nothing is changed until a senior approves.',
+    inputSchema: {
+      summary: z.string().describe('One line: what should change, e.g. "Add Finance group to the VPN profile"'),
+      change: z.string().describe('Exactly what would be changed, where, and by whom'),
+      reason: z.string().describe('Why: the problem or request it solves'),
+      systems: z.string().describe('Systems and people affected'),
+      risk: z.enum(['low', 'medium', 'high']),
+      rollback: z.string().describe('How to undo it if it goes wrong'),
+      related_ticket: z.string().optional().describe('The ticket or project this came from'),
+      requested_by: z.string().describe('Your agent name'),
+      priority: Priority.optional(),
+    },
+  },
+  wrap(async (a) => {
+    const from = a.related_ticket ? await Promise.resolve().then(() => sd.getTicket(a.related_ticket)).catch(() => null) : null;
+    const description = [
+      `CHANGE REQUEST (needs senior IT approval before anything changes)`,
+      `Change: ${a.change}`, `Reason: ${a.reason}`, `Affects: ${a.systems}`, `Risk: ${a.risk}`, `Rollback: ${a.rollback}`,
+      `From: ${a.related_ticket || 'n/a'}  Raised by: ${a.requested_by}`,
+    ].join('\n');
+    let t = await sd.createTicket({
+      summary: `Change request: ${a.summary}`, description, requester: from?.requester || 'it-team@virtual-it-team',
+      priority: a.priority || (a.risk === 'high' ? 'P2' : 'P3'), category: 'change-request', assignee: CHANGE_APPROVER, type: 'change', channel: 'claude',
+    });
+    t = await sd.updateTicket(t.id, { approval_needed: true, meta: { change: { risk: a.risk, related_ticket: a.related_ticket || null, requested_by: a.requested_by } } });
+    if (from) await sd.addComment(from.id, { body: `Change request ${t.id} raised for senior IT approval: ${a.summary}. Nothing changes until they approve.`, visibility: 'internal', author: a.requested_by });
+    notifyOffice({ type: 'ticket', action: 'created', ticket: t });
+    return { ...t, next: `Waiting for senior IT (${CHANGE_APPROVER}). Tell the requester it's with senior IT for approval; don't make the change yourself.` };
+  })
+);
+
+server.registerTool(
+  'servicedesk_add_comment',
+  {
+    description: 'Add a comment. "public" is visible to the requester; "internal" is for IT only.',
+    inputSchema: {
+      id: z.string(),
+      body: z.string(),
+      visibility: z.enum(['public', 'internal']).default('internal'),
+      author: z.string().optional(),
+    },
+  },
+  wrap(async ({ id, ...c }) => {
+    const comment = await sd.addComment(id, c);
+    notifyOffice({ type: 'comment', ticketId: id, comment });
+    return comment;
+  })
+);
+
+server.registerTool(
+  'servicedesk_search',
+  {
+    description: 'Search tickets by words, status and/or requester email.',
+    inputSchema: {
+      query: z.string().optional(),
+      status: Status.optional(),
+      requester: z.string().optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    },
+  },
+  wrap((a) => sd.search(a))
+);
+
+server.registerTool(
+  'servicedesk_kb_search',
+  { description: 'Search the IT knowledge base. Returns up to 5 best articles.', inputSchema: { query: z.string() } },
+  wrap(({ query }) => sd.kbSearch(query))
+);
+
+server.registerTool(
+  'servicedesk_kb_save',
+  {
+    description: 'Create or update a KB article (Markdown with front matter). No personal data or secrets.',
+    inputSchema: { file_name: z.string(), markdown: z.string() },
+  },
+  wrap(({ file_name, markdown }) => sd.kbSave(file_name, markdown))
+);
+
+server.registerTool(
+  'servicedesk_document_fix',
+  {
+    description:
+      'Document the fix on a ticket before it is resolved, and put the link on the ticket. ' +
+      'New fix (no KB article covers it): pass markdown (kb-authoring format). It is saved to the KB and published to the company docs destination (URL and/or email). ' +
+      'Known or recurring fix: pass only file_name of the existing article; the ticket gets that article\'s link. ' +
+      'No names, emails, ticket contents or secrets in the article.',
+    inputSchema: {
+      ticket_id: z.string(),
+      file_name: z.string().describe('kebab-case of the article title, e.g. outlook-says-working-offline'),
+      markdown: z.string().optional().describe('The new article. Leave out for a known fix that already has an article.'),
+      author: z.string().optional(),
+    },
+  },
+  wrap(async ({ ticket_id, file_name, markdown, author }) => {
+    const t = await sd.getTicket(ticket_id);
+    if (!t) throw new Error(`No ticket ${ticket_id}`);
+    let r;
+    if (markdown) {
+      if (/password\s*[:=]\s*\S|BEGIN [A-Z ]*PRIVATE KEY/i.test(markdown)) throw new Error('That article looks like it has a password or key in it. Remove it and try again.');
+      const saved = await sd.kbSave(file_name, markdown);
+      r = { known_fix: false, ...(await docs.publish({ file: saved.file, markdown, ticketId: ticket_id })) };
+    } else {
+      const file = file_name.replace(/\.md$/, '') + '.md';
+      const f = path.join(dirs.kbDir, file);
+      if (!fs.existsSync(f)) throw new Error(`No KB article ${file}. If this fix isn't documented yet, pass markdown to write it.`);
+      const title = (fs.readFileSync(f, 'utf8').match(/^title:\s*(.+)$/m) || [, file])[1].trim();
+      r = { known_fix: true, file, title, link: docs.linkFor(file) };
+    }
+    await sd.addComment(ticket_id, { body: `${r.known_fix ? 'Known fix' : 'New fix documented'}: ${r.title}. Documentation: ${r.link}`, visibility: 'internal', author: author || 'servicedesk' });
+    const upd = await sd.updateTicket(ticket_id, { meta: { doc: { file: r.file, link: r.link, known_fix: r.known_fix } } });
+    notifyOffice({ type: 'ticket', action: 'updated', ticket: upd });
+    return r;
+  })
+);
+
+// ---- Workflows (onboarding etc.): a parent ticket with ordered subtasks, one per step ----
+const wfNotify = (r, action) => {
+  notifyOffice({ type: 'workflow', action, workflow: r });
+  if (r.current_step) notifyOffice({ type: 'status', agent: r.current_step.agent, status: r.current_step.status === 'waiting_on_user' ? 'meeting' : r.current_step.status === 'escalated' ? 'problem' : 'briefing', text: `${r.ticket.id}: ${r.current_step.title}` });
+  return r;
+};
+const Person = z.object({
+  key: z.string().describe('Stable id from the HR source of truth'),
+  name: z.string(),
+  start_date: z.string().optional(),
+  last_day: z.string().optional(),
+  manager_email: z.string().optional(),
+}).passthrough();
+
+server.registerTool(
+  'workflow_start',
+  {
+    description: 'Start a workflow ("onboarding" or "offboarding") for a person from the HR source of truth. Creates the parent ticket and one subtask per step, in order. Safe to call twice: returns the existing one.',
+    inputSchema: { workflow: z.string().default('onboarding'), person: Person, requester: z.string().optional() },
+  },
+  wrap(async (a) => wfNotify(await wf.start(a), 'started'))
+);
+server.registerTool(
+  'workflow_list_active',
+  { description: 'List open workflows with their current step, assigned agent and instructions.', inputSchema: { workflow: z.string().default('onboarding') } },
+  wrap(({ workflow }) => wf.listActive(workflow))
+);
+server.registerTool(
+  'workflow_status',
+  { description: 'Show a workflow ticket: progress, current step and all steps.', inputSchema: { id: z.string() } },
+  wrap(({ id }) => wf.status(id))
+);
+server.registerTool(
+  'workflow_start_step',
+  { description: 'Mark the current step as in progress. Only the current step can be started.', inputSchema: { step_id: z.string() } },
+  wrap(async ({ step_id }) => wfNotify(await wf.startStep(step_id), 'step_started'))
+);
+server.registerTool(
+  'workflow_complete_step',
+  {
+    description: "Complete the current step. Every output the step lists must be given. The next step becomes ready; after the last step the workflow is marked COMPLETE.",
+    inputSchema: { step_id: z.string(), notes: z.string(), outputs: z.record(z.any()).default({}) },
+  },
+  wrap(async ({ step_id, notes, outputs }) => wfNotify(await wf.completeStep(step_id, { notes, outputs }), 'step_done'))
+);
+server.registerTool(
+  'workflow_wait_step',
+  { description: 'Leave the current step waiting (for the new starter, a supplier, or an approval). The next run will check again.', inputSchema: { step_id: z.string(), reason: z.string(), approval_needed: z.boolean().default(false) } },
+  wrap(async ({ step_id, ...r }) => wfNotify(await wf.waitStep(step_id, r), 'step_waiting'))
+);
+server.registerTool(
+  'workflow_block_step',
+  { description: 'Block the current step because a human must fix something (missing HR data, supplier error). Flags the ticket for approval.', inputSchema: { step_id: z.string(), reason: z.string() } },
+  wrap(async ({ step_id, reason }) => wfNotify(await wf.blockStep(step_id, { reason }), 'step_blocked'))
+);
+
+await server.connect(new StdioServerTransport());

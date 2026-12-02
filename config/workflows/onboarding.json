@@ -1,0 +1,85 @@
+{
+  "name": "onboarding",
+  "title": "New starter onboarding",
+  "steps": [
+    {
+      "key": "verify-hr-record",
+      "group": 1,
+      "title": "Verify new starter record from HR",
+      "agent": "onboarding-coordinator",
+      "instructions": "Read the new starter from the HR source of truth (hr_get_new_hire). Check it has: full name, work email, personal email, start date, department, job title, country and shipping address. If anything is missing, block the step and say exactly what HR needs to add.",
+      "outputs": [
+        "hr_id",
+        "work_email",
+        "personal_email",
+        "start_date",
+        "department",
+        "country"
+      ]
+    },
+    {
+      "key": "create-firstbase-person",
+      "group": 2,
+      "title": "Register new starter with Firstbase and assign equipment package",
+      "agent": "it-asset-manager",
+      "instructions": "Runs at the same time as the role groups step. Pick the Firstbase package with firstbase_package_for (department + country mapping). Create the person with firstbase_create_person. Save the Firstbase person id and package.",
+      "outputs": [
+        "firstbase_person_id",
+        "firstbase_package"
+      ]
+    },
+    {
+      "key": "m365-groups",
+      "group": 2,
+      "title": "Add user to role groups (Microsoft 365 or Okta)",
+      "agent": "help-desk-tech",
+      "instructions": "Runs at the same time as the Firstbase registration. Confirm the account exists in the identity provider (identity_find_user by work email). If it doesn't exist yet, leave the step waiting. Then call identity_add_to_role_groups with the department; it only adds groups from the approved mapping. Record which groups were added.",
+      "outputs": [
+        "m365_groups_added"
+      ]
+    },
+    {
+      "key": "email-device-choice",
+      "group": 3,
+      "title": "Email new starter to choose their device",
+      "agent": "onboarding-coordinator",
+      "instructions": "Send the 'device-choice' email template with send_template_email to the new starter's personal email (they may not have work mail yet). Include their first name, start date and the Firstbase portal link.",
+      "outputs": [
+        "device_choice_email_sent_at"
+      ]
+    },
+    {
+      "key": "confirm-device-order",
+      "group": 4,
+      "title": "Confirm device has been chosen and ordered",
+      "agent": "it-asset-manager",
+      "instructions": "Check firstbase_get_orders for the person. This step is done only when an ONBOARDING order exists that is not DECLINED or CANCELLED. If none yet, leave the step waiting and check again on the next run. If an order is AWAITING_APPROVAL, flag approval_needed for a human.",
+      "outputs": [
+        "firstbase_order_id",
+        "device_summary"
+      ]
+    },
+    {
+      "key": "email-shipping-date",
+      "group": 5,
+      "title": "Email new starter with shipping date and tracking",
+      "agent": "it-asset-manager",
+      "instructions": "When firstbase_get_orders shows the order SHIPPED (or later) with tracking, send the 'device-shipped' email template with the carrier, tracking link and expected delivery date. If it isn't shipped yet, leave the step waiting.",
+      "outputs": [
+        "tracking_url",
+        "expected_by",
+        "shipped_email_sent_at"
+      ]
+    },
+    {
+      "key": "final-check",
+      "group": 6,
+      "title": "Final check and mark onboarding complete",
+      "agent": "help-desk-lead",
+      "instructions": "Check every previous step is done and its outputs are recorded. Send the 'welcome-ready' email template to the new starter's personal email (vars: tracking_url, groups). Set their HR status to 'active' (hr_set_status). Then complete this step; the onboarding ticket is marked COMPLETE.",
+      "outputs": [
+        "welcome_email_sent_at"
+      ]
+    }
+  ]
+}
