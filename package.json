@@ -1,6 +1,6 @@
 {
   "name": "virtual-it-team",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "private": true,
   "type": "module",
   "description": "Virtual IT Team: AI agents with roles, skills and MCP connections. Help Desk first.",

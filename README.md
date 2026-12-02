@@ -109,7 +109,7 @@ They unzip it, run `./setup.sh`, fill in `.env` with their own connections, and 
 ## 3D office (built in, free)
 `npm run office` now opens a **3D office** at http://localhost:4317. It's built with three.js, furniture from the
 **Kenney Furniture Kit** and characters from **Kenney Mini Characters** (both CC0, free for any use; licences in
-`office/public/models/`). Each department gets a room with a desk per agent. Agents walk, sit at their desks while
+`office/public/models/`). Each IT department works at a bank of four desks (two facing two), with free seats for the next hire. Agents walk, sit at their desks while
 working, go to the meeting room for meetings, and show a coloured status ring and speech bubble with what they're doing.
 It also has a ticket board with onboarding subtasks, a live feed, day/night, and a camera tour. The old flat view is at `/2d`.
 The team floor has 20 colleagues (from `data/hr/people.json`) who work, print, get water and visit the lounge and kitchen.
@@ -117,6 +117,10 @@ At the front is the **Town Hall**, a theatre with a stage, screen and tiered ben
 walks over and sits down, the Source of Truth presents slides built from live ticket and project numbers, then everyone goes back to work.
 Visitors come and go through the **revolving door** in the middle of the glass front. **🧹 Clear bubbles** wipes the
 speech bubbles over everyone's heads before a new test; anything new after that still shows.
+Press **⬆ Floor 2** to go upstairs: 200 more staff in five departments at banks of four. Their tickets float over their
+heads (red new, amber IT on it, green fixed), and the strip at the bottom keeps score for the IT team: open tickets,
+fixed, average time to fix, and any major incident with how many people it hits. In the live office, real open tickets
+show up there; in the public demo the Floor 2 tickets and the odd Wi-Fi outage (run by the Incident Manager) are made up.
 
 ## 3D office (Agent Office plugin)
 The team also works with the open-source **Agent Office 3D** plugin (MIT, github.com/GENERAL009/Agent-Office),

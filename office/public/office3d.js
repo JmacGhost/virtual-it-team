@@ -189,7 +189,7 @@ let selected = null;
 function layout(departments, agentList) {
   const deptRooms = departments.map((d) => {
     const n = agentList.filter((a) => a.department === d.id).length;
-    return { ...d, w: Math.max(6.2, n * 2.9 + 2.8), row: 0 };
+    return { ...d, w: d.id === 'front' ? Math.max(6.2, n * 2.9 + 2.8) : Math.max(8.2, Math.ceil(n / 4) * 4.8 + 3.4), row: 0 };
   });
   const common = [
     { id: 'meeting', name: 'Meeting Pod', color: '#2dd4bf', w: 7.6, row: 1, enclosed: true },
@@ -343,7 +343,40 @@ async function buildRoom(r) {
   await place('pottedPlant', x0 + 0.45, zBack + (r.row === 0 ? 0.5 : -0.5));
 }
 
+// Each IT department works at one bank of four desks, two facing two. The back pair faces you; the front pair
+// faces them. Seats without an agent stay free for the next hire.
+async function buildDeskBank(r, list) {
+  await buildRoom(r);
+  await place('bookcaseClosedWide', r.x + r.w / 2 - 1.1, r.z - r.d / 2 + 0.45);
+  await place('lampSquareFloor', r.x - r.w / 2 + 1.1, r.z - r.d / 2 + 0.45);
+  lamps.push(addLamp(r.x - r.w / 2 + 1.1, 1.7, r.z - r.d / 2 + 0.45));
+  const banks = Math.max(1, Math.ceil(list.length / 4));
+  for (let b = 0; b < banks; b++) {
+    const bx = r.x + (b - (banks - 1) / 2) * 4.8, bz = r.z + 0.1;
+    box(3.2, 0.05, 0.14, M.light, bx, 2.35, bz);
+    for (const dx of [-1.4, 1.4]) box(0.01, 0.4, 0.01, M.frame, bx + dx, 2.58, bz);
+    box(3.0, 0.32, 0.05, mat(r.color, { roughness: 0.6 }), bx, 0.9, bz); // low divider between the two rows, in the team colour
+    for (let k = 0; k < 4; k++) {
+      const a = list[b * 4 + k];
+      const dx = k % 2 ? 0.8 : -0.8, front = k >= 2; // seats 0,1: back row (faces you); 2,3: front row
+      const x = bx + dx, zDesk = bz + (front ? 0.45 : -0.45), rot = front ? Math.PI : 0, s1 = front ? -1 : 1;
+      const desk = await place('desk', x, zDesk, rot, 1.5);
+      const top = desk.userData.size.y + 0.06, sz = desk.userData.size.z;
+      const laptop = await place('laptop', x, zDesk + s1 * -0.05, rot, 1.4); laptop.position.y = top;
+      const mouse = await place('computerMouse', x + s1 * 0.36, zDesk + s1 * -0.05, rot, 1.4); mouse.position.y = top;
+      if (k === 1 || k === 2) await place('plantSmall1', x + s1 * (desk.userData.size.x / 2 - 0.18), zDesk + s1 * 0.1).then((pl) => (pl.position.y = top));
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), new THREE.MeshBasicMaterial({ color: '#1d2a3a', side: THREE.DoubleSide }));
+      screen.position.set(x, top + 0.12, zDesk + s1 * 0.05);
+      scene.add(screen);
+      const spot = new THREE.Vector3(x, 0.06, zDesk - s1 * (sz / 2 + 0.28));
+      if (a) agents.set(a.id, { data: a, x, seat: spot, stand: spot, face: front ? Math.PI : FACE_TOWARD_CAMERA, tagY: k === 0 || k === 2 ? 0.55 : 0, screen, chair: desk, room: r });
+      else await place('chairDesk', spot.x, spot.z, front ? 0 : Math.PI, 1.8); // a free seat
+    }
+  }
+}
+
 async function buildDeptRoom(r, list) {
+  if (r.id !== 'front') return buildDeskBank(r, list);
   await buildRoom(r);
   const zDesk = r.z - 0.2;
   const n = list.length;
@@ -979,7 +1012,7 @@ async function makeCharacter(view, idx) {
   const root = new THREE.Group();
   root.add(model);
   root.position.copy(view.stand);
-  root.rotation.y = FACE_TOWARD_CAMERA;
+  root.rotation.y = view.face ?? FACE_TOWARD_CAMERA;
   scene.add(root);
   const mixer = new THREE.AnimationMixer(model);
   const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)]));
@@ -988,7 +1021,7 @@ async function makeCharacter(view, idx) {
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.02;
   root.add(ring);
-  const el = label('', 'tag', root, CHAR_H + 0.25);
+  const el = label('', 'tag', root, CHAR_H + 0.25 + (view.tagY || 0));
   el.dataset.id = a.id;
   model.traverse((c) => (c.userData.agentId = a.id));
   Object.assign(view, { root, model, mixer, clips, ring, el, current: null, path: [], status: 'idle', pose: 'stand' });
@@ -1037,7 +1070,7 @@ function applyStatus(view, status) {
   } else {
     // everyone else works standing at their desk, facing you
     const anim = { idle: 'idle', working: 'interact-right', briefing: 'interact-left', reporting: 'emote-yes', done: 'emote-yes', problem: 'emote-no' }[status] || 'idle';
-    goTo(view, view.stand, () => { view.root.rotation.y = FACE_TOWARD_CAMERA; play(view, anim); });
+    goTo(view, view.stand, () => { view.root.rotation.y = view.face ?? FACE_TOWARD_CAMERA; play(view, anim); });
   }
 }
 
@@ -1320,6 +1353,258 @@ $('#btn-demo-off').onclick = async () => {
   for (const beat of beats) { await Promise.all(beat.map((s) => post({ type: 'status', ...s }))); await wait(2400); }
 };
 
+// ---------- Floor 2: 200 more staff working upstairs, and how IT keeps up with them ----------
+// Press "Floor 2" to go up. Everyone up there works at banks of four desks by department. Their tickets show as
+// markers over their heads (red = new, amber = IT on it, green = fixed) and the strip at the bottom keeps score.
+// In the public demo the tickets and the odd major incident are made up, so you can watch the team handle them.
+const F2_Y = 3.05, F2_PEOPLE = 200;
+const F2_DEPTS = [
+  { name: 'Product', color: '#22c55e' }, { name: 'Data', color: '#3b82f6' }, { name: 'Support', color: '#f97316' },
+  { name: 'Legal', color: '#a855f7' }, { name: 'Partnerships', color: '#eab308' },
+];
+const F2_FIRST = ['Alex', 'Sam', 'Jo', 'Chris', 'Priya', 'Leo', 'Nadia', 'Tariq', 'Holly', 'Marcus', 'Ines', 'Callum', 'Rosa', 'Dev', 'Kemi', 'Oscar', 'Lara', 'Ravi', 'Sofia', 'Ade'];
+const F2_LAST = 'ABCDEFGHJKLMNOPRSTW';
+const upper = new THREE.Group();
+upper.visible = false;
+scene.add(upper);
+const f2 = { on: false, people: [], heads: null, open: 0, fixed: 0, fixMins: [], incident: null, markers: new Map(), seq: 2000 };
+
+function buildUpperFloor(width) {
+  const W = width + 2 * SIDE, D = Z_FRONT - Z_BACK, ZC = (Z_FRONT + Z_BACK) / 2, H = 2.7;
+  upper.position.y = F2_Y;
+  box(W, 0.14, D, M.floor, 0, -0.04, ZC, upper).castShadow = false;
+  const edge = (len, x, z, alongX) => {
+    box(alongX ? len : 0.04, H, alongX ? 0.04 : len, M.glass, x, H / 2, z, upper);
+    box(alongX ? len : 0.06, 0.06, alongX ? 0.06 : len, M.frame, x, H, z, upper);
+    box(alongX ? len : 0.06, 0.08, alongX ? 0.06 : len, M.frame, x, 0.04, z, upper);
+    const n = Math.round(len / 1.6);
+    for (let i = 0; i <= n; i++) { const t = -len / 2 + (i * len) / n; box(0.035, H, 0.035, M.frame, alongX ? x + t : x, H / 2, alongX ? z : z + t, upper); }
+  };
+  edge(W, 0, Z_BACK, true); edge(W, 0, Z_FRONT, true); edge(D, -W / 2, ZC, false); edge(D, W / 2, ZC, false);
+  const floorSign = new THREE.Object3D(); floorSign.position.set(-W / 2 + 4, 0.3, Z_BACK + 1.2); upper.add(floorSign);
+  label('<span style="border-left:4px solid #0ea5e9;padding-left:7px">Floor 2 · 200 people</span>', 'room-label f2', floorSign, 0);
+  // IT help point at the front, by the lift
+  const hx = 0, hz = Z_FRONT - 2.2;
+  box(2.4, 0.95, 0.7, mat('#0ea5e9', { roughness: 0.5 }), hx, 0.48, hz, upper);
+  box(2.5, 0.05, 0.8, M.white, hx, 0.98, hz, upper);
+  const hp = new THREE.Object3D(); hp.position.set(hx, 1.6, hz); upper.add(hp);
+  label('<span style="border-left:4px solid #0ea5e9;padding-left:7px">🛟 IT help point</span>', 'room-label f2', hp, 0);
+  box(2.2, 2.4, 0.2, mat('#94a3b8', { roughness: 0.4, metalness: 0.4 }), W / 2 - 2.2, 1.2, Z_FRONT - 0.3, upper); // lift
+  // 50 banks of four: 10 across, 5 deep; each department gets two columns
+  const cols = 10, rows = 5, px = Math.min(4.6, (W - 6) / cols), pz = Math.min(5.8, (D - 8) / rows);
+  const x0 = -((cols - 1) / 2) * px, z0 = ZC - ((rows - 1) / 2) * pz - 0.8;
+  const seats = [];
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+    const bx = x0 + c * px, bz = z0 + r * pz, dept = F2_DEPTS[Math.floor(c / 2)];
+    for (let k = 0; k < 4; k++) {
+      const dx = k % 2 ? 0.72 : -0.72, front = k >= 2;
+      seats.push({ x: bx + dx, deskZ: bz + (front ? 0.42 : -0.42), z: bz + (front ? 1.12 : -1.12), front, dept, bank: c * rows + r });
+    }
+  }
+  for (const [i, d] of F2_DEPTS.entries()) {
+    const cx = x0 + (i * 2 + 0.5) * px, cz = z0 + ((rows - 1) / 2) * pz;
+    const rug = box(px * 2 - 0.5, 0.012, rows * pz - 0.5, mat(d.color, { transparent: true, opacity: 0.18, roughness: 0.95 }), cx, 0.035, cz, upper); rug.castShadow = false;
+    const a = new THREE.Object3D(); a.position.set(cx, 0.25, z0 - pz / 2 - 0.1); upper.add(a);
+    label(`<span style="border-left:4px solid ${esc(d.color)};padding-left:6px">${esc(d.name)}</span>`, 'dept-label f2', a, 0);
+  }
+  // desks, screens and people as instanced meshes: 200 of each costs about as much as one
+  const n = seats.length, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+  const inst = (geo, material) => { const im = new THREE.InstancedMesh(geo, material, n); im.castShadow = true; im.receiveShadow = true; upper.add(im); return im; };
+  const tops = inst(new THREE.BoxGeometry(1.3, 0.05, 0.72), mat('#e7dccb', { roughness: 0.6 }));
+  const panels = inst(new THREE.BoxGeometry(1.24, 0.62, 0.04), mat('#cbd5e1', { roughness: 0.7 }));
+  const screens = inst(new THREE.BoxGeometry(0.56, 0.34, 0.04), mat('#1f2937', { roughness: 0.4 }));
+  const chairs = inst(new THREE.BoxGeometry(0.5, 0.5, 0.5), mat('#334155', { roughness: 0.8 }));
+  const bodies = inst(new THREE.CylinderGeometry(0.17, 0.22, 0.58, 10), mat('#ffffff', { roughness: 0.8 }));
+  const heads = inst(new THREE.SphereGeometry(0.15, 14, 10), mat('#ffffff', { roughness: 0.7 }));
+  const SHIRTS = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0891b2', '#4b5563', '#db2777', '#ca8a04', '#1e293b'];
+  const SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac', '#a0673b'];
+  const col = new THREE.Color();
+  seats.forEach((s, i) => {
+    const sign = s.front ? -1 : 1; // back row sits behind (−z) and faces +z
+    q.setFromAxisAngle(up, s.front ? Math.PI : 0);
+    tops.setMatrixAt(i, m4.compose(new THREE.Vector3(s.x, 0.74, s.deskZ), q, one));
+    panels.setMatrixAt(i, m4.compose(new THREE.Vector3(s.x, 0.4, s.deskZ + sign * 0.3), q, one));
+    screens.setMatrixAt(i, m4.compose(new THREE.Vector3(s.x, 0.98, s.deskZ + sign * 0.18), q, one));
+    chairs.setMatrixAt(i, m4.compose(new THREE.Vector3(s.x, 0.25, s.z - sign * 0.08), q, one));
+    bodies.setMatrixAt(i, m4.compose(new THREE.Vector3(s.x, 0.79, s.z), q, one));
+    heads.setMatrixAt(i, m4.compose(new THREE.Vector3(s.x, 1.22, s.z), q, one));
+    bodies.setColorAt(i, col.set(SHIRTS[i % SHIRTS.length]));
+    heads.setColorAt(i, col.set(SKIN[(i * 7) % SKIN.length]));
+    const name = `${F2_FIRST[i % F2_FIRST.length]} ${F2_LAST[Math.floor(i / F2_FIRST.length) % F2_LAST.length]}.`;
+    f2.people.push({ i, name, email: `${name.replace(/[^A-Za-z]/g, '').toLowerCase()}@contoso.com`, dept: s.dept.name, x: s.x, z: s.z, bank: s.bank, phase: Math.random() * 6 });
+  });
+  f2.heads = heads;
+  ui2();
+}
+// heads bob a little while people type
+const f2m = new THREE.Matrix4(), f2p = new THREE.Vector3(), f2q = new THREE.Quaternion(), f2s = new THREE.Vector3();
+function f2Tick(t) {
+  if (!f2.on || !f2.heads) return;
+  for (const p of f2.people) {
+    f2.heads.getMatrixAt(p.i, f2m); f2m.decompose(f2p, f2q, f2s);
+    f2p.y = 1.22 + 0.025 * Math.sin(t * 3 + p.phase) + (f2.markers.has(p.i) ? 0.06 * Math.abs(Math.sin(t * 5)) : 0);
+    f2.heads.setMatrixAt(p.i, f2m.compose(f2p, f2q, f2s));
+  }
+  f2.heads.instanceMatrix.needsUpdate = true;
+}
+function f2Marker(person, t) {
+  let m = f2.markers.get(person.i);
+  if (!m) {
+    const o = new THREE.Object3D(); o.position.set(person.x, 1.75, person.z); upper.add(o);
+    m = { o, el: label('', 'tag f2 f2-mark', o, 0), tickets: new Set() };
+    f2.markers.set(person.i, m);
+  }
+  m.tickets.add(t.id);
+  const cls = ['resolved', 'closed'].includes(t.status) ? 'ok' : t.status === 'new' || t.status === 'triaged' ? 'new' : 'busy';
+  m.el.innerHTML = `<div class="f2-pin ${cls}">${t.major ? '🚒' : '🎫'} ${esc(t.id)}<small>${esc(person.name)} · ${esc(t.summary.length > 34 ? t.summary.slice(0, 32) + '…' : t.summary)}</small></div>`;
+}
+function f2Unmark(person, id) {
+  const m = f2.markers.get(person.i);
+  if (!m) return;
+  m.tickets.delete(id);
+  if (!m.tickets.size) { upper.remove(m.o); m.el.remove(); f2.markers.delete(person.i); }
+}
+function ui2() {
+  const btn = document.createElement('button');
+  btn.id = 'btn-floor'; btn.textContent = '⬆ Floor 2'; btn.title = 'Go up to Floor 2: 200 more people, and how IT keeps up with them';
+  $('header nav').prepend(btn);
+  btn.onclick = () => showFloor(!f2.on);
+  const hud = document.createElement('div');
+  hud.id = 'f2hud'; hud.className = 'glass';
+  document.body.appendChild(hud);
+  f2Hud();
+}
+let f2Tall = null; // ground-floor things that would poke up through Floor 2 (the Town Hall screen)
+function showFloor(on) {
+  if (!f2Tall) {
+    f2Tall = [];
+    const bb = new THREE.Box3();
+    for (const o of scene.children) if (o !== upper && o.isMesh && bb.setFromObject(o).max.y > F2_Y - 0.05 && bb.max.y < 20) f2Tall.push(o);
+  }
+  for (const o of f2Tall) o.visible = !on;
+  f2.on = on; upper.visible = on;
+  document.body.classList.toggle('on-floor2', on);
+  $('#btn-floor').textContent = on ? '⬇ Ground floor' : '⬆ Floor 2';
+  const dy = on ? F2_Y : -F2_Y;
+  tween = { from: controls.target.clone(), to: controls.target.clone().setY(on ? F2_Y : 0), camFrom: camera.position.clone(), camTo: camera.position.clone().setY(camera.position.y + dy), t: 0 };
+}
+function f2Hud() {
+  const el = $('#f2hud');
+  if (!el) return;
+  const avg = f2.fixMins.length ? Math.round(f2.fixMins.reduce((a, b) => a + b, 0) / f2.fixMins.length) : null;
+  el.classList.toggle('alert', !!f2.incident);
+  el.innerHTML = `<b>Floor 2</b> · ${F2_PEOPLE} people · 🎫 Open <b>${f2.open}</b> · ✅ Fixed <b>${f2.fixed}</b>${avg != null ? ` · ⏱ Avg fix <b>${avg} min</b>` : ''}`
+    + (f2.incident ? ` · <span class="mi">🚒 Major incident: ${esc(f2.incident)}</span>` : ' · 🟢 No major incident');
+}
+// ---- the made-up Floor 2 workload (public demo only) ----
+const F2_ISSUES = [
+  ["Laptop won't join the office Wi-Fi", 'network', 'help-desk-tech', 'P3'],
+  ['Outlook keeps asking for my password', 'account-access', 'help-desk-tech', 'P3'],
+  ['Need access to the Data team SharePoint', 'access-request', 'help-desk-access-manager', 'P3'],
+  ['Second monitor is flickering', 'hardware', 'it-asset-manager', 'P4'],
+  ['Teams camera not working in calls', 'device', 'help-desk-tech', 'P3'],
+  ['How do I share my calendar?', 'how-to', 'help-desk-triage', 'P4'],
+  ['Laptop very slow since the update', 'device', 'endpoint-engineer', 'P3'],
+  ['Locked out after changing my password', 'account-access', 'help-desk-tech', 'P2'],
+  ['Email asking for my login looks fake', 'security', 'security-analyst', 'P2'],
+  ['Floor 2 printer jammed', 'hardware', 'help-desk-tech', 'P4'],
+  ['Request Figma licence', 'access-request', 'help-desk-access-manager', 'P4'],
+  ['Laptop battery swelling', 'hardware', 'it-asset-manager', 'P2'],
+];
+const f2wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const f2rand = (a, b) => a + Math.random() * (b - a);
+function f2Open(person, summary, category, priority, extra = {}) {
+  const t = { id: `HD-${++f2.seq}`, summary, requester: person.email, category, priority, status: 'new', assignee: 'help-desk-triage', channel: 'teams', type: 'ticket', created_at: new Date().toISOString(), floor: 2, ...extra };
+  STATE.tickets.push(t);
+  f2.open++;
+  f2Marker(person, t); f2Hud(); renderPanels();
+  return t;
+}
+function f2Set(person, t, patch) { Object.assign(t, patch); f2Marker(person, t); renderPanels(); }
+async function f2Close(person, t, started) {
+  f2Set(person, t, { status: 'resolved' });
+  f2.open--; f2.fixed++;
+  f2.fixMins.push(Math.max(1, Math.round((Date.now() - started) / 1000 / 2))); // demo time runs fast: 2 s = 1 min
+  f2Hud();
+  await f2wait(5000);
+  f2Unmark(person, t.id);
+}
+async function f2Ticket() {
+  if (f2.incident) return;
+  const person = f2.people[Math.floor(Math.random() * f2.people.length)];
+  if (f2.markers.has(person.i)) return;
+  const [summary, category, owner, priority] = F2_ISSUES[Math.floor(Math.random() * F2_ISSUES.length)];
+  const started = Date.now();
+  const t = f2Open(person, summary, category, priority);
+  await f2wait(f2rand(1500, 3000));
+  f2Set(person, t, { status: 'triaged' });
+  await post({ type: 'status', agent: 'help-desk-triage', status: 'briefing', text: `Floor 2: ${t.id} from ${person.name} (${person.dept}): ${summary}. ${owner === 'help-desk-triage' ? 'Answered from the KB' : 'Routed to ' + (STATE.agents.find((a) => a.id === owner)?.name || owner)}` });
+  if (owner !== 'help-desk-triage') {
+    await f2wait(f2rand(2000, 4000));
+    f2Set(person, t, { status: 'in_progress', assignee: owner });
+    await post({ type: 'status', agent: owner, status: 'working', text: `Floor 2: ${t.id} ${summary}` });
+    await f2wait(f2rand(6000, 14000));
+    await post({ type: 'status', agent: owner, status: 'done', text: `Floor 2: ${t.id} fixed and documented, ${person.name} confirmed` });
+    setTimeout(() => post({ type: 'status', agent: owner, status: 'idle', text: 'Waiting for the next ticket' }), 4000);
+  }
+  await f2Close(person, t, started);
+  setTimeout(() => post({ type: 'status', agent: 'help-desk-triage', status: 'idle', text: 'Waiting for the next ticket' }), 3000);
+}
+async function f2MajorIncident() {
+  if (f2.incident) return;
+  const dept = F2_DEPTS[Math.floor(Math.random() * F2_DEPTS.length)];
+  const hit = f2.people.filter((p) => p.dept === dept.name && !f2.markers.has(p.i)).sort(() => Math.random() - 0.5).slice(0, 7);
+  if (hit.length < 4) return;
+  const what = `Wi-Fi down for ${dept.name} on Floor 2`;
+  f2.incident = `${what} · ${hit.length} reports`;
+  const started = Date.now();
+  const parent = f2Open(hit[0], `[MAJOR INCIDENT] Wi-Fi: down for ${dept.name}, Floor 2`, 'incident', 'P1', { major: true, assignee: 'incident-manager' });
+  const kids = [];
+  for (const p of hit.slice(1)) { kids.push([p, f2Open(p, "Can't connect to Wi-Fi", 'network', 'P1', { major: true, parent: parent.id })]); await f2wait(700); }
+  await post({ type: 'status', agent: 'help-desk-triage', status: 'problem', text: `Floor 2: ${hit.length} Wi-Fi reports from ${dept.name} in a minute. Sent to the Incident Manager` });
+  await f2wait(2500);
+  f2Set(hit[0], parent, { status: 'in_progress' });
+  await post({ type: 'status', agent: 'incident-manager', status: 'working', text: `Declared major incident ${parent.id}: ${what}. ${kids.length} reports linked, human in charge paged` });
+  await f2wait(2500);
+  await post({ type: 'status', agent: 'network-engineer', status: 'working', text: `${parent.id}: access point AP-F2-${10 + F2_DEPTS.indexOf(dept)} offline, the rest of Floor 2 is fine` });
+  for (const [p, t] of kids) f2Set(p, t, { status: 'in_progress', assignee: 'network-engineer' });
+  await f2wait(3500);
+  await post({ type: 'status', agent: 'incident-manager', status: 'reporting', text: `Update 1 (${parent.id}): Wi-Fi down for ${dept.name}. Cause found, fix waiting on senior IT. Use the guest Wi-Fi meanwhile. Next update in 30 min` });
+  await f2wait(3000);
+  await post({ type: 'status', agent: 'network-engineer', status: 'reporting', text: `Change request raised for senior IT: power-cycle AP-F2-${10 + F2_DEPTS.indexOf(dept)} from the controller` });
+  await f2wait(4500);
+  await post({ type: 'status', agent: 'incident-manager', status: 'working', text: `Senior IT approved the change for ${parent.id}. Network Engineer watching the access point come back` });
+  await f2wait(5000);
+  await post({ type: 'status', agent: 'network-engineer', status: 'done', text: `${parent.id}: access point back, ${dept.name} reconnected` });
+  await f2wait(2000);
+  for (const [p, t] of kids) f2Close(p, t, started);
+  f2.incident = null;
+  await f2Close(hit[0], parent, started);
+  await post({ type: 'status', agent: 'incident-manager', status: 'done', text: `${parent.id} resolved: all clear sent to ${hit.length} people. Post-incident review published` });
+  await post({ type: 'status', agent: 'help-desk-triage', status: 'idle', text: 'Waiting for the next ticket' });
+  setTimeout(() => { for (const a of ['incident-manager', 'network-engineer']) post({ type: 'status', agent: a, status: 'idle', text: 'Waiting for the next request' }); }, 5000);
+}
+function startFloor2Sim() {
+  const next = () => setTimeout(() => { f2Ticket(); next(); }, f2rand(7000, 12000));
+  setTimeout(next, 9000);
+  setTimeout(function mi() { f2MajorIncident(); setTimeout(mi, f2rand(120000, 180000)); }, 45000);
+}
+// live office: real open tickets from people who aren't on the ground floor show up on Floor 2
+function f2Live(tickets) {
+  if (STATIC || !f2.people.length) return;
+  const open = tickets.filter((t) => t.type !== 'subtask' && t.type !== 'change' && t.type !== 'project' && !t.parent && t.requester && t.requester.includes('@'));
+  const live = new Set();
+  for (const t of open) {
+    const h = [...t.requester].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % f2.people.length;
+    const p = f2.people[h];
+    if (['resolved', 'closed'].includes(t.status)) { f2Unmark(p, t.id); continue; }
+    live.add(t.id); f2Marker(p, t);
+  }
+  f2.open = live.size;
+  for (const [i, m] of [...f2.markers]) for (const id of [...m.tickets]) if (!live.has(id)) f2Unmark(f2.people[i], id);
+  f2Hud();
+}
+
 // ---------- live state ----------
 function onState(s) {
   const first = !STATE;
@@ -1333,6 +1618,7 @@ function onState(s) {
     if (v.root && v.status !== a.status) applyStatus(v, a.status);
     updateLabel(v, a);
   }
+  if (!STATIC && s.tickets) f2Live(s.tickets);
   renderPanels();
 }
 
@@ -1346,6 +1632,7 @@ async function build(s) {
   await buildTeamFloor(rooms.get('team'));
   await buildHall(rooms.get('hall'));
   await buildSideDepts();
+  buildUpperFloor(width);
   let i = 0;
   for (const v of agents.values()) await makeCharacter(v, i++);
   spawnStarters(true); // the new starters are already in the lounge when the page opens
@@ -1365,6 +1652,7 @@ function tick() {
   const nowMs = performance.now();
   for (const v of starters) wanderStep(v, nowMs);
   for (const v of employees) employeeStep(v, nowMs);
+  f2Tick(clock.elapsedTime);
   if (revolver) revolver.rotation.y += dt * 0.55;
   for (const v of [...agents.values(), ...starters, ...employees]) {
     if (!v.mixer) continue;
@@ -1417,7 +1705,7 @@ function connect() {
     const box = $('#chatBox'); if (box) box.remove(); document.querySelectorAll('a[href="/2d"]').forEach((e) => e.remove());
     const s = STATIC.state;
     S0 = s;
-    build(s).then(() => { tick(); onState(s); setTimeout(() => $('#btn-demo').click(), 6000); });
+    build(s).then(() => { tick(); onState(s); setTimeout(() => $('#btn-demo').click(), 6000); startFloor2Sim(); });
     return;
   }
   const es = new EventSource('/api/stream');
