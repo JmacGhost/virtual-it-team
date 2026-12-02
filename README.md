@@ -3,6 +3,17 @@
 A virtual IT department made of Claude Code agents. Each agent has a role, its own skills and its
 own MCP connections. **Help Desk first**, for end users, **Microsoft 365 first**, or **Okta + Google Workspace**.
 
+**[▶ Try the live 3D office demo](https://claude.ai/artifact/QpPGoMsyu4jskQaDPCv1bG)** (view-only, runs in your browser, nothing to install)
+
+![The 3D office: every department, the IT team at their desks, live feed and team status](docs/screenshots/office-overview.jpg)
+
+| | |
+|---|---|
+| ![Ticket board, live from the service desk](docs/screenshots/ticket-board.jpg) | ![Onboarding demo: new starters arrive and the Onboarding Coordinator runs the steps](docs/screenshots/onboarding-agent-details.jpg) |
+| **Ticket board**, live from the service desk: to do, in progress, done, with subtasks and human approvals | **Onboarding**: new starters arrive, each agent takes its step, click any agent to see what it's doing |
+| ![All hands in the Town Hall](docs/screenshots/all-hands.jpg) | ![Laptop handover in the Meeting Pod](screenshots/laptop-handover.jpg) |
+| **All hands** in the Town Hall: 32 colleagues and 12 IT agents | **Laptop handover**: first sign-in and MFA set-up in the Meeting Pod |
+
 ## What's in phase 1
 | Piece | Where |
 |---|---|
