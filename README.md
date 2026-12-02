@@ -117,10 +117,6 @@ At the front is the **Town Hall**, a theatre with a stage, screen and tiered ben
 walks over and sits down, the Source of Truth presents slides built from live ticket and project numbers, then everyone goes back to work.
 Visitors come and go through the **revolving door** in the middle of the glass front. **🧹 Clear bubbles** wipes the
 speech bubbles over everyone's heads before a new test; anything new after that still shows.
-Press **⬆ Floor 2** to go upstairs: 200 more staff in five departments at banks of four. Their tickets float over their
-heads (red new, amber IT on it, green fixed), and the strip at the bottom keeps score for the IT team: open tickets,
-fixed, average time to fix, and any major incident with how many people it hits. In the live office, real open tickets
-show up there; in the public demo the Floor 2 tickets and the odd Wi-Fi outage (run by the Incident Manager) are made up.
 
 ## 3D office (Agent Office plugin)
 The team also works with the open-source **Agent Office 3D** plugin (MIT, github.com/GENERAL009/Agent-Office),
