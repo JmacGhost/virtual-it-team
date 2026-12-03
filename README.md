@@ -69,6 +69,21 @@ one. New HR joiners and leavers, and every 15 minutes anyway, start the Onboardi
 hands out steps that can run at the same time together (for example Firstbase and Microsoft 365
 groups). Up to 3 jobs run at once. Try it safely first: `node scripts/ticket-listener.mjs --once --dry-run`.
 
+## Agents work together: handoffs and the team brain
+Agents hand parts of a ticket to each other (`servicedesk_handoff`), in any direction. Example: the Security
+Analyst confirms a phishing click, raises the password reset as a change for senior IT, and hands the user side
+to the Help Desk Tech, who keeps the user updated and helps them back in. The listener wakes whoever was handed
+work, and wakes the giver again when it's done. A ticket can't be closed while any handoff is open.
+
+Every agent also shares one **team brain**: they recall what the team knows before starting
+(`servicedesk_brain_recall`) and add lessons after (`servicedesk_brain_learn`, saved in `kb/brain/`). Review what
+they've learned and grow the skills:
+```bash
+npm run brain                                   # list lessons, most used first
+npm run brain -- promote <id> --by "Your name"   # add it to that skill's "Learned on the job"
+```
+Then `npm run install-config` to give the updated skill to the agents.
+
 ## Talking with users: replies, chat and webhooks
 Tickets are conversations. When an agent needs something it posts a public comment and sets the ticket to
 *waiting on user*. When the user answers, the listener wakes the agent who owns the ticket, which carries on

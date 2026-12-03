@@ -119,6 +119,11 @@ server.registerTool(
       await sd.addComment(id, { body: `Resolved without fix documentation: ${no_doc_reason}`, visibility: 'internal', author: 'servicedesk' });
       patch.meta = { doc: { none: no_doc_reason } };
     }
+    // a ticket with work handed to other agents closes only when every handoff is done
+    if (['resolved', 'closed'].includes(patch.status) && cur && cur.type !== 'handoff') {
+      const open = (await sd.listSubtasks(id)).filter((c) => c.type === 'handoff' && !['resolved', 'closed'].includes(c.status));
+      if (open.length) throw new Error(`${id} still has handoffs open: ${open.map((c) => `${c.id} (${c.assignee}: ${c.summary})`).join('; ')}. It closes when they are done.`);
+    }
     // a change request is approved and closed by a senior IT person (npm run approve-change, or in the service desk), never by an agent
     if (cur?.type === 'change' && (patch.approval_needed === false || ['resolved', 'closed'].includes(patch.status) || (patch.assignee && patch.assignee !== cur.assignee)))
       throw new Error(`${id} is a change request waiting for senior IT. Only they can approve, reassign or close it. Leave it as it is and wait for their decision.`);
@@ -248,6 +253,135 @@ server.registerTool(
     const upd = await sd.updateTicket(ticket_id, { meta: { doc: { file: r.file, link: r.link, known_fix: r.known_fix } } });
     notifyOffice({ type: 'ticket', action: 'updated', ticket: upd });
     return r;
+  })
+);
+
+// ---- Handoffs: agents pass part of a ticket to each other; the ticket closes when every part is done ----
+const AGENTS = ['help-desk-triage', 'help-desk-lead', 'help-desk-tech', 'help-desk-access-manager', 'onboarding-coordinator', 'it-asset-manager',
+  'endpoint-engineer', 'network-engineer', 'security-analyst', 'security-engineer', 'head-of-security', 'incident-manager'];
+const Agent = z.enum(AGENTS);
+server.registerTool(
+  'servicedesk_handoff',
+  {
+    description:
+      'Hand part of a ticket to another agent, in any direction (e.g. Security Analyst -> Help Desk Tech for the user-facing follow-up, Help Desk Tech -> Endpoint Engineer for a device check). ' +
+      'Creates a linked handoff task assigned to them; the listener wakes them straight away. You keep the ticket and close it once every handoff is done (the service desk refuses to close it before). ' +
+      'user_facing=true makes them the person who talks to the end user on this ticket until it closes. Use servicedesk_handoff_done when you finish a handoff given to you.',
+    inputSchema: {
+      ticket_id: z.string(),
+      from: Agent.describe('Your agent name'),
+      to: Agent,
+      task: z.string().describe('Exactly what they should do, what you have already done and found, and what "done" looks like'),
+      user_facing: z.boolean().default(false).describe('They keep the end user updated on this ticket'),
+      priority: Priority.optional(),
+    },
+  },
+  wrap(async ({ ticket_id, from, to, task, user_facing, priority }) => {
+    if (from === to) throw new Error('A handoff goes to another agent.');
+    const p = await sd.getTicket(ticket_id);
+    if (!p) throw new Error(`No ticket ${ticket_id}`);
+    if (p.type === 'change') throw new Error(`${ticket_id} is a change request: only senior IT works on it.`);
+    if (/password\s*[:=]\s*\S|\b\d{6}\b.*(mfa|code)/i.test(task)) throw new Error('No passwords or MFA codes in a handoff.');
+    const root = p.type === 'handoff' && p.parent ? p.parent : p.id;
+    let t = await sd.createTicket({
+      summary: `Handoff from ${from}: ${task.split(/[.\n]/)[0].slice(0, 90)}`, description: `HANDOFF on ${root} from ${from} to ${to}\n\n${task}`,
+      requester: p.requester, priority: priority || p.priority, category: p.category, assignee: to, type: 'handoff', parent: root, channel: p.channel,
+      meta: { handoff: { from, to, task, user_facing } },
+    });
+    if (user_facing) await sd.updateTicket(root, { meta: { user_contact: to } });
+    await sd.addComment(root, { body: `Handed to ${to} (${t.id}): ${task}`, visibility: 'internal', author: from });
+    notifyOffice({ type: 'handoff', from, to, ticketId: root, handoffId: t.id, summary: task.slice(0, 140) });
+    notifyOffice({ type: 'ticket', action: 'created', ticket: t });
+    return { handoff: t.id, ticket: root, to, user_facing, next: `${to} is woken now. Carry on with your part; close ${root} only when every handoff is done.` };
+  })
+);
+server.registerTool(
+  'servicedesk_handoff_done',
+  {
+    description: 'Finish a handoff given to you: records what you did on the main ticket and wakes the agent who handed it over. Use status "returned" if you could not do it and why.',
+    inputSchema: {
+      handoff_id: z.string(),
+      by: Agent.describe('Your agent name'),
+      outcome: z.string().describe('What you did and what the other agent needs to know (no secrets)'),
+      status: z.enum(['done', 'returned']).default('done'),
+    },
+  },
+  wrap(async ({ handoff_id, by, outcome, status }) => {
+    const h = await sd.getTicket(handoff_id);
+    if (!h || h.type !== 'handoff') throw new Error(`${handoff_id} is not a handoff`);
+    await sd.addComment(h.id, { body: `${status === 'done' ? 'Done' : 'Returned'}: ${outcome}`, visibility: 'internal', author: by });
+    await sd.addComment(h.parent, { body: `Handoff ${h.id} ${status === 'done' ? 'done' : 'returned'} by ${by}: ${outcome}`, visibility: 'internal', author: by });
+    const upd = await sd.updateTicket(h.id, { status: 'resolved', meta: { handoff: { ...h.meta.handoff, outcome, result: status, done_by: by } } });
+    const parent = await sd.getTicket(h.parent);
+    if (parent?.meta?.user_contact === by) await sd.updateTicket(h.parent, { meta: { user_contact: null } });
+    const left = (await sd.listSubtasks(h.parent)).filter((c) => c.type === 'handoff' && !['resolved', 'closed'].includes(c.status));
+    notifyOffice({ type: 'handoff', action: status, from: by, to: h.meta.handoff.from, ticketId: h.parent, handoffId: h.id, summary: outcome.slice(0, 140) });
+    notifyOffice({ type: 'ticket', action: 'updated', ticket: upd });
+    return { handoff: h.id, ticket: h.parent, back_to: h.meta.handoff.from, open_handoffs: left.map((c) => c.id), next: `${h.meta.handoff.from} is woken to carry on with ${h.parent}.` };
+  })
+);
+
+// ---- The team brain: one shared memory every agent reads before working and adds to after ----
+const brainDir = path.join(dirs.kbDir, 'brain');
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'lesson';
+function brainLessons() {
+  if (!fs.existsSync(brainDir)) return [];
+  return fs.readdirSync(brainDir).filter((f) => f.endsWith('.md')).map((f) => {
+    const text = fs.readFileSync(path.join(brainDir, f), 'utf8');
+    const fm = (k) => (text.match(new RegExp(`^${k}:\\s*(.+)$`, 'm')) || [, ''])[1].trim();
+    return { id: f.replace(/\.md$/, ''), file: `brain/${f}`, title: fm('title'), skill: fm('skill'), status: fm('status') || 'learned', uses: Number(fm('uses') || 1), text };
+  });
+}
+server.registerTool(
+  'servicedesk_brain_recall',
+  {
+    description:
+      'The team brain: before working a ticket, recall what the team already knows. Searches lessons every agent has added, the KB, and similar resolved tickets (with their fix docs and handoffs). Read-only.',
+    inputSchema: { query: z.string() },
+  },
+  wrap(async ({ query }) => {
+    const words = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
+    const score = (text) => words.reduce((s, w) => s + (text.toLowerCase().includes(w) ? 1 : 0), 0);
+    const lessons = brainLessons().map((l) => ({ ...l, score: score(l.text) })).filter((l) => l.score > 0)
+      .sort((a, b) => b.score - a.score || b.uses - a.uses).slice(0, 5).map(({ text, score, ...l }) => ({ ...l, lesson: text.replace(/^---[\s\S]*?---\s*/, '').slice(0, 1200) }));
+    const kb = (await sd.kbSearch(query)).map(({ text, score, ...a }) => ({ ...a, link: docs.linkFor(a.file) }));
+    const pastAll = await sd.search({ limit: 500 });
+    const past = pastAll.filter((t) => ['resolved', 'closed'].includes(t.status) && t.type !== 'change').map((t) => ({ t, s: score(`${t.summary} ${t.category}`) }))
+      .filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 5)
+      .map(({ t }) => ({ id: t.id, summary: t.summary, category: t.category, assignee: t.assignee, doc: t.meta?.doc?.link || null, handoff: t.meta?.handoff ? { from: t.meta.handoff.from, to: t.meta.handoff.to, outcome: t.meta.handoff.outcome } : undefined }));
+    return { lessons, kb, past_tickets: past, tip: 'Use what applies. When you finish, add anything new with servicedesk_brain_learn.' };
+  })
+);
+server.registerTool(
+  'servicedesk_brain_learn',
+  {
+    description:
+      'Add a lesson to the team brain after a ticket, so every agent knows it next time: a fix that worked, a shortcut, a gotcha, which agent to hand to, what the user needed to hear. ' +
+      'If the lesson already exists it is reinforced (and your note added). A person can later promote a lesson into an agent\'s skill (npm run brain). No names, emails or secrets.',
+    inputSchema: {
+      title: z.string().describe('Short, like a KB title: "Phishing click: reset sessions before the password"'),
+      lesson: z.string().describe('What to do or know next time, in a few lines'),
+      by: Agent.describe('Your agent name'),
+      skill: z.string().optional().describe('The skill this belongs in, e.g. security-alert-triage, troubleshooting-runbooks, handoffs'),
+      tags: z.array(z.string()).default([]),
+      ticket_id: z.string().optional(),
+    },
+  },
+  wrap(async ({ title, lesson, by, skill, tags, ticket_id }) => {
+    const all = `${title}\n${lesson}`;
+    if (/password\s*[:=]\s*\S|BEGIN [A-Z ]*PRIVATE KEY|[\w.+-]+@[\w-]+\.[\w.]+/i.test(all)) throw new Error('Lessons are shared with every agent: leave out email addresses, passwords and keys.');
+    fs.mkdirSync(brainDir, { recursive: true });
+    const id = slug(title), f = path.join(brainDir, `${id}.md`), today = new Date().toISOString().slice(0, 10);
+    const known = brainLessons().find((l) => l.id === id);
+    if (known) {
+      const text = fs.readFileSync(f, 'utf8').replace(/^uses:\s*\d+$/m, `uses: ${known.uses + 1}`).replace(/^updated:.*$/m, `updated: ${today}`);
+      fs.writeFileSync(f, `${text.trimEnd()}\n\n- ${today} ${by}${ticket_id ? ` (${ticket_id})` : ''}: ${lesson.replace(/\n+/g, ' ')}\n`);
+    } else {
+      fs.writeFileSync(f, `---\ntitle: ${title.replace(/\n/g, ' ')}\nskill: ${skill || ''}\ntags: [${tags.join(', ')}]\nlearned_by: ${by}\nstatus: learned\nuses: 1\nupdated: ${today}\n---\n${lesson.trim()}\n\n## Seen on\n- ${today} ${by}${ticket_id ? ` (${ticket_id})` : ''}\n`);
+    }
+    if (ticket_id) await Promise.resolve(sd.addComment(ticket_id, { body: `Lesson ${known ? 'reinforced' : 'added'} in the team brain: ${title}`, visibility: 'internal', author: by })).catch(() => {});
+    notifyOffice({ type: 'brain', by, title, reinforced: !!known });
+    return { id, file: `brain/${id}.md`, reinforced: !!known, uses: known ? known.uses + 1 : 1 };
   })
 );
 

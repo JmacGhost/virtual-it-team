@@ -5,13 +5,15 @@ description: Hand a ticket to a specialist or a human with everything they need.
 
 # Escalation handoff
 
+To pass **part** of a ticket to another agent and keep the ticket yourself, use `servicedesk_handoff` (skill `handoffs`). Use this skill when the whole ticket moves to someone else or to a human.
+
 ## Who owns what
 | Area | Escalate to |
 |---|---|
 | Any change: admin (password reset, MFA, licences, groups, permissions) or configuration | Senior IT, as a change request (`servicedesk_change_request`, skill `change-request`) |
 | Devices beyond Tier 1, configuration questions | `endpoint-engineer` (read-only; changes go to senior IT) |
 | Wi-Fi, VPN, internet, many users offline | `network-engineer` (read-only; changes go to senior IT) |
-| Phishing, compromised account, lost device | Security - human, immediately |
+| Phishing, compromised account, lost device | `security-analyst` via `servicedesk_handoff` (and a human in Security for anything live) |
 | Major incident: many people or a whole service down, any P1 outage | `incident-manager` (runs the response and comms; a human is in charge; changes go to senior IT) |
 | Servers, M365 tenant settings, backups | Senior IT - human |
 

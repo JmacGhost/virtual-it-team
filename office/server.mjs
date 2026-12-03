@@ -68,6 +68,16 @@ function applyEvent(ev) {
     const text = w.complete ? `${w.ticket.id} ${w.ticket.summary}: COMPLETE` : `${w.ticket.id} ${w.progress}: ${w.current_step?.title} (${ev.action.replace('_', ' ')})`;
     feed.push({ at, agent: w.current_step?.agent || 'onboarding-coordinator', status: 'workflow', text });
     if (w.complete) { const a = agents.get('onboarding-coordinator'); if (a) a.status = 'done'; }
+  } else if (ev.type === 'handoff') {
+    // agents passing work to each other: shown in the feed and as a line over the giver's head
+    const text = ev.action ? `🤝 ${ev.handoffId} ${ev.action === 'done' ? 'done' : 'returned'} → back to ${ev.to} on ${ev.ticketId}: ${ev.summary || ''}` : `🤝 handed ${ev.ticketId} to ${ev.to}: ${ev.summary || ''}`;
+    const a = agents.get(ev.from);
+    if (a) { a.activity.push({ at, text }); a.activity = a.activity.slice(-20); }
+    const b = agents.get(ev.to);
+    if (b && !ev.action) b.status = 'working';
+    feed.push({ at, agent: ev.from, status: 'handoff', text });
+  } else if (ev.type === 'brain') {
+    feed.push({ at, agent: ev.by, status: 'brain', text: `🧠 ${ev.reinforced ? 'reinforced' : 'learned'}: ${ev.title}` });
   } else if (ev.type === 'comment') {
     const c = ev.comment || {};
     const author = String(c.author || '');

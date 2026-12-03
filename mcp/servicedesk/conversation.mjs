@@ -42,7 +42,7 @@ export async function findTicketWork(sd, state, { limit = 100 } = {}) {
     const full = await sd.getTicket(t.id);
     const c = pendingUserReply(full);
     if (!c || (state.replies[t.id] && c.at <= state.replies[t.id])) continue;
-    jobs.push({ kind: 'reply', ticket: full, comment: c, agent: WORKERS.includes(full.assignee) ? full.assignee : 'help-desk-tech' });
+    jobs.push({ kind: 'reply', ticket: full, comment: c, agent: WORKERS.includes(full.meta?.user_contact) ? full.meta.user_contact : WORKERS.includes(full.assignee) ? full.assignee : 'help-desk-tech' });
   }
   return jobs;
 }

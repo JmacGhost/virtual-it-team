@@ -1,6 +1,6 @@
 {
   "name": "virtual-it-team",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "private": true,
   "type": "module",
   "description": "Virtual IT Team: AI agents with roles, skills and MCP connections. Help Desk first.",
@@ -18,7 +18,8 @@
     "sso-secret": "node scripts/sso-secret.mjs",
     "connect": "node scripts/connect.mjs",
     "public-demo": "node scripts/build-public-demo.mjs",
-    "approve-change": "node scripts/approve-change.mjs"
+    "approve-change": "node scripts/approve-change.mjs",
+    "brain": "node scripts/brain.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.0",

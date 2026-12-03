@@ -156,6 +156,33 @@ async function check() {
       n++;
     }
   } catch (e) { log(`change check failed: ${e.message}`); }
+  // 2c. handoffs between agents: a new handoff wakes the agent it was given to; a finished one wakes the agent who handed it over
+  try {
+    state.handoffs = state.handoffs || {};
+    const hs = (await sd.search({ limit: 200 })).filter((t) => t.type === 'handoff' && t.meta?.handoff);
+    for (const t of hs) {
+      const h = t.meta.handoff, seen = state.handoffs[t.id];
+      const done = ['resolved', 'closed'].includes(t.status);
+      if (!seen && !done) {
+        state.handoffs[t.id] = 'open';
+        office(h.to, 'briefing', `Handoff from ${h.from} on ${t.parent}: ${h.task.slice(0, 80)}`);
+        enqueue({ ticket: t.id, run: () => runClaude(`${t.id} handoff`, h.to,
+          `${h.from} handed you part of ticket ${t.parent} (handoff ${t.id}): "${h.task.slice(0, 1500)}". ` +
+          'First recall what the team knows (servicedesk_brain_recall). Read the main ticket and its comments, then do your part within your own rules' +
+          (h.user_facing ? '. You are the one keeping the end user updated on the main ticket now: public comments there (user-comms skill)' : '') +
+          `. Anything that changes a system goes to senior IT with servicedesk_change_request. When your part is done, call servicedesk_handoff_done (or status "returned" with why), and add anything new to the brain with servicedesk_brain_learn.`, 'medium') });
+        n++;
+      } else if (done && seen !== 'done') {
+        state.handoffs[t.id] = 'done';
+        if (!seen && Date.now() - Date.parse(t.updated_at || 0) > 86400e3) continue; // old handoff from before the listener ran
+        office(h.from, 'briefing', `${h.to} finished handoff ${t.id} on ${t.parent}`);
+        enqueue({ ticket: t.parent, run: () => runClaude(`${t.parent} handoff back`, h.from,
+          `${h.to} finished the handoff ${t.id} you gave them on ticket ${t.parent}${h.outcome ? `: "${h.outcome.slice(0, 1000)}"` : ''}. ` +
+          'Read the ticket and carry on. If every part is done and the user is helped, document the fix (servicedesk_document_fix), add what the team learned (servicedesk_brain_learn), and resolve the ticket.', 'low') });
+        n++;
+      }
+    }
+  } catch (e) { log(`handoff check failed: ${e.message}`); }
   // 3. the Help Desk Lead reviews the desk: right owners, nothing stuck, humans brought in when needed
   if (SUPERVISE_EVERY_MIN > 0 && Date.now() - (state.lastSupervision || 0) > SUPERVISE_EVERY_MIN * 60000 && !queued('supervision')) {
     try {

@@ -36,6 +36,21 @@ Once a week (`VIT_PROBLEM_REVIEW_EVERY_HOURS`, default 168) and after every majo
 becomes a problem record. The root cause goes on the problem, the workaround is published to the KB as a known error,
 and the permanent fix is raised as a change for senior IT.
 
+## Working together: handoffs (Service value chain)
+One ticket, many hands. The agent who owns a ticket hands parts of the work to others with `servicedesk_handoff`
+(skill `handoffs`), in any direction: the Security Analyst hands the user-facing follow-up after a phishing click to
+the Help Desk Tech, the Tech hands a suspicious pop-up to Security, anyone hands a device check to the Endpoint
+Engineer. Each handoff is a linked task; the listener wakes the receiver at once and wakes the giver again when it's
+done (`servicedesk_handoff_done`). With `user_facing=true` the receiver becomes the user's contact until the ticket
+closes. The service desk refuses to resolve a ticket while any handoff on it is open. Handoffs never get around
+approvals: changes still go to senior IT.
+
+## Knowledge management and continual improvement: the team brain
+Every agent recalls before working (`servicedesk_brain_recall`: lessons, KB articles, similar past tickets with their
+fix docs and handoffs) and teaches after (`servicedesk_brain_learn`). Lessons live in `kb/brain/`; repeating one
+reinforces it. A person reviews them with `npm run brain` and promotes good ones into a skill's "Learned on the job"
+section (`npm run brain -- promote <id>`), so the skills grow from real work with a human deciding what sticks.
+
 ## AI governance
 People stay accountable: senior IT approves every change, and people approve access, resets and device actions.
 Agents are read-only on systems, say what they checked, never invent a result, keep every action on a ticket, and

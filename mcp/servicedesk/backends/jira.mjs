@@ -80,7 +80,7 @@ export function createJiraBackend(env, { kbDir, dataDir, fetchImpl = fetch } = {
     statuses: STATUSES,
 
     async createTicket(input) {
-      const isSub = input.type === 'subtask' && input.parent;
+      const isSub = ['subtask', 'handoff'].includes(input.type) && input.parent;
       const created = await api('POST', '/rest/api/3/issue', {
         fields: {
           project: { key: env.JIRA_PROJECT_KEY },
