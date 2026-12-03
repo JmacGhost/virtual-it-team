@@ -52,8 +52,8 @@ test('new starter on Monday: onboarding runs to COMPLETE in simulation', async (
   const user = await m365.findUser(h.work_email); // provisioned from HR in simulation
   assert.equal(user.displayName, 'Sam Patel');
   const added = await m365.addToRoleGroups(h.work_email, h.department);
-  assert.deepEqual(added.map((g) => g.group), ['All Staff', 'Sales Team']);
-  r = await doneKey('m365-groups', { m365_groups_added: 'All Staff, Sales Team' });
+  assert.deepEqual(added.map((g) => g.group), ['acme-all-staff', 'acme-dept-sales']);
+  r = await doneKey('m365-groups', { m365_groups_added: 'acme-all-staff, acme-dept-sales' });
   const pkg = fb.packageFor({ department: h.department, country: h.country });
   const fbp = await fb.createPerson(h, pkg.packageId);
   r = await doneKey('create-firstbase-person', { firstbase_person_id: fbp.id, firstbase_package: pkg.packageName });
@@ -110,9 +110,9 @@ test('leaver: lock + device return run in parallel, then offboarding COMPLETE', 
   const lock = await m365.lockLeaver(p.work_email, p.department);
   assert.equal(lock.account_locked, true);
   assert.equal(lock.sessions_revoked, true);
-  assert.deepEqual(lock.groups_removed.map((g) => g.group), ['All Staff', 'Sales Team']);
+  assert.deepEqual(lock.groups_removed.map((g) => g.group), ['acme-all-staff', 'acme-dept-sales']);
   assert.deepEqual(lock.devices_locked.map((d) => d.device), ['JBLAKE-MBA', "Jordan's iPhone"]);
-  r = await done(lockStep.id, { account_locked_at: lock.locked_at, groups_removed: 'All Staff, Sales Team', devices_locked: '2' });
+  r = await done(lockStep.id, { account_locked_at: lock.locked_at, groups_removed: 'acme-all-staff, acme-dept-sales', devices_locked: '2' });
 
   // Group 3: Firstbase books a pickup date with the leaver.
   assert.equal(r.current_step.key, 'return-date-booked');
@@ -156,7 +156,7 @@ test('guardrails: unknown people, unmapped groups, live account disable', async 
   assert.throws(() => hr.markLeaving('Nobody Here', { last_day: '2026-12-01' }), /No one matching/);
   await assert.rejects(m365.addToRoleGroups('nobody@contoso.com', 'Sales'), /doesn't exist/);
   const r = await m365.addToRoleGroups('jordan.blake@contoso.com', 'Unknown Dept');
-  assert.deepEqual(r.map((g) => g.group), ['All Staff']);
+  assert.deepEqual(r.map((g) => g.group), ['acme-all-staff']);
   const fake = async (url) => ({ ok: true, status: 200, json: async () => ({ access_token: 't', expires_in: 3600 }), text: async () => JSON.stringify(url.includes('/users/') ? { id: 'u1', mail: 'x@contoso.com' } : {}) });
   const live = createM365({ env: { M365_MODE: 'live', AZURE_TENANT_ID: 't', AZURE_CLIENT_ID: 'c', AZURE_CLIENT_SECRET: 's' }, dataDir: d, configDir, fetchImpl: fake });
   await assert.rejects(live.disableAccount('x@contoso.com'), /needs a human/);

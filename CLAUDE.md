@@ -27,7 +27,7 @@ The team serves **end users** and is **Microsoft 365 first**, with **Okta + Goog
 | Agent | Department | Status |
 |---|---|---|
 | help-desk-triage | Help Desk (Haiku, low effort): routes every ticket | Live |
-| help-desk-access-manager | Help Desk: app and group access, manager-approved; SSO app setup staged behind a test user, released on approval | Live |
+| help-desk-access-manager | Help Desk: app and group access, manager-approved; owns the naming rules (`<co>-<app>`, `<co>-app-<app>-users/admins`, `<co>-dept-<team>`, `VIT_NAME_PREFIX`); SSO apps test first (`<co>-<app>-test`), released only after the test passes and senior IT approves | Live |
 | endpoint-engineer | IT Operations: pure endpoint support (Intune + Jamf Pro), read-only weekly review and vendor update digest, project checklists for a person | Live |
 | network-engineer | IT Operations: sites, offices and Wi-Fi (UniFi, Meraki, Mist, Palo Alto, vendor MCP servers), read-only, project tickets with check-and-pass subtasks | Live |
 | security-analyst | Security: alert triage (true/false positive), incident checklists, rule tuning; read-only | Live |

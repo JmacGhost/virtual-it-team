@@ -1,10 +1,12 @@
 // SSO app setup (SAML or OIDC) in Okta or Microsoft Entra, staged behind a test user.
 // The Access Manager reads the app's admin guide, then:
-//   1. creates the app in the identity provider, assigned ONLY to a test group (nobody else can see it),
-//   2. creates a test user in that group (sso-test-<app>@<domain>) for the person who asked,
+//   1. creates the test app <co>-<app>-test in the identity provider, hidden, assigned ONLY to <co>-app-<app>-test-users,
+//   2. creates a test user in that group (<co>-<app>-test@<domain>) for the person who asked,
 //   3. opens a project ticket with check-and-pass subtasks, including the values to paste into the app's admin page,
-//   4. releases it to the real groups only after the requester (or VIT_SSO_RELEASE_APPROVER) replies "approve release"
-//      on the ticket; the test user is then disabled (never deleted).
+//   4. test first: the requester (or VIT_SSO_RELEASE_APPROVER) signs in and replies "test passed" on the ticket,
+//   5. then the release goes to senior IT as a change request; only once they approve is the app renamed <co>-<app>,
+//      given to its real groups (<co>-app-<app>-users, ...), and the test user disabled (never deleted).
+// Names follow mcp/integrations/naming.mjs (VIT_NAME_PREFIX).
 // Guardrails live here: live changes need VIT_ALLOW_SSO_SETUP=true; secrets (client secrets, temporary passwords)
 // are never put in tickets, only in data/secrets/ on the IT machine (npm run sso-secret <app>).
 import fs from 'node:fs';
@@ -12,6 +14,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { readJson, writeJson, now } from './lib.mjs';
 import { decide } from './access.mjs';
+import { createNaming } from './naming.mjs';
 
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const tempPassword = () => `${crypto.randomBytes(9).toString('base64').replace(/[+/=]/g, '')}!a7`;
@@ -21,6 +24,7 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
   const live = provider === 'okta' ? !!(env.OKTA_MODE === 'live' && env.OKTA_ORG_URL && env.OKTA_API_TOKEN) : !!(env.M365_MODE === 'live' && env.AZURE_TENANT_ID && env.AZURE_CLIENT_ID && env.AZURE_CLIENT_SECRET);
   const allowed = env.VIT_ALLOW_SSO_SETUP === 'true';
   const domain = env.VIT_COMPANY_DOMAIN || 'contoso.com';
+  const naming = createNaming(env);
   const stateFile = path.join(dataDir, 'sso-apps.json');
   const secretsDir = path.join(dataDir, 'secrets');
   const state = () => readJson(stateFile, { apps: {} });
@@ -52,7 +56,7 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
   const ops = {
     okta: {
       async createApp(a) {
-        const label = a.app_name;
+        const label = a.label || a.app_name;
         const body = a.protocol === 'saml'
           ? { label, signOnMode: 'SAML_2_0', visibility: { hide: { iOS: true, web: true } }, settings: { signOn: { ssoAcsUrl: a.saml.acs_url, recipient: a.saml.acs_url, destination: a.saml.acs_url, audience: a.saml.entity_id, defaultRelayState: a.saml.relay_state || '', subjectNameIdTemplate: '${user.userName}', subjectNameIdFormat: a.saml.nameid_format || 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress', responseSigned: true, assertionSigned: true, signatureAlgorithm: 'RSA_SHA256', digestAlgorithm: 'SHA256', honorForceAuthn: true, authnContextClassRef: 'urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport', attributeStatements: (a.saml.attributes || []).map((x) => ({ type: 'EXPRESSION', name: x.name, namespace: 'urn:oasis:names:tc:SAML:2.0:attrname-format:unspecified', values: [x.value] })) } } }
           : { name: 'oidc_client', label, signOnMode: 'OPENID_CONNECT', visibility: { hide: { iOS: true, web: true } }, credentials: { oauthClient: { token_endpoint_auth_method: 'client_secret_basic' } }, settings: { oauthClient: { redirect_uris: a.oidc.redirect_uris, post_logout_redirect_uris: a.oidc.logout_uris || [], initiate_login_uri: a.oidc.login_url || undefined, response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'], application_type: 'web', consent_method: 'TRUSTED' } } };
@@ -74,10 +78,11 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
       },
       async addToGroup(groupId, userId) { await okta('PUT', `/groups/${groupId}/users/${userId}`); },
       async disableUser(userId) { await okta('POST', `/users/${userId}/lifecycle/suspend`); },
+      async renameApp(appId, label) { const cur = await okta('GET', `/apps/${appId}`); await okta('PUT', `/apps/${appId}`, { ...cur, label }); },
     },
     microsoft: {
       async createApp(a) {
-        const made = await graph('POST', '/applicationTemplates/8adf8e6e-67b2-4cf2-a259-e3dc5476c621/instantiate', { displayName: a.app_name });
+        const made = await graph('POST', '/applicationTemplates/8adf8e6e-67b2-4cf2-a259-e3dc5476c621/instantiate', { displayName: a.label || a.app_name });
         const appObj = made.application, sp = made.servicePrincipal;
         await graph('PATCH', `/servicePrincipals/${sp.id}`, { appRoleAssignmentRequired: true, tags: ['HideApp', 'WindowsAzureActiveDirectoryCustomSingleSignOnApplication', 'WindowsAzureActiveDirectoryIntegratedApp'], ...(a.protocol === 'saml' ? { preferredSingleSignOnMode: 'saml' } : {}) });
         let secret = null, values;
@@ -103,6 +108,7 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
       },
       async addToGroup(groupId, userId) { await graph('POST', `/groups/${groupId}/members/$ref`, { '@odata.id': `https://graph.microsoft.com/v1.0/directoryObjects/${userId}` }); },
       async disableUser(userId) { await graph('PATCH', `/users/${userId}`, { accountEnabled: false }); },
+      async renameApp(spId, displayName) { const sp = await graph('GET', `/servicePrincipals/${spId}?$select=appId`); await graph('PATCH', `/applications(appId='${sp.appId}')`, { displayName }); await graph('PATCH', `/servicePrincipals/${spId}`, { displayName }); },
     },
   };
   // Simulated provider: records everything in data/sso-apps.json, same shape as live.
@@ -114,6 +120,7 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
     async createTestUser({ login }) { return { id: `sim-user-${slug(login)}`, login, password: provider === 'microsoft' ? 'Simulated-Temp-1!' : undefined, how_to_sign_in: provider === 'okta' ? 'Simulated: Okta would email an activation link to you.' : 'Simulated: sign in with the temporary password from npm run sso-secret.' }; },
     async addToGroup() {},
     async disableUser() {},
+    async renameApp() {},
   };
   const P = () => {
     if (!live) return sim;
@@ -121,14 +128,39 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
     return ops[provider];
   };
 
-  function releaseVerdict(t, app) {
+  // Step 1: the tester (the requester, or VIT_SSO_RELEASE_APPROVER) signs in with the test app and says it passed.
+  function testVerdict(t, app) {
     const approver = (env.VIT_SSO_RELEASE_APPROVER || app.requester || '').toLowerCase();
     const theirs = (t.comments || []).filter((c) => [`user:${approver}`, approver].includes(String(c.author).toLowerCase()) && c.at >= app.staged_at);
     for (const c of theirs.slice().reverse()) {
-      if (!/release|live|go ahead|roll ?out|everyone|approve/i.test(c.body)) continue;
-      const d = decide(c.body); if (d) return { status: d, by: approver, said: c.body };
+      if (/\b(fail(ed|s)?|doesn'?t work|didn'?t work|error|broken)\b/i.test(c.body)) return { status: 'failed', by: approver, said: c.body };
+      if (/test(ed|s)? (passed|ok|good|fine|works)|\bpassed\b|works|all good|approve release|go ahead/i.test(c.body)) return { status: 'passed', by: approver, said: c.body };
+      const d = decide(c.body); if (d) return { status: d === 'approved' ? 'passed' : 'failed', by: approver, said: c.body };
     }
     return { status: 'pending', approver };
+  }
+  // Step 2: senior IT approves the release as a change request (servicedesk_change_request, related to the ticket or project).
+  async function releaseChange(app, change_id) {
+    const found = change_id ? [await sd.getTicket(change_id)] : (await sd.search({ limit: 200 })).filter((x) => x.type === 'change');
+    for (const c0 of found.filter(Boolean)) {
+      const c = c0.meta ? c0 : await sd.getTicket(c0.id);
+      if (c.type !== 'change' || ![app.ticket, app.project].includes(c.meta?.change?.related_ticket)) continue;
+      if (c.meta.change.decision === 'approved') return { status: 'approved', change: c.id, by: c.meta.change.decided_by };
+      if (c.meta.change.decision === 'rejected') return { status: 'rejected', change: c.id, by: c.meta.change.decided_by, reason: c.meta.change.reason };
+      return { status: 'waiting', change: c.id };
+    }
+    return { status: 'not_raised' };
+  }
+  async function verdicts(r) {
+    const test = testVerdict(await sd.getTicket(r.ticket), r);
+    const change = await releaseChange(r);
+    const next = test.status !== 'passed'
+      ? `Waiting for ${test.approver || test.by || 'the requester'} to test ${r.test_app || r.app} with the test user and reply "test passed" on ${r.ticket}.`
+      : change.status === 'not_raised' ? `Test passed. Now raise the release with servicedesk_change_request (related_ticket ${r.ticket}) for senior IT: release ${r.prod_app || r.app} to ${(r.release_groups || []).join(', ') || 'its groups'}.`
+      : change.status === 'waiting' ? `Test passed. Waiting for senior IT to decide change ${change.change}.`
+      : change.status === 'rejected' ? `Senior IT rejected change ${change.change}${change.reason ? `: ${change.reason}` : ''}. Don't release.`
+      : 'Ready: run sso_release.';
+    return { test, change, next };
   }
 
   return {
@@ -138,21 +170,26 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
     async stage({ ticket_id, app_name, protocol, saml, oidc, guide_url, release_groups = [], notes = '' }) {
       const t = await sd.getTicket(ticket_id);
       const key = slug(app_name);
+      // naming rules: test copy <co>-<app>-test, groups <co>-app-<app>-users|admins (or <co>-dept-<team>, <co>-all-staff)
+      const prodApp = naming.app(app_name), testApp = naming.testApp(app_name);
+      if (!release_groups.length) release_groups = [naming.appGroup(app_name, 'users')];
+      const bad = release_groups.map((g) => naming.check(g, 'group')).filter((x) => !x.ok);
+      if (bad.length) throw new Error(`These group names don't follow the naming rules: ${bad.map((b) => `"${b.name}" (use "${b.suggestion}")`).join(', ')}. Groups are ${naming.rules.app_groups}, ${naming.rules.department_groups} or ${naming.rules.everyone}. Use the right name, or raise a change request to create or rename the group first.`);
       const s = state();
       if (s.apps[key] && s.apps[key].status !== 'released') return { already_staged: true, ...s.apps[key] };
       if (protocol === 'saml' && !(saml?.acs_url && saml?.entity_id)) throw new Error('SAML needs acs_url and entity_id from the admin guide.');
       if (protocol === 'oidc' && !oidc?.redirect_uris?.length) throw new Error('OIDC needs redirect_uris from the admin guide.');
       const p = P();
       const requester = String(t.requester || '').replace(/^user:/, '');
-      const app = await p.createApp({ app_name, protocol, saml, oidc });
-      const testGroupName = `SSO-Test-${app_name}`.replace(/\s+/g, '-');
+      const app = await p.createApp({ app_name, label: testApp, protocol, saml, oidc });
+      const testGroupName = naming.testGroup(app_name);
       const testGroup = await p.createGroup(testGroupName, `Test users for ${app_name} SSO (staging). Created by the Virtual IT Team for ${ticket_id}.`);
       await p.assignGroup(app.id, testGroup);
-      const login = `sso-test-${key}@${domain}`;
+      const login = naming.testUser(app_name, domain);
       const user = await p.createTestUser({ login, first: 'SSO Test', last: app_name.slice(0, 40), notify: requester });
       await p.addToGroup(testGroup, user.id);
       const secretFile = keepSecret(key, { app: app_name, ...(app.secret || {}), ...(user.password ? { test_user: login, temporary_password: user.password } : { test_user: login }) });
-      const project = await sd.createTicket({ type: 'project', summary: `SSO setup: ${app_name} (staged, test user only)`, description: `Single sign-on for ${app_name} (${protocol.toUpperCase()}) in ${provider === 'okta' ? 'Okta' : 'Microsoft Entra'}, from ${ticket_id}.\nAdmin guide: ${guide_url || 'not given'}\n\nIt is assigned ONLY to the test group ${testGroupName} until ${env.VIT_SSO_RELEASE_APPROVER || requester || 'the requester'} replies "approve release" on ${ticket_id}.${notes ? `\n\n${notes}` : ''}`, requester: 'help-desk-access-manager', priority: 'P3', category: 'access', assignee: 'it-admin', meta: { kind: 'sso-setup', app: key } });
+      const project = await sd.createTicket({ type: 'project', summary: `SSO setup: ${testApp} (test first, then senior IT approves the release as ${prodApp})`, description: `Single sign-on for ${app_name} (${protocol.toUpperCase()}) in ${provider === 'okta' ? 'Okta' : 'Microsoft Entra'}, from ${ticket_id}.\nAdmin guide: ${guide_url || 'not given'}\n\nTest first: the app is created as ${testApp}, hidden, and assigned ONLY to the test group ${testGroupName}. Once ${env.VIT_SSO_RELEASE_APPROVER || requester || 'the requester'} replies "test passed" on ${ticket_id}, the release goes to senior IT as a change request. Only after they approve is it renamed ${prodApp} and given to ${release_groups.join(', ')}.${notes ? `\n\n${notes}` : ''}`, requester: 'help-desk-access-manager', priority: 'P3', category: 'access', assignee: 'it-admin', meta: { kind: 'sso-setup', app: key } });
       const v = Object.entries(app.values).map(([k, x]) => `- ${k.replace(/_/g, ' ')}: ${x}`).join('\n');
       const steps = [
         ['Read the admin guide', `Guide: ${guide_url || 'not given'}. Confirm the protocol, the URLs and which user attributes the app needs.`, 'The values in the next step match the guide.'],
@@ -160,12 +197,13 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
         [`Enter the identity provider details in ${app_name}`, `In ${app_name}'s admin settings (see the guide), paste the values from the step above and turn on SSO. Keep a break-glass admin who can sign in without SSO until this is signed off.`, `${app_name} shows SSO as configured and a local admin can still sign in.`],
         ['Test user', `Test user ${login} is in ${testGroupName}. ${user.how_to_sign_in}${user.password ? ` Temporary password: run \`npm run sso-secret ${key}\`.` : ''} If the app needs the user to exist first (no just-in-time provisioning), create it there too.`, 'You can sign in as the test user.'],
         ['Test sign-in', `In a private window, sign in to ${app_name} as the test user, from the app (SP-initiated) and from the ${provider === 'okta' ? 'Okta' : 'My Apps'} dashboard (IdP-initiated) if the app supports it. Check name, email and any role attributes arrive correctly, and sign-out works.`, 'Both sign-in paths work and attributes are right. Write what you tested in a comment.'],
-        ['Approve the release', `Reply "approve release" on ${ticket_id}. The Access Manager then assigns: ${release_groups.length ? release_groups.join(', ') : 'the groups you name'}, shows the app on dashboards, and disables the test user.`, 'Approval recorded on the ticket.'],
-        ['Release and tell people', 'The Access Manager assigns the real groups. Then tell users, enforce SSO in the app if it has that option, and add the app to config/requestable-access.json so people can request it.', 'A real user signs in; SSO is enforced; the app is requestable.'],
+        ['Test passed', `Reply "test passed" on ${ticket_id} (or say what failed). Nothing goes to senior IT until the test passes.`, 'The tester replied "test passed" on the ticket.'],
+        ['Senior IT approves the release', `The Access Manager raises a change request: rename ${testApp} to ${prodApp} and assign ${release_groups.join(', ')}. Senior IT approves or rejects it (npm run approve-change).`, 'The change request is approved.'],
+        ['Release and tell people', `The Access Manager renames the app ${prodApp}, assigns ${release_groups.join(', ')} and disables the test user. Then tell users, enforce SSO in the app if it has that option, and add the app to config/requestable-access.json so people can request it.`, 'A real user signs in; SSO is enforced; the app is requestable.'],
       ];
       let step = 0;
-      for (const [title, d, pass] of steps) await sd.createTicket({ type: 'subtask', parent: project.id, step: ++step, summary: `${step}. ${title}`, description: `${d}\n\nChecked and passed when: ${pass}`, requester: 'help-desk-access-manager', priority: 'P3', category: 'access', assignee: step <= 2 || step >= 6 ? 'help-desk-access-manager' : 'it-admin' });
-      const rec = { app: app_name, key, protocol, provider, mode: live ? 'live' : 'simulated', app_id: app.id, values: app.values, admin_link: app.admin_link, test_group: { name: testGroupName, id: testGroup }, test_user: { login, id: user.id }, release_groups, requester, ticket: ticket_id, project: project.id, status: 'staged', staged_at: now() };
+      for (const [title, d, pass] of steps) await sd.createTicket({ type: 'subtask', parent: project.id, step: ++step, summary: `${step}. ${title}`, description: `${d}\n\nChecked and passed when: ${pass}`, requester: 'help-desk-access-manager', priority: 'P3', category: 'access', assignee: step <= 2 || step >= 7 ? 'help-desk-access-manager' : step === 6 ? 'senior-it' : 'it-admin' });
+      const rec = { app: app_name, key, test_app: testApp, prod_app: prodApp, protocol, provider, mode: live ? 'live' : 'simulated', app_id: app.id, values: app.values, admin_link: app.admin_link, test_group: { name: testGroupName, id: testGroup }, test_user: { login, id: user.id }, release_groups, requester, ticket: ticket_id, project: project.id, status: 'staged', staged_at: now() };
       s.apps[key] = rec; save(s);
       await sd.updateTicket(ticket_id, { meta: { sso: { app: key, project: project.id } } });
       return { ...rec, how_to_sign_in: user.how_to_sign_in, secrets_saved_to: secretFile, secret_note: 'Secrets are only in that local file. Never put them in a ticket.' };
@@ -181,7 +219,8 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
     async releaseStatus({ app }) {
       const r = state().apps[slug(app)]; if (!r) throw new Error(`No SSO setup for "${app}"`);
       if (r.status === 'released') return { status: 'released', released_at: r.released_at };
-      return releaseVerdict(await sd.getTicket(r.ticket), r);
+      const v = await verdicts(r);
+      return { status: v.test.status !== 'passed' ? `test_${v.test.status}` : v.change.status === 'approved' ? 'approved' : `change_${v.change.status}`, test: v.test, change: v.change, next: v.next };
     },
 
     // Assign the real groups, show it on dashboards, disable the test user. Refuses without the approval reply.
@@ -189,11 +228,14 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
       const s = state(); const r = s.apps[slug(app)];
       if (!r) throw new Error(`No SSO setup for "${app}"`);
       if (r.status === 'released') return { already_released: true, released_at: r.released_at };
-      const v = releaseVerdict(await sd.getTicket(r.ticket), r);
-      if (v.status !== 'approved') throw new Error(`Not approved for release. Waiting for ${v.approver || 'the requester'} to reply "approve release" on ${r.ticket}.`);
+      const v = await verdicts(r);
+      if (v.test.status !== 'passed' || v.change.status !== 'approved') throw new Error(`Not ready to release. ${v.next}`);
       const want = groups?.length ? groups : r.release_groups;
       if (!want.length) throw new Error('Which groups should get the app? Ask the requester and pass them as groups.');
+      const bad = want.map((g) => naming.check(g, 'group')).filter((x) => !x.ok);
+      if (bad.length) throw new Error(`Group names don't follow the naming rules: ${bad.map((b) => `"${b.name}" (use "${b.suggestion}")`).join(', ')}.`);
       const p = P();
+      if (r.prod_app) await p.renameApp(r.app_id, r.prod_app);
       const done = [];
       for (const g of want) {
         const id = await p.findGroup(g);
@@ -201,9 +243,9 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
         await p.assignGroup(r.app_id, id); done.push(g);
       }
       await p.disableUser(r.test_user.id);
-      Object.assign(r, { status: 'released', released_at: now(), released_to: done, approved_by: v.by, test_user_disabled: true });
+      Object.assign(r, { status: 'released', released_at: now(), released_to: done, tested_by: v.test.by, approved_by: v.change.by, change: v.change.change, test_user_disabled: true });
       save(s);
-      return { released: true, groups: done, approved_by: v.by, test_user_disabled: r.test_user.login, note: 'Show it on dashboards in the admin page if the app should be visible (it was created hidden), and enforce SSO in the app.' };
+      return { released: true, app: r.prod_app || r.app, groups: done, tested_by: v.test.by, approved_by: v.change.by, change: v.change.change, test_user_disabled: r.test_user.login, note: 'Show it on dashboards in the admin page if the app should be visible (it was created hidden), and enforce SSO in the app.' };
     },
   };
 }

@@ -26,11 +26,12 @@ Agents: `main`. Your Claude Code session. Receives every request, hands work out
 
 ### Company settings
 
-*setting · needed*. Your email domain and safe mode.
+*setting · needed*. Your email domain, naming prefix and safe mode.
 
 | In `.env` | What to paste |
 |---|---|
 | `VIT_COMPANY_DOMAIN` | Email domain, e.g. yourcompany.com |
+| `VIT_NAME_PREFIX` | Short company name for app and group names, e.g. acme (acme-salesforce, acme-app-salesforce-users, acme-dept-finance) |
 | `VIT_SIMULATE` | on = simulate anything without keys, off = fail loudly |
 
 Where to get it:

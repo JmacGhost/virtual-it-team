@@ -11,6 +11,7 @@ import { createAccess } from './access.mjs';
 import { createAssets } from './assets.mjs';
 import { createEndpoints, openEndpointProject } from './endpoints.mjs';
 import { createSso } from './sso.mjs';
+import { createNaming, auditNames } from './naming.mjs';
 import { createLocalBackend } from '../servicedesk/backends/local.mjs';
 import { createJiraBackend } from '../servicedesk/backends/jira.mjs';
 
@@ -91,16 +92,25 @@ reg('access_grant', `Grant the requested access in ${IDP} once the approver has 
 reg('access_record_rejection', 'Record that the approver rejected the request.', { ticket_id: z.string() }, (a) => access.reject(a));
 
 // SSO app setup: staged behind a test user, released only after the requester's approval
-reg('sso_stage_app', `Set up single sign-on for an app in ${IDP} from its admin guide, staged: the app is created hidden and assigned ONLY to a new test group with a test user (sso-test-<app>@domain) for the requester. Opens a project ticket with check-and-pass subtasks and the values to paste into the app. Nobody else gets it until release.`, {
+reg('sso_stage_app', `Set up single sign-on for an app in ${IDP} from its admin guide, test first: the app is created hidden as <co>-<app>-test and assigned ONLY to the test group <co>-app-<app>-test-users with a test user for the requester. Release groups must follow the naming rules (default <co>-app-<app>-users). Opens a project ticket with check-and-pass subtasks and the values to paste into the app. Nobody else gets it until the test passes AND senior IT approves the release.`, {
   ticket_id: z.string(), app_name: z.string(), protocol: z.enum(['saml', 'oidc']),
   saml: z.object({ acs_url: z.string(), entity_id: z.string(), nameid_format: z.string().optional(), relay_state: z.string().optional(), logout_url: z.string().optional(), attributes: z.array(z.object({ name: z.string(), value: z.string().describe('e.g. user.email, user.firstName') })).default([]) }).optional(),
   oidc: z.object({ redirect_uris: z.array(z.string()), logout_uris: z.array(z.string()).optional(), login_url: z.string().optional() }).optional(),
   guide_url: z.string().optional(), release_groups: z.array(z.string()).default([]).describe('Groups that should get the app once released'), notes: z.string().optional(),
 }, (a) => sso.stage(a));
+// Naming rules for apps and groups (VIT_NAME_PREFIX): lowercase with hyphens
+reg('naming_rules', 'The naming rules for apps and groups in the identity provider, and the right names for one app and/or team.', { app: z.string().optional(), team: z.string().optional() }, ({ app, team }) => {
+  const n = createNaming(env);
+  return { prefix: n.prefix, rules: n.rules, ...(app ? { app: n.app(app), test_app: n.testApp(app), users_group: n.appGroup(app, 'users'), admins_group: n.appGroup(app, 'admins'), test_group: n.testGroup(app) } : {}), ...(team ? { department_group: n.deptGroup(team) } : {}), everyone_group: n.allStaff() };
+});
+reg('naming_check', 'Check app or group names against the naming rules. Returns which follow them and, for the rest, what they should be called.', { names: z.array(z.string()).min(1), kind: z.enum(['app', 'group', 'app_group', 'dept_group']).optional() }, ({ names, kind }) => {
+  const n = createNaming(env); return names.map((x) => n.check(x, kind));
+});
+reg('naming_audit', 'Find existing app and group names that break the naming rules: group mappings, requestable access, SSO apps, plus any names you pass (e.g. read from the identity provider). Read-only; renames go to senior IT as one change request.', { names: z.array(z.string()).default([]) }, ({ names }) => auditNames({ env, configDir: opts.configDir, dataDir: opts.dataDir, names }));
 reg('sso_status', 'Show a staged or released SSO app: values, test group, test user, project ticket.', { app: z.string() }, (a) => sso.status(a));
 reg('sso_list', 'List SSO apps set up by the team and their status.', {}, () => sso.list());
-reg('sso_release_status', 'Has the requester replied "approve release" on the ticket? pending, approved, rejected or released.', { app: z.string() }, (a) => sso.releaseStatus(a));
-reg('sso_release', `Release a staged SSO app to its real groups in ${IDP} and disable the test user. Refuses unless the requester replied "approve release" on the ticket.`, { app: z.string(), groups: z.array(z.string()).optional() }, (a) => sso.release(a));
+reg('sso_release_status', 'Where a staged SSO app is: test pending/passed/failed, then the senior IT release change (not raised, waiting, approved, rejected), and what to do next.', { app: z.string() }, (a) => sso.releaseStatus(a));
+reg('sso_release', `Release a tested SSO app in ${IDP}: rename it <co>-<app>, assign its real groups and disable the test user. Refuses unless the test passed AND senior IT approved the release change request.`, { app: z.string(), groups: z.array(z.string()).optional() }, (a) => sso.release(a));
 reg('integrations_sso_mode', 'Show whether SSO setup is live or simulated, and whether live changes are switched on.', {}, () => ({ sso: sso.mode }));
 
 reg(

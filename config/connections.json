@@ -13,11 +13,15 @@
           "id": "company",
           "name": "Company settings",
           "kind": "setting",
-          "for": "Your email domain and safe mode.",
+          "for": "Your email domain, naming prefix and safe mode.",
           "vars": [
             {
               "key": "VIT_COMPANY_DOMAIN",
               "label": "Email domain, e.g. yourcompany.com"
+            },
+            {
+              "key": "VIT_NAME_PREFIX",
+              "label": "Short company name for app and group names, e.g. acme (acme-salesforce, acme-app-salesforce-users, acme-dept-finance)"
             },
             {
               "key": "VIT_SIMULATE",

@@ -76,31 +76,49 @@ test('access request: rejection is recorded and nothing is granted', async () =>
 // ---- SSO app setup ----
 import { createSso } from '../mcp/integrations/sso.mjs';
 
-test('SSO: staged behind a test user, released only after "approve release"', async () => {
+test('SSO: test first, then senior IT approves the release; names follow the rules', async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-sso-'));
   const sd = createLocalBackend({ dataDir: d, kbDir: path.join(d, 'kb') });
-  const sso = createSso({ env: { VIT_COMPANY_DOMAIN: 'contoso.com' }, dataDir: d, configDir: path.join(root, 'config'), sd });
+  const sso = createSso({ env: { VIT_COMPANY_DOMAIN: 'contoso.com', VIT_NAME_PREFIX: 'acme' }, dataDir: d, configDir: path.join(root, 'config'), sd });
   const t = sd.createTicket({ summary: 'Set up SSO for Notion', description: 'Admin guide: https://example.com/notion-saml', requester: 'it.admin@contoso.com' });
   await assert.rejects(sso.stage({ ticket_id: t.id, app_name: 'Notion', protocol: 'saml', saml: { acs_url: 'https://x' } }), /entity_id/);
-  const r = await sso.stage({ ticket_id: t.id, app_name: 'Notion', protocol: 'saml', saml: { acs_url: 'https://www.notion.so/sso/saml', entity_id: 'https://www.notion.so/sso/saml/abc', attributes: [{ name: 'email', value: 'user.email' }] }, release_groups: ['All Staff'] });
+  await assert.rejects(sso.stage({ ticket_id: t.id, app_name: 'Notion', protocol: 'saml', saml: { acs_url: 'a', entity_id: 'b' }, release_groups: ['Notion Users'] }), /acme-app-notion-users/);
+  const r = await sso.stage({ ticket_id: t.id, app_name: 'Notion', protocol: 'saml', saml: { acs_url: 'https://www.notion.so/sso/saml', entity_id: 'https://www.notion.so/sso/saml/abc', attributes: [{ name: 'email', value: 'user.email' }] } });
   assert.equal(r.status, 'staged');
-  assert.equal(r.test_user.login, 'sso-test-notion@contoso.com');
-  assert.equal(r.test_group.name, 'SSO-Test-Notion');
+  assert.equal(r.test_app, 'acme-notion-test'); assert.equal(r.prod_app, 'acme-notion');
+  assert.equal(r.test_user.login, 'acme-notion-test@contoso.com');
+  assert.equal(r.test_group.name, 'acme-app-notion-test-users');
+  assert.deepEqual(r.release_groups, ['acme-app-notion-users']);
   const subs = sd.listSubtasks(r.project);
-  assert.equal(subs.length, 7);
+  assert.equal(subs.length, 8);
+  assert.equal(subs[5].assignee, 'senior-it');
   assert.ok(subs.every((s) => /Checked and passed when:/.test(s.description)));
   assert.ok(!JSON.stringify(sd.getTicket(r.project)).includes('Simulated-Temp') && !JSON.stringify(subs).includes('Simulated-Temp'), 'no secrets in tickets');
   assert.ok(fs.existsSync(path.join(d, 'secrets', 'sso-notion.json')));
   assert.equal((await sso.stage({ ticket_id: t.id, app_name: 'Notion', protocol: 'saml', saml: { acs_url: 'a', entity_id: 'b' } })).already_staged, true);
 
-  await assert.rejects(sso.release({ app: 'Notion' }), /Not approved/);
-  sd.addComment(t.id, { body: 'approve release', author: 'user:someone.else@contoso.com' });
-  assert.equal((await sso.releaseStatus({ app: 'Notion' })).status, 'pending', 'only the requester can approve');
-  sd.addComment(t.id, { body: 'Tested, all good. Approve release please', author: 'user:it.admin@contoso.com' });
+  // 1. nothing goes further until the test passes
+  await assert.rejects(sso.release({ app: 'Notion' }), /test acme-notion-test/);
+  sd.addComment(t.id, { body: 'test passed', author: 'user:someone.else@contoso.com' });
+  assert.equal((await sso.releaseStatus({ app: 'Notion' })).status, 'test_pending', 'only the requester can pass the test');
+  sd.addComment(t.id, { body: 'Signed in with the test user, test passed', author: 'user:it.admin@contoso.com' });
+  let st = await sso.releaseStatus({ app: 'Notion' });
+  assert.equal(st.status, 'change_not_raised'); assert.match(st.next, /servicedesk_change_request/);
+  await assert.rejects(sso.release({ app: 'Notion' }), /senior IT/);
+
+  // 2. senior IT decides the release change
+  const cr = sd.createTicket({ summary: 'Change request: release acme-notion', requester: 'it', type: 'change', assignee: 'senior-it' });
+  sd.updateTicket(cr.id, { approval_needed: true, meta: { itil: 'change', change: { related_ticket: t.id, requested_by: 'help-desk-access-manager' } } });
+  assert.equal((await sso.releaseStatus({ app: 'Notion' })).status, 'change_waiting');
+  await assert.rejects(sso.release({ app: 'Notion' }), /Waiting for senior IT/);
+  sd.updateTicket(cr.id, { approval_needed: false, meta: { change: { related_ticket: t.id, decision: 'approved', decided_by: 'Alex Morgan' } } });
   assert.equal((await sso.releaseStatus({ app: 'Notion' })).status, 'approved');
+  await assert.rejects(sso.release({ app: 'Notion', groups: ['Everyone at Notion'] }), /naming rules/);
   const rel = await sso.release({ app: 'Notion' });
-  assert.deepEqual(rel.groups, ['All Staff']);
-  assert.equal(rel.test_user_disabled, 'sso-test-notion@contoso.com');
+  assert.equal(rel.app, 'acme-notion');
+  assert.deepEqual(rel.groups, ['acme-app-notion-users']);
+  assert.equal(rel.approved_by, 'Alex Morgan'); assert.equal(rel.change, cr.id);
+  assert.equal(rel.test_user_disabled, 'acme-notion-test@contoso.com');
   assert.equal((await sso.release({ app: 'Notion' })).already_released, true);
 });
 
@@ -125,12 +143,13 @@ test('SSO: live Okta creates a hidden SAML app, test group and test user; needs 
   const r = await sso.stage({ ticket_id: t.id, app_name: 'Notion', protocol: 'saml', saml: { acs_url: 'https://n/acs', entity_id: 'https://n/e' } });
   const app = calls.find(([m, p]) => m === 'POST' && p === '/apps')[2];
   assert.equal(app.signOnMode, 'SAML_2_0');
+  assert.equal(app.label, 'acme-notion-test', 'the test copy is named <co>-<app>-test');
   assert.equal(app.visibility.hide.web, true);
   assert.equal(app.settings.signOn.audience, 'https://n/e');
   assert.ok(calls.some(([m, p]) => m === 'PUT' && p === '/apps/app1/groups/g1'), 'only the test group is assigned');
   assert.equal(calls.filter(([m, p]) => m === 'PUT' && p.startsWith('/apps/')).length, 1);
   const user = calls.find(([, p]) => p.startsWith('/users'))[2];
-  assert.deepEqual([user.profile.login, user.profile.email], ['sso-test-notion@acme.com', 'it.admin@acme.com']);
+  assert.deepEqual([user.profile.login, user.profile.email], ['acme-notion-test@acme.com', 'it.admin@acme.com']);
   assert.equal(r.values.idp_metadata_url, 'https://acme.okta.com/app/app1/sso/saml/metadata');
 });
 

@@ -47,7 +47,7 @@ Try: *"sam@contoso.com says Outlook keeps saying Working offline"*.
 | help-desk-triage | Haiku | low | First look at every new ticket: answers how-tos from the KB, routes the rest to the right agent |
 | help-desk-lead | Sonnet | medium | Supervises the desk every 30 minutes: right owner, nothing stuck, escalates to a human. Also P1 and sensitive tickets |
 | help-desk-tech | Sonnet | medium | Device, software and everyday issues |
-| help-desk-access-manager | Sonnet | low | Requests for apps and groups: manager approval, then grants (only from `config/requestable-access.json`). Sets up SSO (SAML/OIDC) for new apps from the vendor's admin guide, staged behind a test user, released only after you reply "approve release" |
+| help-desk-access-manager | Sonnet | low | Requests for apps and groups: manager approval, then grants (only from `config/requestable-access.json`). Sets up SSO (SAML/OIDC) for new apps from the vendor's admin guide, staged behind a test user, test first (`<co>-<app>-test`), released only after the test passes and senior IT approves. Owns the app and group naming rules |
 | onboarding-coordinator | Sonnet | low | Joiners and leavers, hands out steps |
 | it-asset-manager | Sonnet | low | Asset register (weekly review), joiners/movers/leavers equipment, broken or lost hardware, 3-year refresh |
 | endpoint-engineer | Sonnet | low | Pure endpoint support, read-only. Weekly review of Intune and Jamf Pro (or a simulated fleet): unused configurations, devices not checking in, out-of-date settings and OS versions, Apple devices missing actively exploited fixes (MacAdmins SOFA). Reads the week's Microsoft, Apple, Jamf, Okta and MacAdmins updates. Opens one project ticket with a checklist for you |
@@ -105,6 +105,22 @@ outgoing webhook. The manager replies "approve" or "reject"; access is only gran
 
 Webhooks are one-way on their own: an outgoing Slack webhook posts to one channel and can't hear replies.
 For a real back-and-forth, use the Slack app, or a pair of Teams Workflows (see `SETUP-CONNECTIONS.md`).
+
+## Naming apps and groups
+The Help Desk Access Manager keeps every app and group in Okta, Entra ID and Google to one pattern, lowercase with
+hyphens. Set your short company name once with `VIT_NAME_PREFIX` in `.env` (for example `acme`).
+
+| What | Name | Example |
+|---|---|---|
+| App | `<co>-<app>` (test copy `<co>-<app>-test`) | `acme-salesforce` |
+| App groups | `<co>-app-<app>-users`, `<co>-app-<app>-admins` | `acme-app-salesforce-admins` |
+| Department groups | `<co>-dept-<team>` | `acme-dept-finance` |
+| Everyone | `<co>-all-staff` | `acme-all-staff` |
+
+New SSO apps go **test first**: the agent sets up the hidden `-test` copy with a test user, you sign in and reply
+"test passed", and only then does the release go to senior IT as a change request. Once they approve, the app is
+renamed `<co>-<app>` and given to its groups. The agent flags any existing names that don't match (`naming_audit`)
+and puts the renames to senior IT; it never renames anything itself.
 
 ## Microsoft 365 or Okta + Google
 Set `VIT_IDENTITY_PROVIDER` in `.env`, then run `npm run install-config`:

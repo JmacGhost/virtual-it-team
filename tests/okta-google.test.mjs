@@ -34,7 +34,7 @@ test('okta + google in simulation: joiner groups, leaver locked, email to outbox
   assert.equal(idp.mode, 'okta simulated, google simulated');
   const h = hr.addNewStarter({ name: 'Sam Patel', department: 'Sales', start_date: '2026-12-07' });
   assert.equal((await idp.findUser(h.work_email)).displayName, 'Sam Patel');
-  assert.deepEqual((await idp.addToRoleGroups(h.work_email, 'Sales')).map((g) => g.group), ['All Staff', 'Sales Team']);
+  assert.deepEqual((await idp.addToRoleGroups(h.work_email, 'Sales')).map((g) => g.group), ['acme-all-staff', 'acme-dept-sales']);
   const lock = await idp.lockLeaver('jordan.blake@contoso.com', 'Sales');
   assert.equal(lock.account_locked, true);
   assert.equal(lock.devices_locked.length, 2);

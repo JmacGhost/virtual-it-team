@@ -46,6 +46,7 @@
         "M365_SENDER_MAILBOX": "${M365_SENDER_MAILBOX:-}",
         "M365_ALLOW_ACCOUNT_DISABLE": "${M365_ALLOW_ACCOUNT_DISABLE:-false}",
         "VIT_COMPANY_DOMAIN": "${VIT_COMPANY_DOMAIN:-contoso.com}",
+        "VIT_NAME_PREFIX": "${VIT_NAME_PREFIX:-acme}",
         "VIT_SIMULATE": "${VIT_SIMULATE:-on}",
         "OKTA_MODE": "${OKTA_MODE:-mock}",
         "OKTA_ORG_URL": "${OKTA_ORG_URL:-}",

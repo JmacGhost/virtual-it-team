@@ -1,10 +1,10 @@
 {
   "_help": "The only groups agents are allowed to add people to. Use the group object id from Entra ID.",
   "all_staff": [
-    { "id": "REPLACE-all-staff-group-id", "name": "All Staff" }
+    { "id": "REPLACE-all-staff-group-id", "name": "acme-all-staff" }
   ],
   "departments": {
-    "Engineering": [{ "id": "REPLACE-engineering-group-id", "name": "Engineering" }],
-    "Sales": [{ "id": "REPLACE-sales-group-id", "name": "Sales Team" }]
+    "Engineering": [{ "id": "REPLACE-engineering-group-id", "name": "acme-dept-engineering" }],
+    "Sales": [{ "id": "REPLACE-sales-group-id", "name": "acme-dept-sales" }]
   }
 }

@@ -36,6 +36,12 @@ Once a week (`VIT_PROBLEM_REVIEW_EVERY_HOURS`, default 168) and after every majo
 becomes a problem record. The root cause goes on the problem, the workaround is published to the KB as a known error,
 and the permanent fix is raised as a change for senior IT.
 
+## Access and SSO (Service request management, Change enablement)
+The Help Desk Access Manager owns the naming rules for apps and groups (`<co>-<app>`, `<co>-app-<app>-users|admins`,
+`<co>-dept-<team>`, set by `VIT_NAME_PREFIX`) and checks them on every request. New SSO apps follow a test-first
+transition: a hidden `<co>-<app>-test` copy with a test user, the requester's "test passed", then a release change
+for senior IT. Only an approved change releases the app to its groups.
+
 ## Working together: handoffs (Service value chain)
 One ticket, many hands. The agent who owns a ticket hands parts of the work to others with `servicedesk_handoff`
 (skill `handoffs`), in any direction: the Security Analyst hands the user-facing follow-up after a phishing click to
