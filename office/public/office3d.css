@@ -62,6 +62,14 @@ dialog::backdrop{background:rgba(0,0,0,.5)}.board-head{display:flex;gap:10px;ali
 #chatFlow .acts li{color:rgba(255,255,255,.8);font-size:11.5px;border-left:2px solid rgba(255,255,255,.15);padding-left:6px}
 #chatFlow .approvals li{align-items:center}#chatFlow .approvals li span{flex:1}#chatFlow .approvals button{background:rgba(46,160,90,.4);color:#fff;border:1px solid rgba(46,160,90,.7);border-radius:6px;padding:2px 8px;cursor:pointer;font:inherit;font-size:11px}#chatFlow .approvals button[data-reject]{background:rgba(220,70,70,.35);border-color:rgba(220,70,70,.7)}#chatFlow .approvals button:disabled{opacity:.5}
 #chatFlow h4{margin:2px 0 0;font-size:11px;font-weight:600;color:rgba(255,255,255,.6);text-transform:uppercase;letter-spacing:.04em}
+#chatBox.min #chatMode,#chatBox.min #askLog{display:none}
+#chatMode{display:flex;gap:4px}#chatMode button{flex:1;background:rgba(255,255,255,.06);color:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.12);border-radius:7px;padding:4px 8px;cursor:pointer;font:inherit;font-size:12px}
+#chatMode button.on{background:rgba(47,111,236,.45);color:#fff;border-color:rgba(47,111,236,.8)}
+#askLog[hidden]{display:none}#askLog{list-style:none;margin:0;padding:0;max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+#askLog li{padding:6px 9px;border-radius:10px;font-size:12.5px;white-space:pre-wrap}
+#askLog li.q{align-self:flex-end;max-width:85%;background:#6b4fd8}#askLog li.a{align-self:flex-start;max-width:92%;background:rgba(255,255,255,.12)}
+#askLog li.a.thinking{color:rgba(255,255,255,.65);font-style:italic}#askLog li.a.failed{background:rgba(220,70,70,.3)}
+#askLog code{background:rgba(0,0,0,.3);border-radius:4px;padding:0 4px;font-size:11.5px}#askLog li small{display:block;color:rgba(255,255,255,.6);font-size:10.5px}
 @media (max-width:1100px){#chatBox{width:calc(100vw - 24px)}}
 
 /* team-floor employees: small, quiet name tags */

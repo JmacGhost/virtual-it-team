@@ -79,3 +79,25 @@ test('test chat: senior IT gives the team a task, and approves or rejects change
   const msgs = JSON.parse(fs.readFileSync(path.join(d, 'chat', 'messages.json'), 'utf8')).filter((m) => m.user === 'robin.cto@contoso.com' && m.from === 'it');
   assert.match(msgs.at(-1).text, /already approved/);
 });
+
+test('test chat: a question for the IT team is answered without creating a ticket', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-ask-'));
+  const sd = createLocalBackend({ dataDir: d, kbDir: path.join(d, 'kb') });
+  const asked = [];
+  const gw = createGateway({ env: {}, sd, dataDir: d, onAsk: async (q) => { asked.push(q.question); return { answer: 'Not always: priority comes from impact and urgency.', by: 'help-desk-lead' }; } });
+  const q = await gw.askQuestion({ from: 'maya@contoso.com', question: 'Are all C-level requests P1?' });
+  assert.equal(q.status, 'thinking');
+  await new Promise((r) => setTimeout(r, 20));
+  const [a] = gw.questionsFor('maya@contoso.com');
+  assert.equal(a.status, 'answered');
+  assert.match(a.answer, /impact and urgency/);
+  assert.deepEqual(asked, ['Are all C-level requests P1?']);
+  assert.equal((await sd.search({ limit: 100 })).length, 0, 'no ticket was created');
+  assert.equal(gw.questionsFor('sam@contoso.com').length, 0, 'each person sees only their own questions');
+
+  const broken = createGateway({ env: {}, sd, dataDir: d, onAsk: async () => { throw new Error('busy'); } });
+  await broken.askQuestion({ from: 'maya@contoso.com', question: 'Who approves new software?' });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(broken.questionsFor('maya@contoso.com').at(-1).status, 'failed');
+  await assert.rejects(gw.askQuestion({ from: 'maya@contoso.com', question: '  ' }), /empty/);
+});

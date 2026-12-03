@@ -132,7 +132,7 @@ async function proxyChat(req, res, url) {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
-  if (url.pathname === '/chat/api/messages' || url.pathname === '/chat/api/people' || url.pathname === '/chat/api/workflow' || (req.method === 'POST' && url.pathname === '/chat/api/send')) return proxyChat(req, res, url);
+  if (url.pathname === '/chat/api/messages' || url.pathname === '/chat/api/people' || url.pathname === '/chat/api/workflow' || url.pathname === '/chat/api/ask' || (req.method === 'POST' && url.pathname === '/chat/api/send')) return proxyChat(req, res, url);
   if (req.method === 'POST' && url.pathname === '/events') {
     let body = '';
     req.on('data', (c) => {

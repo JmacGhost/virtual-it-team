@@ -80,6 +80,39 @@ function runClaude(label, agent, prompt, effort) {
   });
 }
 
+// ---- questions for the IT team from the test chat: answered read-only, no ticket ----
+// Runs the Help Desk Lead with only reading tools (files, KB, ticket search). It can't create, change or comment
+// on tickets or touch any system: anything else is denied in print mode.
+const ASK_TOOLS = ['Read', 'Grep', 'Glob', 'mcp__servicedesk__servicedesk_search', 'mcp__servicedesk__servicedesk_get_ticket', 'mcp__servicedesk__servicedesk_kb_search', 'mcp__servicedesk__servicedesk_brain_recall'];
+let asking = 0;
+function askTeam(q) {
+  if (DRY) return Promise.resolve({ answer: '(dry run: the team would answer here)', by: 'help-desk-lead' });
+  if (asking >= 2) return Promise.reject(new Error('The team is already answering two questions. Ask again in a minute.'));
+  const prompt = `${q.user} is asking the IT team a question in the IT Help chat. This is only a question: do not create, change or comment on any ticket, and don't take any action.\n` +
+    'Answer from the team\'s own rules and data: CLAUDE.md, ITIL.md, the agents in .claude/agents, the skills in .claude/skills, config/, kb/ and, if it helps, a read-only search of the service desk. ' +
+    'Reply in plain language: the answer first, in two to five short sentences or a short list. Name the file the rule comes from. ' +
+    'If the team has no rule for it, say so plainly, say what happens today instead, and who would decide (senior IT). No greeting, no sign-off.\n\n' +
+    `Question: ${q.question.slice(0, 2000)}`;
+  const cmd = ['-p', prompt, '--agent', 'help-desk-lead', '--tools', 'Read,Grep,Glob', '--allowedTools', ...ASK_TOOLS, '--permission-mode', 'default', '--effort', 'low'];
+  asking++;
+  office('help-desk-lead', 'working', `Answering a question from ${q.user}`);
+  log(`answering a question from ${q.user}`);
+  return new Promise((resolve, reject) => {
+    let out = '', err = '';
+    const p = spawn(env.CLAUDE_BIN || 'claude', cmd, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });
+    const timer = setTimeout(() => p.kill('SIGTERM'), Number(env.VIT_ASK_TIMEOUT_SEC || 240) * 1000);
+    p.stdout.on('data', (c) => { out += c; });
+    p.stderr.on('data', (c) => { err += c; });
+    p.on('error', (e) => { clearTimeout(timer); asking--; reject(new Error(`could not start claude: ${e.message}`)); });
+    p.on('exit', (code) => {
+      clearTimeout(timer); asking--;
+      office('help-desk-lead', 'idle', 'Answered a question');
+      if (code === 0 && out.trim()) resolve({ answer: out.trim(), by: 'help-desk-lead' });
+      else reject(new Error(`The team couldn't answer just now${err.trim() ? `: ${err.trim().split('\n').at(-1).slice(0, 200)}` : ''}.`));
+    });
+  });
+}
+
 // ---- job queue: up to MAX_PARALLEL at once, one at a time per ticket ----
 const queue = [];
 const busyTickets = new Set();
@@ -264,7 +297,7 @@ if (!ONCE && !DRY && env.CHAT_GATEWAY !== 'off') {
   // a chat or webhook message starts the agents straight away instead of waiting for the next check
   let soon = null;
   const wake = () => { clearTimeout(soon); soon = setTimeout(() => tick(), 300); };
-  await createGateway({ env, sd, dataDir, log, onMessage: wake, office: (e) => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'chat', ...e }) }).catch(() => {}) }).start();
+  await createGateway({ env, sd, dataDir, log, onMessage: wake, onAsk: askTeam, office: (e) => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'chat', ...e }) }).catch(() => {}) }).start();
 }
 let checking = false;
 let again = false;

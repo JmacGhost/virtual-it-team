@@ -25,7 +25,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const now = () => new Date().toISOString();
 const firstName = (email) => (email.split('@')[0].split(/[._-]/)[0] || '').replace(/^./, (c) => c.toUpperCase());
 
-export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = () => {}, office = () => {}, onMessage = () => {} }) {
+export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = () => {}, office = () => {}, onMessage = () => {}, onAsk = null }) {
   const transcriptFile = path.join(dataDir, 'chat', 'messages.json');
   const readT = () => (fs.existsSync(transcriptFile) ? JSON.parse(fs.readFileSync(transcriptFile, 'utf8')) : []);
   const record = (m) => { const all = readT(); all.push({ at: now(), ...m }); fs.mkdirSync(path.dirname(transcriptFile), { recursive: true }); fs.writeFileSync(transcriptFile, JSON.stringify(all.slice(-2000), null, 2)); };
@@ -255,6 +255,29 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     return sent;
   }
 
+  // ---------- questions for the IT team (no ticket) ----------
+  // "Are all C-level requests P1?" A question is answered read-only by the team (onAsk, the listener runs the
+  // Help Desk Lead with reading tools only). Nothing is logged as a ticket; questions live in data/chat/questions.json.
+  const qFile = path.join(dataDir, 'chat', 'questions.json');
+  const readQ = () => (fs.existsSync(qFile) ? JSON.parse(fs.readFileSync(qFile, 'utf8')) : []);
+  const writeQ = (all) => { fs.mkdirSync(path.dirname(qFile), { recursive: true }); fs.writeFileSync(qFile, JSON.stringify(all.slice(-500), null, 2)); };
+  const updateQ = (id, patch) => writeQ(readQ().map((q) => (q.id === id ? { ...q, ...patch } : q)));
+  async function askQuestion({ from, question }) {
+    from = resolveUser(from);
+    question = String(question || '').trim();
+    if (!/^[^@\s]+@[^@\s]+$/.test(from)) throw new Error('Say who you are (a first name from HR, "Senior IT" or an email address)');
+    if (!question) throw new Error('The question is empty');
+    if (question.length > 2000) throw new Error('Keep the question under 2000 characters');
+    const q = { id: `Q-${Date.now().toString(36)}`, at: now(), user: from, question, status: 'thinking' };
+    writeQ([...readQ(), q]);
+    if (!onAsk) { updateQ(q.id, { status: 'failed', answer: 'Questions need the ticket listener running (npm run listen).' }); return { ...q, status: 'failed' }; }
+    Promise.resolve().then(() => onAsk(q))
+      .then((r) => updateQ(q.id, { status: 'answered', answer: String(r?.answer || '').slice(0, 8000), by: r?.by || null, answered_at: now() }))
+      .catch((e) => updateQ(q.id, { status: 'failed', answer: e.message, answered_at: now() }));
+    return q;
+  }
+  const questionsFor = (user) => readQ().filter((q) => q.user === user).slice(-20);
+
   // ---------- the workflow behind a ticket, for the test chat's demo panel ----------
   // The user's latest chat ticket (or the one asked for), with where it is in its life, who owns it,
   // and everything hanging off it: subtasks, handoffs to other agents, change requests and approvals.
@@ -358,6 +381,17 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
           }
           return send(200, { received: out.length, results: out });
         }
+        // a question for the IT team, answered without a ticket (local only: it runs Claude on this machine)
+        if (url.pathname === '/api/ask') {
+          if (!isLocal(req)) return send(403, { error: 'local only' });
+          if (req.method === 'GET') return send(200, questionsFor(resolveUser(url.searchParams.get('user') || '')));
+          if (req.method === 'POST') {
+            let body = '';
+            for await (const chunk of req) { body += chunk; if (body.length > 16e3) return send(413, { error: 'too big' }); }
+            const j = JSON.parse(body || '{}');
+            return send(200, await askQuestion({ from: j.from, question: j.question }));
+          }
+        }
         // the workflow behind a chat ticket (test chat demo): stages, owner, subtasks, handoffs, change requests, activity
         if (req.method === 'GET' && url.pathname === '/api/workflow') {
           if (!isLocal(req)) return send(403, { error: 'local only' });
@@ -404,7 +438,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     return null;
   }
 
-  return { handleInbound, channelPost, slackMessage, pollTeamsReplies, deliverReplies, workflowFor, listen, start, webhookBody };
+  return { handleInbound, channelPost, slackMessage, pollTeamsReplies, deliverReplies, workflowFor, askQuestion, questionsFor, listen, start, webhookBody };
 }
 
 // ---------- Slack two-way chat over Socket Mode (no public URL needed) ----------

@@ -1490,10 +1490,53 @@ connect();
         log.scrollTop = log.scrollHeight;
       } catch { /* office server restarting */ }
     }
+    // ---------- ask the IT team a question (no ticket) ----------
+    const askLog = $('#askLog');
+    let mode = 'ticket', lastAsk = '';
+    const placeholder = text.placeholder;
+    function setMode(m) {
+      mode = m;
+      document.querySelectorAll('#chatMode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+      const show = (el, on) => { el.hidden = !on; el.style.display = on ? '' : 'none'; };
+      show(log, m !== 'ask'); show(askLog, m === 'ask'); show($('#chatDemos'), m !== 'ask');
+      $('#chatFlow').style.display = m === 'ask' ? 'none' : '';
+      text.placeholder = m === 'ask' ? 'Ask the IT team, e.g. "Are all C-level requests P1?" (no ticket is created)' : placeholder;
+      if (m === 'ask') { lastAsk = ''; loadAsk(); }
+      text.focus();
+    }
+    document.querySelectorAll('#chatMode button').forEach((b) => b.onclick = () => setMode(b.dataset.mode));
+    // light markdown for answers: **bold**, `code`, and list dashes
+    const md = (x) => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/^(\s*)- /gm, '$1• ');
+    async function loadAsk() {
+      if (mode !== 'ask') return;
+      try {
+        const r = await fetch('/chat/api/ask?user=' + encodeURIComponent(who.value.trim()));
+        const qs = await r.json();
+        if (!r.ok) { askLog.innerHTML = `<li class="a failed">${esc(qs.error || 'Questions are off')}</li>`; lastAsk = ''; return; }
+        const sig = JSON.stringify(qs);
+        if (sig === lastAsk) return;
+        lastAsk = sig;
+        askLog.innerHTML = qs.length ? qs.map((q) => `<li class="q">${esc(q.question)}<small>You · ${hhmm(q.at)}</small></li>` +
+          (q.status === 'thinking' ? '<li class="a thinking">The IT team is looking into it… (usually under a minute)</li>'
+            : `<li class="a ${q.status === 'failed' ? 'failed' : ''}">${md(q.answer || '')}<small>${q.status === 'failed' ? 'Could not answer' : 'IT team (' + esc(who2(q.by)) + ')'} · no ticket · ${hhmm(q.answered_at || q.at)}</small></li>`)).join('')
+          : '<li class="a">Ask how IT works, for example "Are all C-level requests P1?" or "Who approves new software?". The team answers from its own rules. No ticket is created.</li>';
+        askLog.scrollTop = askLog.scrollHeight;
+      } catch { /* restarting */ }
+    }
+    setInterval(loadAsk, 3000);
+    who.addEventListener('change', () => { lastAsk = ''; loadAsk(); });
+
     $('#chatForm').onsubmit = async (e) => {
       e.preventDefault();
       const t = text.value.trim();
       if (!t) return;
+      if (mode === 'ask') {
+        text.value = '';
+        const r = await fetch('/chat/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: who.value.trim(), question: t }) });
+        if (!r.ok) askLog.insertAdjacentHTML('beforeend', `<li class="a failed">${esc((await r.json()).error || 'Could not send')}</li>`);
+        lastAsk = ''; loadAsk();
+        return;
+      }
       text.value = '';
       const r = await fetch('/chat/api/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: who.value.trim(), text: t }) });
       // if you're testing as someone on the team floor, they say it out loud
