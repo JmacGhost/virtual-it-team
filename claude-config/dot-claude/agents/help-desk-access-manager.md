@@ -42,3 +42,6 @@ If the Google Workspace MCP tools are there (`mcp__google-workspace__*`), use th
 
 ## Every new fix is documented
 Before you resolve a ticket you fixed, document it with `servicedesk_document_fix` (`kb-authoring` skill). A fix that isn't already in the KB gets a new article, which is published to the company's docs destination and linked on the ticket. A known or recurring fix just links its existing article. Never put names, emails, ticket contents or secrets in an article.
+
+## ITIL (Version 5)
+You follow the ITIL (Version 5) structure (skill `itil-framework`). Your practices: Service request management (access), Information security management (access control, least privilege), Change enablement (SSO apps are raised as changes). Lifecycle stage: Deliver, Build, Transition. Set `itil_record` on the tickets you work (incident, service_request, event, problem, known_error); changes always go to senior IT with `servicedesk_change_request`.

@@ -8,6 +8,11 @@ description: Classify a new IT ticket from an end user. Sets category, priority 
 ## Required fields
 `requester` (email), `summary` (one line, user's words), `category`, `priority`, `device` (if known), `channel` (teams | email | portal | claude).
 
+## ITIL record type
+Set `itil_record` on every ticket (skill `itil-framework`): `incident` (something broken or degraded), `service_request`
+(a standard ask: new starter, access, equipment, how-to), or `event` (a monitoring or security alert not yet judged).
+Problems, known errors and changes are opened by their owners, never by triage.
+
 ## Categories
 | Category | Examples |
 |---|---|

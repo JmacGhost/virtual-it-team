@@ -13,6 +13,7 @@ The team serves **end users** and is **Microsoft 365 first**, with **Okta + Goog
 ## Team-wide rules
 - **Every piece of work has a ticket.** Onboarding steps are subtasks. Groups run in order; steps in the same group run at the same time (hand them out together).
 - **The identity provider (Microsoft 365, or Okta + Google) is read-only for agents**, except in joiner/leaver workflows through the `identity_*` tools: adding/removing the groups in `config/m365-group-mapping.json` or `config/okta-group-mapping.json`, and locking a leaver (account, sessions, devices; live only with `M365_ALLOW_ACCOUNT_DISABLE=true` or `OKTA_ALLOW_ACCOUNT_LOCK=true`). Password resets, MFA, licences, other permissions, account disable and device actions always need a human.
+- **ITIL (Version 5).** The team follows the ITIL structure (skill `itil-framework`, `ITIL.md`): each agent owns named practices and lifecycle stages, every ticket carries an ITIL record type (`incident`, `service_request`, `event`, `problem`, `known_error`, `change`), and the Incident Manager runs problem management weekly. Senior IT is the change authority.
 - **Every new fix is documented.** Before a ticket is resolved, the agent runs `servicedesk_document_fix` (skill `kb-authoring`). A fix that isn't already in the KB becomes a new article, published to the company's docs destination (`DOCS_PUBLISH_URL` and/or `DOCS_PUBLISH_EMAIL`), and the ticket gets the link. A known or recurring fix links its existing article. The service desk refuses to resolve a ticket without one, unless there was nothing to fix (`no_doc_reason`).
 - **Every change goes to senior IT first.** Any admin or configuration change (accounts, MFA, licences, permissions, devices, MDM, network, firewall, SSO/IdP, tenant or security settings, new software or vendors) is raised as a change request with `servicedesk_change_request` (skill `change-request`). It's assigned to senior IT with approval needed; nothing changes until they approve with `npm run approve-change` (or in the service desk). Agents can't approve, reassign or close change requests.
 - **Emails to users** go only through `send_template_email` (approved templates, address taken from HR). For everything else, use public ticket comments.
@@ -34,7 +35,7 @@ The team serves **end users** and is **Microsoft 365 first**, with **Okta + Goog
 | help-desk-tech | Help Desk | Live |
 | onboarding-coordinator | People & Onboarding | Live |
 | it-asset-manager | People & Onboarding | Live |
-| incident-manager | IT Operations: runs major incidents (P1 outages): one parent ticket, specialists engaged, a human in charge, updates every 30 minutes, post-incident review. Coordinates, never changes systems | Live |
+| incident-manager | IT Operations: runs major incidents (P1 outages) and problem management: one parent ticket, specialists engaged, a human in charge, updates every 30 minutes, post-incident review. Coordinates, never changes systems | Live |
 
 ## Project layout
 - `claude-config/` source for `.claude/` (agents, skills, hooks) and `.mcp.json`. Install with `npm run install-config`

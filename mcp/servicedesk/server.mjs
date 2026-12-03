@@ -54,6 +54,8 @@ const wrap = (fn) => async (args) => {
 };
 
 const Priority = z.enum(['P1', 'P2', 'P3', 'P4']);
+// ITIL (Version 5) record types, kept in meta.itil
+const ItilRecord = z.enum(['incident', 'service_request', 'event', 'problem', 'known_error', 'change']);
 const Status = z.enum(sd.statuses);
 
 const server = new McpServer({ name: 'servicedesk', version: '0.1.0' });
@@ -71,10 +73,12 @@ server.registerTool(
       device: z.string().optional(),
       channel: z.enum(['teams', 'slack', 'email', 'portal', 'claude']).optional(),
       assignee: z.string().optional(),
+      itil_record: ItilRecord.optional().describe('ITIL record type (skill itil-framework). Changes are raised with servicedesk_change_request instead.'),
     },
   },
-  wrap(async (a) => {
-    const t = await sd.createTicket(a);
+  wrap(async ({ itil_record, ...a }) => {
+    if (itil_record === 'change') throw new Error('Changes are raised with servicedesk_change_request, so senior IT reviews them first.');
+    const t = await sd.createTicket({ ...a, ...(itil_record ? { meta: { itil: itil_record } } : {}) });
     notifyOffice({ type: 'ticket', action: 'created', ticket: t });
     return t;
   })
@@ -100,11 +104,14 @@ server.registerTool(
       assignee: z.string().optional(),
       device: z.string().optional(),
       approval_needed: z.boolean().optional(),
+      itil_record: ItilRecord.optional().describe('ITIL record type: incident, service_request, event, problem or known_error'),
       no_doc_reason: z.string().optional().describe('Only when resolving a ticket that had no fix to document (duplicate, spam, cancelled). Recorded on the ticket.'),
     },
   },
-  wrap(async ({ id, no_doc_reason, ...patch }) => {
+  wrap(async ({ id, no_doc_reason, itil_record, ...patch }) => {
     const cur = await sd.getTicket(id);
+    if (itil_record === 'change' && cur?.type !== 'change') throw new Error('Changes are raised with servicedesk_change_request, so senior IT reviews them first.');
+    if (itil_record) patch.meta = { ...(patch.meta || {}), itil: itil_record };
     // every fix is documented: a ticket is only resolved once it links its doc (new or known fix)
     if (['resolved', 'closed'].includes(patch.status) && cur && cur.type !== 'change' && !isWorkflow(cur) && !cur.meta?.doc) {
       if (!no_doc_reason)
@@ -153,7 +160,7 @@ server.registerTool(
       summary: `Change request: ${a.summary}`, description, requester: from?.requester || 'it-team@virtual-it-team',
       priority: a.priority || (a.risk === 'high' ? 'P2' : 'P3'), category: 'change-request', assignee: CHANGE_APPROVER, type: 'change', channel: 'claude',
     });
-    t = await sd.updateTicket(t.id, { approval_needed: true, meta: { change: { risk: a.risk, related_ticket: a.related_ticket || null, requested_by: a.requested_by } } });
+    t = await sd.updateTicket(t.id, { approval_needed: true, meta: { itil: 'change', change: { risk: a.risk, related_ticket: a.related_ticket || null, requested_by: a.requested_by } } });
     if (from) await sd.addComment(from.id, { body: `Change request ${t.id} raised for senior IT approval: ${a.summary}. Nothing changes until they approve.`, visibility: 'internal', author: a.requested_by });
     notifyOffice({ type: 'ticket', action: 'created', ticket: t });
     return { ...t, next: `Waiting for senior IT (${CHANGE_APPROVER}). Tell the requester it's with senior IT for approval; don't make the change yourself.` };
@@ -241,6 +248,31 @@ server.registerTool(
     const upd = await sd.updateTicket(ticket_id, { meta: { doc: { file: r.file, link: r.link, known_fix: r.known_fix } } });
     notifyOffice({ type: 'ticket', action: 'updated', ticket: upd });
     return r;
+  })
+);
+
+// ITIL problem management: incidents that keep coming back
+const STOP = new Set('a an the my i is it in on to of and for not cant can t won wont doesn does keeps keep with from at me we our again after this that be when'.split(' '));
+const symptomKey = (summary) => String(summary || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)).slice(0, 3).sort().join(' ');
+server.registerTool(
+  'servicedesk_trends',
+  {
+    description: 'ITIL problem management: incidents in the last N days grouped by category and symptom, most frequent first. Groups with 3 or more are problem candidates. Read-only.',
+    inputSchema: { days: z.number().int().min(1).max(90).default(14), min_count: z.number().int().min(2).max(50).default(3) },
+  },
+  wrap(async ({ days, min_count }) => {
+    const since = Date.now() - days * 86400e3;
+    const all = (await sd.search({ limit: 500 })).filter((t) => !t.parent && !['change', 'project', 'workflow', 'subtask'].includes(t.type) && !['problem', 'known_error', 'service_request', 'change'].includes(t.meta?.itil) && Date.parse(t.created_at) >= since);
+    const groups = new Map();
+    for (const t of all) {
+      const k = `${t.category || 'uncategorised'}|${symptomKey(t.summary)}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(t);
+    }
+    const out = [...groups.entries()].map(([k, ts]) => ({ category: k.split('|')[0], symptom: k.split('|')[1], count: ts.length, tickets: ts.map((t) => ({ id: t.id, summary: t.summary, status: t.status, priority: t.priority })) }))
+      .sort((a, b) => b.count - a.count);
+    const problems = (await sd.search({ limit: 500 })).filter((t) => ['problem', 'known_error'].includes(t.meta?.itil) && !['resolved', 'closed'].includes(t.status)).map((t) => ({ id: t.id, summary: t.summary, itil: t.meta.itil }));
+    return { days, incidents: all.length, candidates: out.filter((g) => g.count >= min_count), other_groups: out.filter((g) => g.count < min_count).slice(0, 10), open_problems: problems };
   })
 );
 

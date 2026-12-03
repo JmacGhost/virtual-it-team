@@ -208,6 +208,14 @@ async function check() {
     enqueue({ ticket: 'sec-posture', run: () => runClaude('security posture review', 'security-engineer', 'Do your weekly security posture review now, following your instructions. Finish with a short report.', 'low') });
     n++;
   }
+  // 8. ITIL problem management: the Incident Manager looks for incidents that keep coming back
+  const PROB_H = Number(env.VIT_PROBLEM_REVIEW_EVERY_HOURS || 168);
+  if (PROB_H > 0 && Date.now() - (state.lastProblemReview || 0) > PROB_H * 3600e3 && !queued('problems')) {
+    state.lastProblemReview = Date.now();
+    office('incident-manager', 'briefing', 'Looking for recurring incidents (problem review)');
+    enqueue({ ticket: 'problems', run: () => runClaude('problem review', 'incident-manager', 'Do your weekly problem review now, following the problem-management skill. Finish with a short report.', 'low') });
+    n++;
+  }
   state.tickets = state.tickets.slice(-2000);
   if (!DRY) writeState(state); // a dry run changes nothing
   return n;
