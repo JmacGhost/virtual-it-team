@@ -1504,5 +1504,43 @@ connect();
     };
     loadChat();
     setInterval(loadChat, 3000);
+
+    // ---------- demos: ask IT for something and watch the workflow behind it ----------
+    const DEMOS = {
+      request: 'new: Could I get access to Figma please? I need it for the website redesign with the design team.',
+      project: 'new: We are opening a new office in Manchester on 2 February for 12 people. Can IT set up the network, Wi-Fi, desks and laptops so it is ready on day one?',
+      issue: 'new: Outlook keeps saying Working offline and my emails are not sending.',
+    };
+    document.querySelectorAll('#chatDemos button').forEach((b) => b.onclick = () => {
+      text.value = DEMOS[b.dataset.demo];
+      flowTicket = ''; // follow the ticket this demo opens
+      $('#chatForm').requestSubmit();
+    });
+    const flow = $('#chatFlow');
+    const who2 = (a) => (a ? String(a).replace(/^(user|it):/, '').replace(/@.*/, '').split(/[-._]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : 'unassigned');
+    const ICON = { new: '○', triaged: '◔', in_progress: '⏳', waiting_on_user: '💬', escalated: '⬆️', resolved: '✅', closed: '✅' };
+    const KIND = { handoff: '↪ handoff', change: '🔐 change request', project: '🗂️ project', subtask: 'step' };
+    let flowTicket = '', lastFlow = '';
+    async function loadFlow() {
+      try {
+        const r = await fetch('/chat/api/workflow?user=' + encodeURIComponent(who.value.trim()) + (flowTicket ? '&ticket=' + encodeURIComponent(flowTicket) : ''));
+        const w = await r.json();
+        if (!r.ok || !w.ticket) { flow.hidden = true; lastFlow = ''; return; }
+        const sig = JSON.stringify(w);
+        if (sig === lastFlow) return;
+        lastFlow = sig;
+        const t = w.ticket;
+        flow.hidden = false;
+        flow.innerHTML = `<div class="fhead"><b>🔎 Workflow · ${esc(t.id)}</b><span class="tag">${esc((t.itil || t.type || 'ticket').replace(/_/g, ' '))}</span><span class="tag">${esc(t.priority || '')}</span><span class="tag">owner: ${esc(who2(t.assignee))}</span></div>
+          <div>${esc(t.summary)}</div>
+          <ol class="stages">${w.stages.map((s) => `<li class="${s.state}">${s.state === 'done' ? '✓ ' : s.state === 'blocked' ? '✕ ' : ''}${esc(s.label)}</li>`).join('')}</ol>
+          ${t.approval ? `<div>Approval: <b>${esc(t.approval.status)}</b> by ${esc(t.approval.approver || 'manager')}${t.approval.status === 'pending' ? ' (test as them and reply "approve")' : ''}</div>` : ''}
+          ${w.steps.length ? `<h4>Steps and handoffs</h4><ul class="steps">${w.steps.map((s) => `<li><i>${ICON[s.status] || '○'}</i><span>${esc(s.summary)} <small>${esc(KIND[s.kind])} · ${esc(who2(s.assignee))} · ${esc(s.status.replace(/_/g, ' '))}${s.approval === 'pending' ? ' · waiting for senior IT (npm run approve-change)' : ''}</small></span></li>`).join('')}</ul>` : ''}
+          ${w.activity.length ? `<h4>What the agents did</h4><ul class="acts">${w.activity.slice(-3).map((a) => `<li>${esc(a.body.length > 160 ? a.body.slice(0, 157) + '…' : a.body)}<br><small>${esc(who2(a.author))} · ${a.visibility === 'internal' ? 'internal note' : 'to the user'} · ${hhmm(a.at)}</small></li>`).join('')}</ul>` : '<small>Waiting for the agents to pick it up…</small>'}`;
+      } catch { /* chat off or restarting */ }
+    }
+    who.addEventListener('change', () => { flowTicket = ''; lastFlow = ''; loadFlow(); });
+    loadFlow();
+    setInterval(loadFlow, 3000);
   }
 }

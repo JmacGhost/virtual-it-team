@@ -92,6 +92,7 @@ but never two jobs on the same ticket.
 
 `npm run listen` also starts the chat and webhook gateway on port 4318:
 - **Test chat page:** http://127.0.0.1:4318. Type as a user, and the agents' replies appear there.
+- **Workflow demos in the office's IT Help test chat:** press **🧾 IT request**, **🏗️ IT project** or **🛠️ Something's broken** to ask IT for something as the person you're testing as. A Workflow panel follows the ticket live: its stages (logged, triaged, approval, work, resolved, closed), the owner, handoffs to other agents, any project they open with its steps, change requests waiting for senior IT, and the agents' latest notes.
 - **Incoming webhook:** any tool can `POST /webhook/inbound` with `{"from": "user@company.com", "text": "..."}`
   and the header `x-vit-secret: <WEBHOOK_SECRET>`. A new conversation opens a ticket; a follow-up joins it.
   Add `"ticket_id"` to reply to a specific ticket, or start the text with `new:` to force a new one.

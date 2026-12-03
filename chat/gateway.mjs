@@ -224,6 +224,63 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     return sent;
   }
 
+  // ---------- the workflow behind a ticket, for the test chat's demo panel ----------
+  // The user's latest chat ticket (or the one asked for), with where it is in its life, who owns it,
+  // and everything hanging off it: subtasks, handoffs to other agents, change requests and approvals.
+  async function workflowFor(user, ticketId) {
+    let id = ticketId;
+    if (!id) {
+      const mine = readT().filter((m) => m.user === user && m.ticket);
+      id = mine.at(-1)?.ticket;
+    }
+    if (!id) return { ticket: null };
+    const t = await sd.getTicket(id);
+    const all = await sd.search({ limit: 1000 });
+    const kids = all.filter((c) => c.parent === t.id).sort((a, b) => (a.step ?? 0) - (b.step ?? 0) || a.created_at.localeCompare(b.created_at));
+    // projects an agent opened for this ticket (their description says "From HD-xxxx"), and change requests
+    // raised for the ticket or for one of those projects
+    const projects = all.filter((c) => !c.parent && c.type === 'project' && new RegExp(`\\bFrom ${t.id}\\b`).test(c.description || ''));
+    const linked = new Set([t.id, ...projects.map((p) => p.id)]);
+    const changes = all.filter((c) => linked.has(c.meta?.change?.related_ticket) && c.parent !== t.id);
+    const done = (s) => ['resolved', 'closed'].includes(s);
+    const steps = [...kids, ...projects, ...changes].map((c) => {
+      const sub = c.type === 'project' ? all.filter((k) => k.parent === c.id) : [];
+      return {
+        id: c.id,
+        kind: c.meta?.handoff ? 'handoff' : (c.type === 'change' || c.meta?.itil === 'change') ? 'change' : c.type === 'project' ? 'project' : 'subtask',
+        summary: c.summary.replace(/^COMPLETE - /, '') + (sub.length ? ` (${sub.filter((k) => done(k.status)).length}/${sub.length} steps done)` : ''),
+        assignee: c.assignee || null,
+        status: c.status,
+        approval: c.meta?.approval?.status || (c.approval_needed && !done(c.status) ? 'pending' : null),
+      };
+    });
+    const approval = t.meta?.approval || null;
+    const anyChange = steps.some((s) => s.kind === 'change');
+    const changesApproved = steps.filter((s) => s.kind === 'change').every((s) => s.approval !== 'pending');
+    const order = ['new', 'triaged', 'in_progress', 'resolved', 'closed'];
+    const at = t.status === 'escalated' || t.status === 'waiting_on_user' ? 2 : Math.max(0, order.indexOf(t.status));
+    const triaged = at >= 1; // a new ticket is still with help-desk-triage
+    const stages = [
+      { key: 'logged', label: 'Logged', state: 'done' },
+      { key: 'triaged', label: 'Triaged', state: triaged ? 'done' : 'now' },
+    ];
+    if (approval || anyChange) {
+      const ok = (approval ? approval.status === 'approved' : true) && changesApproved;
+      const no = approval?.status === 'rejected' || steps.some((s) => s.approval === 'rejected');
+      stages.push({ key: 'approval', label: approval ? 'Manager approval' : 'Senior IT approval', state: no ? 'blocked' : ok ? 'done' : triaged ? 'now' : 'todo' });
+    }
+    const working = steps.length ? `Work (${steps.filter((s) => done(s.status)).length}/${steps.length})` : 'Work';
+    const prev = stages.at(-1).state;
+    stages.push({ key: 'work', label: working, state: at >= 3 ? 'done' : prev === 'done' && triaged ? 'now' : 'todo' });
+    stages.push({ key: 'resolved', label: 'Resolved', state: at >= 3 ? 'done' : 'todo' });
+    stages.push({ key: 'closed', label: 'Closed', state: at >= 4 ? 'done' : 'todo' });
+    const activity = (t.comments || []).slice(-8).map((c) => ({ at: c.at, author: c.author, visibility: c.visibility, body: String(c.body || '').slice(0, 280) }));
+    return {
+      ticket: { id: t.id, summary: t.summary, status: t.status, priority: t.priority, type: t.type, itil: t.meta?.itil || null, assignee: t.assignee || null, approval },
+      stages, steps, activity,
+    };
+  }
+
   // ---------- HTTP: incoming webhook + test chat page ----------
   // "local" = this machine itself (the office page, a script here). Anything that came through a reverse proxy
   // (Caddy, a load balancer) carries X-Forwarded-For and is treated as coming from outside, even though the
@@ -268,6 +325,11 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
           }
           return send(200, { received: out.length, results: out });
         }
+        // the workflow behind a chat ticket (test chat demo): stages, owner, subtasks, handoffs, change requests, activity
+        if (req.method === 'GET' && url.pathname === '/api/workflow') {
+          if (!isLocal(req)) return send(403, { error: 'local only' });
+          return send(200, await workflowFor(resolveUser(url.searchParams.get('user') || ''), url.searchParams.get('ticket')));
+        }
         if (req.method === 'GET' && url.pathname === '/api/people') {
           if (!isLocal(req)) return send(403, { error: 'local only' });
           return send(200, people().filter((p) => p.status !== 'hired').map((p) => ({ first_name: p.first_name, name: p.name, email: p.work_email, department: p.department, job_title: p.job_title, office: !!p.office_robot })));
@@ -309,7 +371,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     return null;
   }
 
-  return { handleInbound, channelPost, slackMessage, pollTeamsReplies, deliverReplies, listen, start, webhookBody };
+  return { handleInbound, channelPost, slackMessage, pollTeamsReplies, deliverReplies, workflowFor, listen, start, webhookBody };
 }
 
 // ---------- Slack two-way chat over Socket Mode (no public URL needed) ----------

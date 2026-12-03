@@ -46,6 +46,21 @@ dialog::backdrop{background:rgba(0,0,0,.5)}.board-head{display:flex;gap:10px;ali
 #chatLog li.user{align-self:flex-end;background:#2f6fec}#chatLog li.it{align-self:flex-start;background:rgba(255,255,255,.12)}
 #chatLog li small{display:block;color:rgba(255,255,255,.6);font-size:10.5px}
 #chatForm{display:flex;gap:6px}#chatForm input{flex:1}
+#chatBox.min #chatDemos,#chatBox.min #chatFlow{display:none}
+#chatDemos{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+#chatDemos button{background:rgba(47,111,236,.25);color:var(--text);border:1px solid rgba(47,111,236,.55);border-radius:999px;padding:3px 10px;cursor:pointer;font:inherit;font-size:12px}
+#chatDemos button:hover{background:rgba(47,111,236,.45)}
+#chatFlow{background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:8px 9px;font-size:12px;display:block;flex-shrink:0;max-height:210px;overflow-y:auto}#chatFlow>*{margin:0 0 6px}#chatFlow>*:last-child{margin-bottom:0}
+#chatFlow .fhead{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}#chatFlow .fhead b{font-size:12.5px}
+#chatFlow .tag{background:rgba(255,255,255,.1);border-radius:5px;padding:1px 6px;font-size:10.5px;color:rgba(255,255,255,.8)}
+#chatFlow .stages{display:flex;flex-wrap:wrap;gap:4px;margin:0;padding:0;list-style:none}
+#chatFlow .stages li{padding:2px 8px;border-radius:999px;font-size:11px;background:rgba(255,255,255,.06);color:rgba(255,255,255,.55)}
+#chatFlow .stages li.done{background:rgba(46,160,90,.35);color:#fff}#chatFlow .stages li.now{background:rgba(232,170,40,.4);color:#fff;font-weight:600}#chatFlow .stages li.blocked{background:rgba(220,70,70,.45);color:#fff}
+#chatFlow .steps,#chatFlow .acts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+#chatFlow .steps li{display:flex;gap:6px;align-items:baseline}#chatFlow .steps li i{font-style:normal;width:14px;text-align:center}
+#chatFlow .steps small,#chatFlow .acts small{color:rgba(255,255,255,.55)}
+#chatFlow .acts li{color:rgba(255,255,255,.8);font-size:11.5px;border-left:2px solid rgba(255,255,255,.15);padding-left:6px}
+#chatFlow h4{margin:2px 0 0;font-size:11px;font-weight:600;color:rgba(255,255,255,.6);text-transform:uppercase;letter-spacing:.04em}
 @media (max-width:1100px){#chatBox{width:calc(100vw - 24px)}}
 
 /* team-floor employees: small, quiet name tags */
