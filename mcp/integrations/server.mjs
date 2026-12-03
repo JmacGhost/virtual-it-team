@@ -100,11 +100,11 @@ reg('sso_stage_app', `Set up single sign-on for an app in ${IDP} from its admin 
 }, (a) => sso.stage(a));
 // Naming rules for apps and groups (VIT_NAME_PREFIX): lowercase with hyphens
 reg('naming_rules', 'The naming rules for apps and groups in the identity provider, and the right names for one app and/or team.', { app: z.string().optional(), team: z.string().optional() }, ({ app, team }) => {
-  const n = createNaming(env);
+  const n = createNaming(env, opts.configDir);
   return { prefix: n.prefix, rules: n.rules, ...(app ? { app: n.app(app), test_app: n.testApp(app), users_group: n.appGroup(app, 'users'), admins_group: n.appGroup(app, 'admins'), test_group: n.testGroup(app) } : {}), ...(team ? { department_group: n.deptGroup(team) } : {}), everyone_group: n.allStaff() };
 });
 reg('naming_check', 'Check app or group names against the naming rules. Returns which follow them and, for the rest, what they should be called.', { names: z.array(z.string()).min(1), kind: z.enum(['app', 'group', 'app_group', 'dept_group']).optional() }, ({ names, kind }) => {
-  const n = createNaming(env); return names.map((x) => n.check(x, kind));
+  const n = createNaming(env, opts.configDir); return names.map((x) => n.check(x, kind));
 });
 reg('naming_audit', 'Find existing app and group names that break the naming rules: group mappings, requestable access, SSO apps, plus any names you pass (e.g. read from the identity provider). Read-only; renames go to senior IT as one change request.', { names: z.array(z.string()).default([]) }, ({ names }) => auditNames({ env, configDir: opts.configDir, dataDir: opts.dataDir, names }));
 reg('sso_status', 'Show a staged or released SSO app: values, test group, test user, project ticket.', { app: z.string() }, (a) => sso.status(a));

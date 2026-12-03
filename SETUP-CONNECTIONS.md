@@ -71,6 +71,7 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
 6. **Access requests and assets**: list what people can request in `config/requestable-access.json` (real group ids, and who approves: `manager` or an email). Put your device list in `data/assets.json` (shape in `data-examples/assets.json`; export from Firstbase or your MDM).
 7. **Groups and packages**: map departments to groups (Microsoft 365 or Okta) and device packages in `config/`.
 8. **Your domain**: `VIT_COMPANY_DOMAIN`.
+   **Your naming prefix**: `VIT_NAME_PREFIX`, your short company name for app and group names (`acme` is only the example). The patterns themselves (`<co>-<app>`, `<co>-app-<app>-users|admins`, `<co>-dept-<team>`, `<co>-all-staff`) are a template in `config/naming.json`: change them to suit your company.
 9. **Fix documentation (where new fixes are published).** Every fix that isn't already a known fix is written up as a
    KB article before the ticket can be resolved, and the ticket gets the link. Known or recurring fixes just link their
    existing article. Run `npm run connect -- --role helpdesk`, or set in `.env`:

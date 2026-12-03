@@ -11,7 +11,7 @@ description: How to set up single sign-on (SAML 2.0 or OIDC) for an app in Okta 
 3. The release goes to senior IT as a change request.
 4. Once they approve, `sso_release` renames the app, assigns its real groups and disables the test user.
 
-## Names (lowercase, hyphens; `<co>` = VIT_NAME_PREFIX)
+## Names (the default template; each company sets `<co>` = VIT_NAME_PREFIX and can change the patterns in config/naming.json, so always take names from `naming_rules`)
 | What | Name | Example |
 |---|---|---|
 | App | `<co>-<app>` | `acme-salesforce` |

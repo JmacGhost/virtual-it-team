@@ -36,3 +36,20 @@ test('the audit flags names that break the rules, with what they should be', () 
   // the shipped example config follows the rules
   assert.equal(auditNames({ env: {}, configDir: path.join(root, 'config'), dataDir: cfg }).not_matching.length, 0);
 });
+
+test('each company can set its own prefix and patterns in config/naming.json', () => {
+  const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-names-'));
+  fs.writeFileSync(path.join(cfg, 'naming.json'), JSON.stringify({ app: '{co}.{app}', test_app: '{co}.{app}.test', app_group: 'grp-{co}-{app}-{role}', test_group: 'grp-{co}-{app}-testers', dept_group: 'grp-{co}-team-{team}', all_staff: 'grp-{co}-everyone', roles: ['members', 'owners'] }));
+  const n = createNaming({ VIT_NAME_PREFIX: 'contoso' }, cfg);
+  assert.equal(n.app('Salesforce'), 'contoso.salesforce');
+  assert.equal(n.testApp('Salesforce'), 'contoso.salesforce.test');
+  assert.equal(n.appGroup('Salesforce', 'owners'), 'grp-contoso-salesforce-owners');
+  assert.equal(n.deptGroup('Finance'), 'grp-contoso-team-finance');
+  assert.equal(n.check('contoso.salesforce', 'app').ok, true);
+  assert.equal(n.check('grp-contoso-salesforce-members', 'group').ok, true);
+  assert.equal(n.check('acme-app-salesforce-users', 'group').ok, false);
+  assert.equal(n.check('Salesforce Users', 'group').suggestion, 'grp-contoso-salesforce-members');
+  assert.match(n.rules.app_groups, /grp-contoso-<app>-<members\|owners>/);
+  fs.writeFileSync(path.join(cfg, 'naming.json'), JSON.stringify({ app_group: '{co}-{app}' }));
+  assert.throws(() => createNaming({}, cfg), /must contain \{role\}/);
+});

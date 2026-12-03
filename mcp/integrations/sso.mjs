@@ -24,7 +24,7 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, fetchImpl = f
   const live = provider === 'okta' ? !!(env.OKTA_MODE === 'live' && env.OKTA_ORG_URL && env.OKTA_API_TOKEN) : !!(env.M365_MODE === 'live' && env.AZURE_TENANT_ID && env.AZURE_CLIENT_ID && env.AZURE_CLIENT_SECRET);
   const allowed = env.VIT_ALLOW_SSO_SETUP === 'true';
   const domain = env.VIT_COMPANY_DOMAIN || 'contoso.com';
-  const naming = createNaming(env);
+  const naming = createNaming(env, configDir);
   const stateFile = path.join(dataDir, 'sso-apps.json');
   const secretsDir = path.join(dataDir, 'secrets');
   const state = () => readJson(stateFile, { apps: {} });

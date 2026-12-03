@@ -1,0 +1,11 @@
+{
+  "_help": "Naming rules for apps and groups in Okta, Entra ID and Google. This is a starting template: change any pattern to suit your company. {co} is your company prefix (VIT_NAME_PREFIX in .env, e.g. acme), {app} the app, {team} the department, {role} one of roles. Use lowercase letters, digits and hyphens (or dots/underscores if your company prefers; every name the agents create follows these patterns).",
+  "app": "{co}-{app}",
+  "test_app": "{co}-{app}-test",
+  "app_group": "{co}-app-{app}-{role}",
+  "test_group": "{co}-app-{app}-test-users",
+  "dept_group": "{co}-dept-{team}",
+  "all_staff": "{co}-all-staff",
+  "test_user": "{co}-{app}-test",
+  "roles": ["users", "admins"]
+}

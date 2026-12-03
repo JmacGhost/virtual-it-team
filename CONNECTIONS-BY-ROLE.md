@@ -31,7 +31,7 @@ Agents: `main`. Your Claude Code session. Receives every request, hands work out
 | In `.env` | What to paste |
 |---|---|
 | `VIT_COMPANY_DOMAIN` | Email domain, e.g. yourcompany.com |
-| `VIT_NAME_PREFIX` | Short company name for app and group names, e.g. acme (acme-salesforce, acme-app-salesforce-users, acme-dept-finance) |
+| `VIT_NAME_PREFIX` | Your short company name for app and group names (acme is only the example). Patterns are in config/naming.json |
 | `VIT_SIMULATE` | on = simulate anything without keys, off = fail loudly |
 
 Where to get it:

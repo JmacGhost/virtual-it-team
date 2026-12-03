@@ -21,7 +21,7 @@
             },
             {
               "key": "VIT_NAME_PREFIX",
-              "label": "Short company name for app and group names, e.g. acme (acme-salesforce, acme-app-salesforce-users, acme-dept-finance)"
+              "label": "Your short company name for app and group names (acme is only the example). Patterns are in config/naming.json"
             },
             {
               "key": "VIT_SIMULATE",

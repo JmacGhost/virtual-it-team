@@ -107,8 +107,11 @@ Webhooks are one-way on their own: an outgoing Slack webhook posts to one channe
 For a real back-and-forth, use the Slack app, or a pair of Teams Workflows (see `SETUP-CONNECTIONS.md`).
 
 ## Naming apps and groups
-The Help Desk Access Manager keeps every app and group in Okta, Entra ID and Google to one pattern, lowercase with
-hyphens. Set your short company name once with `VIT_NAME_PREFIX` in `.env` (for example `acme`).
+The Help Desk Access Manager keeps every app and group in Okta, Entra ID and Google to one pattern. The patterns
+below are a **starting template** with `acme` as the example: each company sets its own short name with
+`VIT_NAME_PREFIX` in `.env` (or `npm run connect`), and can change any pattern in `config/naming.json` (for example
+dots instead of hyphens, or `members`/`owners` instead of `users`/`admins`). The agents, the checks and the audit all
+follow whatever is set there.
 
 | What | Name | Example |
 |---|---|---|
