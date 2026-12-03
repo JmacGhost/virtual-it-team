@@ -1472,7 +1472,7 @@ connect();
     // pick anyone from HR by first name (the people walking around the office are in HR too)
     fetch('/chat/api/people').then((r) => r.json()).then((list) => {
       if (!Array.isArray(list)) return;
-      $('#chatPeople').innerHTML = list.map((p) => `<option value="${esc(p.first_name)}">${esc(p.name)} · ${esc(p.job_title || '')}, ${esc(p.department || '')}</option>`).join('');
+      $('#chatPeople').innerHTML = '<option value="Senior IT">Senior IT · approves changes and gives the team tasks</option>' + list.map((p) => `<option value="${esc(p.first_name)}">${esc(p.name)} · ${esc(p.job_title || '')}, ${esc(p.department || '')}</option>`).join('');
     }).catch(() => {});
     who.onchange = () => { localStorage.setItem('vit-chat-user-name', who.value.trim()); lastChat = ''; loadChat(); };
     $('#chatToggle').onclick = () => { box.classList.toggle('min'); $('#chatToggle').textContent = box.classList.contains('min') ? '+' : '–'; };
@@ -1510,8 +1510,20 @@ connect();
       request: 'new: Could I get access to Figma please? I need it for the website redesign with the design team.',
       project: 'new: We are opening a new office in Manchester on 2 February for 12 people. Can IT set up the network, Wi-Fi, desks and laptops so it is ready on day one?',
       issue: 'new: Outlook keeps saying Working offline and my emails are not sending.',
+      senior: 'new: Team, please check every laptop that has not checked in to Intune or Jamf for 30 days or more, find out who has it, and send me a summary with what you plan to do about each one by Friday.',
     };
+    const asSenior = () => /^senior[\s-]*it$/i.test(who.value.trim());
+    let lastPerson = localStorage.getItem('vit-chat-last-person') || 'Maya';
+    function testAs(name) {
+      if (who.value.trim().toLowerCase() === name.toLowerCase()) return;
+      who.value = name;
+      localStorage.setItem('vit-chat-user-name', name);
+      who.dispatchEvent(new Event('change'));
+    }
     document.querySelectorAll('#chatDemos button').forEach((b) => b.onclick = () => {
+      // the senior IT demo talks as Senior IT; the others as the last person you tested as
+      if (b.dataset.demo === 'senior') { if (!asSenior()) { lastPerson = who.value.trim() || lastPerson; localStorage.setItem('vit-chat-last-person', lastPerson); } testAs('Senior IT'); }
+      else if (asSenior()) testAs(lastPerson);
       text.value = DEMOS[b.dataset.demo];
       flowTicket = ''; // follow the ticket this demo opens
       $('#chatForm').requestSubmit();
@@ -1525,20 +1537,33 @@ connect();
       try {
         const r = await fetch('/chat/api/workflow?user=' + encodeURIComponent(who.value.trim()) + (flowTicket ? '&ticket=' + encodeURIComponent(flowTicket) : ''));
         const w = await r.json();
-        if (!r.ok || !w.ticket) { flow.hidden = true; lastFlow = ''; return; }
+        if (!r.ok || (!w.ticket && !w.waiting?.length)) { flow.hidden = true; lastFlow = ''; return; }
         const sig = JSON.stringify(w);
         if (sig === lastFlow) return;
         lastFlow = sig;
         const t = w.ticket;
         flow.hidden = false;
-        flow.innerHTML = `<div class="fhead"><b>🔎 Workflow · ${esc(t.id)}</b><span class="tag">${esc((t.itil || t.type || 'ticket').replace(/_/g, ' '))}</span><span class="tag">${esc(t.priority || '')}</span><span class="tag">owner: ${esc(who2(t.assignee))}</span></div>
+        // testing as senior IT: the change requests waiting for you, with approve / reject
+        const approvals = w.waiting?.length ? `<h4>🔐 Waiting for your approval (${w.waiting.length})</h4><ul class="steps approvals">${w.waiting.map((c) => `<li><span>${esc(c.id)} ${esc(c.summary)} <small>${esc(who2(c.raised_by))}${c.risk ? ' · ' + esc(c.risk) + ' risk' : ''}${c.from ? ' · from ' + esc(c.from) : ''}</small></span><button type="button" data-approve="${esc(c.id)}">Approve</button><button type="button" data-reject="${esc(c.id)}">Reject</button></li>`).join('')}</ul>` : '';
+        if (!t) { flow.innerHTML = approvals; return; }
+        flow.innerHTML = approvals + `<div class="fhead"><b>🔎 Workflow · ${esc(t.id)}</b><span class="tag">${esc((t.itil || t.type || 'ticket').replace(/_/g, ' '))}</span><span class="tag">${esc(t.priority || '')}</span><span class="tag">owner: ${esc(who2(t.assignee))}</span></div>
           <div>${esc(t.summary)}</div>
           <ol class="stages">${w.stages.map((s) => `<li class="${s.state}">${s.state === 'done' ? '✓ ' : s.state === 'blocked' ? '✕ ' : ''}${esc(s.label)}</li>`).join('')}</ol>
           ${t.approval ? `<div>Approval: <b>${esc(t.approval.status)}</b> by ${esc(t.approval.approver || 'manager')}${t.approval.status === 'pending' ? ' (test as them and reply "approve")' : ''}</div>` : ''}
-          ${w.steps.length ? `<h4>Steps and handoffs</h4><ul class="steps">${w.steps.map((s) => `<li><i>${ICON[s.status] || '○'}</i><span>${esc(s.summary)} <small>${esc(KIND[s.kind])} · ${esc(who2(s.assignee))} · ${esc(s.status.replace(/_/g, ' '))}${s.approval === 'pending' ? ' · waiting for senior IT (npm run approve-change)' : ''}</small></span></li>`).join('')}</ul>` : ''}
+          ${w.steps.length ? `<h4>Steps and handoffs</h4><ul class="steps">${w.steps.map((s) => `<li><i>${ICON[s.status] || '○'}</i><span>${esc(s.summary)} <small>${esc(KIND[s.kind])} · ${esc(who2(s.assignee))} · ${esc(s.status.replace(/_/g, ' '))}${s.approval === 'pending' ? ' · waiting for senior IT (test as Senior IT to approve)' : ''}</small></span></li>`).join('')}</ul>` : ''}
           ${w.activity.length ? `<h4>What the agents did</h4><ul class="acts">${w.activity.slice(-3).map((a) => `<li>${esc(a.body.length > 160 ? a.body.slice(0, 157) + '…' : a.body)}<br><small>${esc(who2(a.author))} · ${a.visibility === 'internal' ? 'internal note' : 'to the user'} · ${hhmm(a.at)}</small></li>`).join('')}</ul>` : '<small>Waiting for the agents to pick it up…</small>'}`;
       } catch { /* chat off or restarting */ }
     }
+    flow.addEventListener('click', async (e) => {
+      const id = e.target.dataset?.approve || e.target.dataset?.reject;
+      if (!id) return;
+      let msg = `approve ${id}`;
+      if (e.target.dataset.reject) { const why = prompt(`Why are you rejecting ${id}?`, ''); if (why === null) return; msg = `reject ${id} ${why}`; }
+      e.target.disabled = true;
+      const r = await fetch('/chat/api/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: who.value.trim(), text: msg }) });
+      if (!r.ok) log.insertAdjacentHTML('beforeend', `<li class="muted">${esc((await r.json()).error || 'Could not send')}</li>`);
+      lastFlow = ''; loadChat(); loadFlow();
+    });
     who.addEventListener('change', () => { flowTicket = ''; lastFlow = ''; loadFlow(); });
     loadFlow();
     setInterval(loadFlow, 3000);

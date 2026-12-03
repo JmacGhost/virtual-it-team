@@ -60,6 +60,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}.board-head{display:flex;gap:10px;ali
 #chatFlow .steps li{display:flex;gap:6px;align-items:baseline}#chatFlow .steps li i{font-style:normal;width:14px;text-align:center}
 #chatFlow .steps small,#chatFlow .acts small{color:rgba(255,255,255,.55)}
 #chatFlow .acts li{color:rgba(255,255,255,.8);font-size:11.5px;border-left:2px solid rgba(255,255,255,.15);padding-left:6px}
+#chatFlow .approvals li{align-items:center}#chatFlow .approvals li span{flex:1}#chatFlow .approvals button{background:rgba(46,160,90,.4);color:#fff;border:1px solid rgba(46,160,90,.7);border-radius:6px;padding:2px 8px;cursor:pointer;font:inherit;font-size:11px}#chatFlow .approvals button[data-reject]{background:rgba(220,70,70,.35);border-color:rgba(220,70,70,.7)}#chatFlow .approvals button:disabled{opacity:.5}
 #chatFlow h4{margin:2px 0 0;font-size:11px;font-weight:600;color:rgba(255,255,255,.6);text-transform:uppercase;letter-spacing:.04em}
 @media (max-width:1100px){#chatBox{width:calc(100vw - 24px)}}
 

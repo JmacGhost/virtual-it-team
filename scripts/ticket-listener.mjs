@@ -110,6 +110,17 @@ async function check() {
       if (w.kind === 'new') {
         if (state.tickets.includes(t.id)) continue;
         state.tickets.push(t.id);
+        if (t.meta?.senior_it_task) { // senior IT gave the team a task: the Help Desk Lead splits it up, not triage
+          office('help-desk-lead', 'briefing', `Task from senior IT ${t.id}: ${t.summary}`);
+          enqueue({ ticket: t.id, run: () => runClaude(`${t.id} senior IT task`, 'help-desk-lead',
+            `Senior IT (${t.requester}) has given the IT team a task on ticket ${t.id}: "${t.description.slice(0, 1500)}". ` +
+            'First recall what the team knows (servicedesk_brain_recall). Set the ITIL record type, then plan the work and hand each part to the right agent with servicedesk_handoff ' +
+            '(parts that can run at the same time go out together). Reply to senior IT with one short public comment on the ticket: who is doing what and when they will hear back. ' +
+            'Anything that changes a system still needs its own change request (servicedesk_change_request) for senior IT to approve. ' +
+            'When the handoffs come back, send senior IT a short summary as a public comment, document it (servicedesk_document_fix, or no_doc_reason) and resolve the ticket.', 'medium') });
+          n++;
+          continue;
+        }
         office('help-desk-triage', 'briefing', `New ticket ${t.id}: ${t.summary}`);
         enqueue({ ticket: t.id, run: () => runClaude(t.id, 'help-desk-triage', `New ticket ${t.id} has arrived: "${t.summary}". Triage it and route it, following your instructions.`, 'low') });
       } else {

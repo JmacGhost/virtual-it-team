@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { undeliveredAgentReplies } from '../mcp/servicedesk/conversation.mjs';
 import { decide } from '../mcp/integrations/access.mjs';
 import { createAlerts } from '../mcp/security/alerts.mjs';
+import { decideChange, pendingChanges } from '../mcp/servicedesk/change-decision.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const now = () => new Date().toISOString();
@@ -53,8 +54,18 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
 
   // Testing as someone from HR by first name ("Maya") or full name instead of an email address.
   const people = () => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'hr', 'people.json'), 'utf8')).filter((p) => p.work_email && !['left'].includes(p.status)); } catch { return []; } };
+  // Senior IT: the people who approve changes and give the team work. On the test chat you can test as them
+  // by typing "Senior IT"; set SENIOR_IT_EMAIL (comma-separated for several) to your real senior IT people.
+  const seniorList = () => {
+    const set = list(env.SENIOR_IT_EMAIL).map((e) => e.toLowerCase());
+    if (set.length) return set;
+    const domain = (people()[0]?.work_email || 'it@contoso.com').split('@')[1];
+    return [`senior.it@${domain}`];
+  };
+  const isSenior = (email) => seniorList().includes(String(email || '').toLowerCase());
   function resolveUser(who) {
     const w = String(who || '').trim().toLowerCase();
+    if (/^senior[\s-]*it$/.test(w)) return seniorList()[0];
     if (!w || w.includes('@')) return w;
     const all = people();
     let hits = all.filter((p) => String(p.name || '').toLowerCase() === w);
@@ -114,6 +125,21 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     if (!force_new && !ticket_id && thread) { const byThread = await ticketForThread(thread); if (byThread) ticket_id = byThread.id; }
     if (!/^[^@\s]+@[^@\s]+$/.test(from)) throw new Error('"from" must be the user\'s email address');
     if (!text) throw new Error('"text" is empty');
+    // senior IT on the test chat: "approve HD-1113" / "reject HD-1113 because ..." decides a change request
+    const decision = source === 'chat-page' && isSenior(from) && text.match(/^(approve|reject)\s+([A-Z]+-\d+)\b[\s:,-]*(.*)$/is);
+    if (decision) {
+      const [, verb, id, why] = decision;
+      const reject = verb.toLowerCase() === 'reject' ? (why.replace(/^because\s+/i, '').trim() || 'Rejected by senior IT') : null;
+      record({ ticket: null, user: from, from: 'user', text, source });
+      let reply;
+      try {
+        const c = await decideChange(sd, id.toUpperCase(), { by: `Senior IT (${from})`, reject });
+        office({ type: 'ticket', action: reject ? 'change rejected' : 'change approved', ticket: c });
+        reply = reject ? `${c.id} rejected. The agent who raised it will tell the requester and suggest another way.` : `${c.id} approved. The agent who raised it has been woken to carry on with exactly what it described.`;
+      } catch (e) { reply = e.message; }
+      record({ ticket: null, user: from, from: 'it', text: reply });
+      return { ticket: { id: id.toUpperCase() }, created: false };
+    }
     const forceNew = force_new || /^new[:\s]/i.test(text);
     if (forceNew) text = text.replace(/^new[:\s]+/i, '');
     // an approver answering an access request
@@ -134,13 +160,18 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
       onMessage(existing.id);
       return { ticket: existing, created: false };
     }
-    const summary = text.split(/[.!?\n]/)[0].slice(0, 90) || 'Help request';
+    // a task from senior IT for the team (goes to the Help Desk Lead to split up, not to triage)
+    const seniorTask = isSenior(from);
+    const summary = (seniorTask ? '[Senior IT task] ' : '') + (text.split(/[.!?\n]/)[0].slice(0, 90) || 'Help request');
     const channelName = ['teams', 'slack', 'email', 'portal'].includes(source) ? source : 'portal';
-    const t = await sd.createTicket({ summary, description: text, requester: from, channel: channelName, meta: { chat } });
+    const t = await sd.createTicket({ summary, description: text, requester: from, channel: channelName, meta: { chat, ...(seniorTask ? { senior_it_task: true } : {}) } });
+    if (seniorTask) await sd.updateTicket(t.id, { assignee: 'help-desk-lead', meta: { senior_it_task: true } });
     record({ ticket: t.id, user: from, from: 'user', text, source });
     if (!t.meta?.chat) await sd.updateTicket(t.id, { meta: { chat } });
     office({ type: 'ticket', action: 'created', ticket: t });
-    await tellUser({ ...t, meta: { chat } }, `Hi ${firstName(from)}, thanks. I've logged this as ${t.id} and the IT team is on it. Reply here to add anything.`, 'created');
+    await tellUser({ ...t, meta: { chat } }, seniorTask
+      ? `Got it. I've logged your task as ${t.id}. The Help Desk Lead will split it across the team and report back here. Reply to add anything.`
+      : `Hi ${firstName(from)}, thanks. I've logged this as ${t.id} and the IT team is on it. Reply here to add anything.`, 'created');
     onMessage(t.id);
     return { ticket: t, created: true };
   }
@@ -233,7 +264,9 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
       const mine = readT().filter((m) => m.user === user && m.ticket);
       id = mine.at(-1)?.ticket;
     }
-    if (!id) return { ticket: null };
+    const senior = isSenior(user);
+    const waiting = senior ? (await pendingChanges(sd)).map((c) => ({ id: c.id, summary: c.summary.replace(/^Change request:\s*/i, ''), raised_by: c.meta?.change?.requested_by || null, risk: c.meta?.change?.risk || null, from: c.meta?.change?.related_ticket || null })) : undefined;
+    if (!id) return { ticket: null, senior, waiting };
     const t = await sd.getTicket(id);
     const all = await sd.search({ limit: 1000 });
     const kids = all.filter((c) => c.parent === t.id).sort((a, b) => (a.step ?? 0) - (b.step ?? 0) || a.created_at.localeCompare(b.created_at));
@@ -277,7 +310,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     const activity = (t.comments || []).slice(-8).map((c) => ({ at: c.at, author: c.author, visibility: c.visibility, body: String(c.body || '').slice(0, 280) }));
     return {
       ticket: { id: t.id, summary: t.summary, status: t.status, priority: t.priority, type: t.type, itil: t.meta?.itil || null, assignee: t.assignee || null, approval },
-      stages, steps, activity,
+      stages, steps, activity, senior, waiting,
     };
   }
 

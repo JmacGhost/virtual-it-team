@@ -93,6 +93,7 @@ but never two jobs on the same ticket.
 `npm run listen` also starts the chat and webhook gateway on port 4318:
 - **Test chat page:** http://127.0.0.1:4318. Type as a user, and the agents' replies appear there.
 - **Workflow demos in the office's IT Help test chat:** press **🧾 IT request**, **🏗️ IT project** or **🛠️ Something's broken** to ask IT for something as the person you're testing as. A Workflow panel follows the ticket live: its stages (logged, triaged, approval, work, resolved, closed), the owner, handoffs to other agents, any project they open with its steps, change requests waiting for senior IT, and the agents' latest notes.
+- **Senior IT in the test chat:** press **📋 Senior IT task** (or type `Senior IT` in the "as" box) to talk as senior IT. A new message is a task for the team: the Help Desk Lead splits it into handoffs and reports back to you in the chat. As Senior IT the Workflow panel also lists every change request waiting for you, with **Approve** and **Reject** buttons (or type `approve HD-1042` / `reject HD-1042 because ...`). Set `SENIOR_IT_EMAIL` to your real senior IT people.
 - **Incoming webhook:** any tool can `POST /webhook/inbound` with `{"from": "user@company.com", "text": "..."}`
   and the header `x-vit-secret: <WEBHOOK_SECRET>`. A new conversation opens a ticket; a follow-up joins it.
   Add `"ticket_id"` to reply to a specific ticket, or start the text with `new:` to force a new one.

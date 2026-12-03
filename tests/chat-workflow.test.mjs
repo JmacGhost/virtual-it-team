@@ -11,7 +11,7 @@ test('test chat demo: the workflow panel shows stages, handoffs, a linked projec
   const sd = createLocalBackend({ dataDir: d, kbDir: path.join(d, 'kb') });
   const gw = createGateway({ env: {}, sd, dataDir: d });
 
-  assert.deepEqual(await gw.workflowFor('maya@contoso.com'), { ticket: null });
+  assert.equal((await gw.workflowFor('maya@contoso.com')).ticket, null);
 
   const { ticket } = await gw.handleInbound({ from: 'maya@contoso.com', text: 'new: We are opening a new office in Manchester', source: 'chat-page' });
   let w = await gw.workflowFor('maya@contoso.com');
@@ -35,4 +35,47 @@ test('test chat demo: the workflow panel shows stages, handoffs, a linked projec
   assert.equal(byKey.approval.label, 'Senior IT approval');
   assert.equal(byKey.approval.state, 'now');
   assert.equal(byKey.work.label, 'Work (1/3)');
+});
+
+test('test chat: senior IT gives the team a task, and approves or rejects change requests from the chat', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-senior-'));
+  const sd = createLocalBackend({ dataDir: d, kbDir: path.join(d, 'kb') });
+  const woken = [];
+  const gw = createGateway({ env: { SENIOR_IT_EMAIL: 'robin.cto@contoso.com' }, sd, dataDir: d, onMessage: (id) => woken.push(id) });
+
+  // "Senior IT" on the test chat is the senior IT person; their new message is a task for the Help Desk Lead
+  const { ticket } = await gw.handleInbound({ from: 'Senior IT', text: 'new: Please audit laptops that have not checked in for 30 days', source: 'chat-page' });
+  const t = await sd.getTicket(ticket.id);
+  assert.equal(t.requester, 'robin.cto@contoso.com');
+  assert.equal(t.meta.senior_it_task, true);
+  assert.equal(t.assignee, 'help-desk-lead');
+  assert.match(t.summary, /^\[Senior IT task\]/);
+  assert.deepEqual(woken, [t.id]);
+
+  // a normal user's message is not a senior task, and can't approve changes
+  const u = await gw.handleInbound({ from: 'sam@contoso.com', text: 'new: approve HD-1', source: 'chat-page' });
+  assert.equal((await sd.getTicket(u.ticket.id)).meta.senior_it_task, undefined);
+
+  const mk = async (summary) => {
+    const c = await sd.createTicket({ summary, description: 'x', requester: 'network-engineer', assignee: 'senior-it', type: 'change' });
+    await sd.updateTicket(c.id, { approval_needed: true, meta: { itil: 'change', change: { related_ticket: t.id, requested_by: 'network-engineer', risk: 'low' } } });
+    return c.id;
+  };
+  const a = await mk('Change request: one'), b = await mk('Change request: two');
+  let w = await gw.workflowFor('robin.cto@contoso.com');
+  assert.equal(w.senior, true);
+  assert.deepEqual(w.waiting.map((c) => c.id).sort(), [a, b].sort());
+  assert.equal((await gw.workflowFor('sam@contoso.com')).waiting, undefined, 'only senior IT sees the approval list');
+
+  await gw.handleInbound({ from: 'Senior IT', text: `approve ${a}`, source: 'chat-page' });
+  await gw.handleInbound({ from: 'Senior IT', text: `reject ${b} because we are not buying new kit this quarter`, source: 'chat-page' });
+  const ca = await sd.getTicket(a), cb = await sd.getTicket(b);
+  assert.equal(ca.meta.change.decision, 'approved');
+  assert.equal(cb.meta.change.decision, 'rejected');
+  assert.equal(cb.meta.change.reason, 'we are not buying new kit this quarter');
+  assert.equal((await gw.workflowFor('robin.cto@contoso.com')).waiting.length, 0);
+  // deciding twice is refused, and the chat says so
+  await gw.handleInbound({ from: 'Senior IT', text: `approve ${a}`, source: 'chat-page' });
+  const msgs = JSON.parse(fs.readFileSync(path.join(d, 'chat', 'messages.json'), 'utf8')).filter((m) => m.user === 'robin.cto@contoso.com' && m.from === 'it');
+  assert.match(msgs.at(-1).text, /already approved/);
 });
