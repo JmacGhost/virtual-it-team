@@ -68,15 +68,24 @@ function extraTools(agent) {
     return (grants(x)[agent] || []).map((t) => t.replace(/__\*$/, ''));
   } catch { return []; }
 }
-function runClaude(label, agent, prompt, effort) {
-  const cmd = ['-p', prompt, '--agent', agent, '--allowedTools', 'mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(agent), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'];
+// Which AI runs the agents: Claude Code (default) or scripts/agent-runner.mjs for OpenAI, Gemini, Azure OpenAI
+// and OpenAI-compatible servers (VIT_AI_PROVIDER in .env).
+const AI = String(env.VIT_AI_PROVIDER || 'claude').toLowerCase();
+const useRunner = !['claude', 'anthropic', ''].includes(AI);
+function agentCommand(agent, prompt, allowed, { effort, builtins } = {}) {
+  if (useRunner) return [process.execPath, [path.join(root, 'scripts/agent-runner.mjs'), '--agent', agent, '--prompt', prompt, '--allowed', allowed.join(','), ...(builtins ? ['--builtins', builtins.join(',')] : [])]];
+  const cmd = ['-p', prompt, '--agent', agent, ...(builtins ? ['--tools', builtins.join(',')] : []), '--allowedTools', ...allowed];
   if (effort) cmd.push('--effort', effort);
+  return [env.CLAUDE_BIN || 'claude', cmd];
+}
+function runClaude(label, agent, prompt, effort) {
+  const [bin, cmd] = agentCommand(agent, prompt, ['mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(agent), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'], { effort });
   if (DRY) { log(`[dry-run] would start ${agent}: ${label}`); return Promise.resolve(0); }
   running++;
   log(`starting ${agent}: ${label}`);
   return new Promise((resolve) => {
-    const p = spawn(env.CLAUDE_BIN || 'claude', cmd, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], env });
-    p.on('error', (e) => { log(`could not start claude: ${e.message}`); running--; resolve(1); });
+    const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], env });
+    p.on('error', (e) => { log(`could not start ${useRunner ? 'the agent runner' : 'claude'}: ${e.message}`); running--; resolve(1); });
     p.on('exit', (code) => { running--; log(`${agent} finished ${label} (exit ${code})`); resolve(code); });
   });
 }
@@ -94,13 +103,14 @@ function askTeam(q) {
     'Reply in plain language: the answer first, in two to five short sentences or a short list. Name the file the rule comes from. ' +
     'If the team has no rule for it, say so plainly, say what happens today instead, and who would decide (senior IT). No greeting, no sign-off.\n\n' +
     `Question: ${q.question.slice(0, 2000)}`;
-  const cmd = ['-p', prompt, '--agent', 'help-desk-lead', '--tools', 'Read,Grep,Glob', '--allowedTools', ...ASK_TOOLS, '--permission-mode', 'default', '--effort', 'low'];
+  const [bin, cmd] = agentCommand('help-desk-lead', prompt, ASK_TOOLS, { effort: 'low', builtins: ['Read', 'Grep', 'Glob'] });
+  if (!useRunner) cmd.push('--permission-mode', 'default');
   asking++;
   office('help-desk-lead', 'working', `Answering a question from ${q.user}`);
   log(`answering a question from ${q.user}`);
   return new Promise((resolve, reject) => {
     let out = '', err = '';
-    const p = spawn(env.CLAUDE_BIN || 'claude', cmd, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });
+    const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });
     const timer = setTimeout(() => p.kill('SIGTERM'), Number(env.VIT_ASK_TIMEOUT_SEC || 240) * 1000);
     p.stdout.on('data', (c) => { out += c; });
     p.stderr.on('data', (c) => { err += c; });

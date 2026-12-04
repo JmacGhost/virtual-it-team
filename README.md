@@ -159,6 +159,27 @@ Servers that still use `agents` + `allow` keep working: every listed agent is a 
 `npm run access -- set` on such a server moves it over to levels. For real enforcement, give a Lead
 connection its own, stronger service account and keep the shared one read-only where the vendor allows it.
 
+## Any AI: Claude, ChatGPT, Gemini or Azure OpenAI
+
+The agents run on Claude Code by default. To run them on another AI, set these in `.env` (or answer
+`npm run connect`) and restart:
+
+| Provider | `VIT_AI_PROVIDER` | Also set |
+|---|---|---|
+| Claude (default) | `claude` | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` |
+| ChatGPT / OpenAI API | `openai` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` |
+| Google Gemini | `gemini` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` |
+| Azure OpenAI (most Microsoft / Copilot enterprise setups) | `azure-openai` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` (deployment), `VIT_AI_BASE_URL` |
+| Your own server (Ollama, LM Studio, vLLM, a company gateway) | `openai-compatible` | `VIT_AI_MODEL`, `VIT_AI_BASE_URL` |
+
+`VIT_AI_MODEL_FAST` sets a cheaper model for the triage agent. Any other provider runs each agent
+through `scripts/agent-runner.mjs`, which gives the model the same instructions, team rules, skills,
+MCP tools, access levels and hand-offs, read-only file tools that can't open `.env`, and the same
+activity in the office. ChatGPT Plus or Gemini app subscriptions can't be used: you need an API key.
+
+The agents were written and tested on Claude. Other models run them, but test a few tickets on yours
+before trusting it with real work, especially long multi-step ones.
+
 ## Microsoft 365 or Okta + Google
 Set `VIT_IDENTITY_PROVIDER` in `.env`, then run `npm run install-config`:
 - `microsoft` (default): Entra ID for accounts and groups, Intune for devices, Outlook for email.

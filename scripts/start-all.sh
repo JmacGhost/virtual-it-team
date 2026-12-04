@@ -7,9 +7,15 @@ cd "$(dirname "$0")/.."
 # load .env when it isn't already in the environment (systemd / plain VM)
 if [ -f .env ] && [ -z "$VIT_ENV_LOADED" ]; then set -a; . ./.env; set +a; export VIT_ENV_LOADED=1; fi
 
-if [ -z "$ANTHROPIC_API_KEY" ] && [ "$CLAUDE_CODE_USE_BEDROCK" != "1" ] && [ "$CLAUDE_CODE_USE_VERTEX" != "1" ]; then
-  echo "Note: no ANTHROPIC_API_KEY and Bedrock is off. The office runs, but agents can't start until Claude can sign in (see HOSTING.md)."
-fi
+case "${VIT_AI_PROVIDER:-claude}" in
+  claude|anthropic)
+    if [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ] && [ "$CLAUDE_CODE_USE_BEDROCK" != "1" ] && [ "$CLAUDE_CODE_USE_VERTEX" != "1" ]; then
+      echo "Note: no ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN and Bedrock is off. The office runs, but agents can't start until Claude can sign in (see HOSTING.md)."
+    fi ;;
+  *)
+    echo "Agents run on ${VIT_AI_PROVIDER} (${VIT_AI_MODEL:-no VIT_AI_MODEL set}) through scripts/agent-runner.mjs."
+    node -e "import('./scripts/agent-runner.mjs').then((m) => m.providerConfig())" || echo "Note: fix the VIT_AI_* settings in .env; agents can't start until then." ;;
+esac
 
 mkdir -p data
 node scripts/install-claude-config.mjs
