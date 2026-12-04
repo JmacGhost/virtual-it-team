@@ -284,6 +284,10 @@ export function whoFrom(req) {
 // with Caddy in front) or for someone on this machine itself.
 export function settingsAllowed(req, env = process.env) {
   if (String(env.VIT_SETTINGS || '').toLowerCase() === 'off') return false;
-  if (String(env.VIT_SETTINGS || '').toLowerCase() === 'on') return true;
+  if (String(env.VIT_SETTINGS || '').toLowerCase() === 'on') {
+    // VIT_SETTINGS_USERS: the office logins that count as senior IT (comma-separated); empty = any login
+    const who = String(env.VIT_SETTINGS_USERS || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return !who.length || who.includes(whoFrom(req));
+  }
   return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress) && !req.headers['x-forwarded-for'] && !req.headers.forwarded;
 }

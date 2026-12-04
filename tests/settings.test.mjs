@@ -141,6 +141,9 @@ test('Settings open only behind the login (VIT_SETTINGS=on) or on this machine',
   assert.equal(settingsAllowed(req('127.0.0.1', { 'x-forwarded-for': '8.8.8.8' }), {}), false);
   assert.equal(settingsAllowed(req('172.18.0.3'), { VIT_SETTINGS: 'on' }), true);
   assert.equal(settingsAllowed(req('127.0.0.1'), { VIT_SETTINGS: 'off' }), false);
+  const basic = (u) => ({ authorization: 'Basic ' + Buffer.from(`${u}:pw`).toString('base64') });
+  assert.equal(settingsAllowed(req('172.18.0.3', basic('admin')), { VIT_SETTINGS: 'on', VIT_SETTINGS_USERS: 'admin, it-lead' }), true);
+  assert.equal(settingsAllowed(req('172.18.0.3', basic('maya')), { VIT_SETTINGS: 'on', VIT_SETTINGS_USERS: 'admin, it-lead' }), false);
   assert.equal(whoFrom({ headers: { authorization: 'Basic ' + Buffer.from('admin:hunter2').toString('base64') } }), 'admin');
   assert.equal(whoFrom({ headers: {} }), 'local');
 });

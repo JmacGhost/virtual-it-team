@@ -114,6 +114,11 @@ then `sudo systemctl restart caddy`.
   keep the keys in **AWS Secrets Manager** and write `.env` from it at boot.
 - Agents stay **read-only** on endpoint, network and security tools, exactly as on your Mac. Account
   locks and SSO releases still need their `*_ALLOW_*` switches and the requester's approval.
+- The office **⚙️ Settings** page changes roles, rules, MCP servers, access levels, guard rails and keys.
+  It opens only with `VIT_SETTINGS=on` (behind the login) and, with `VIT_SETTINGS_USERS`, only for those
+  logins. Keys are write-only, every save is backed up to `data/settings-backups/` and logged on a
+  "Settings change log" change record. In Docker, mount `./claude-config` and `./CLAUDE.md` so role and
+  rule edits survive a rebuild.
 - No SSH from the internet: use Session Manager, or limit port 22 to your IP.
 - Keep the VM patched: `sudo unattended-upgrades` is on by default on Ubuntu.
 

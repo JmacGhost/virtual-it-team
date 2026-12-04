@@ -137,7 +137,7 @@ const settings = createSettings({ root, sd: (process.env.SERVICEDESK_BACKEND || 
 const busyAgents = () => [...agents.values()].filter((a) => ['briefing', 'working'].includes(a.status)).map((a) => a.id);
 async function handleSettings(req, res, url) {
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  if (!settingsAllowed(req)) return send(403, { error: 'Settings open only behind the office login (VIT_SETTINGS=on) or on the server itself.' });
+  if (!settingsAllowed(req)) return send(403, { error: 'Settings are for senior IT: sign in to the office with a senior IT login (VIT_SETTINGS=on, VIT_SETTINGS_USERS), or open it on the server itself.' });
   if (req.method === 'GET' && url.pathname === '/api/settings') return send(200, { ...settings.view(), busy: busyAgents(), canRestart: fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on' });
   if (req.method !== 'POST') return send(405, { error: 'POST only' });
   // only the Settings page itself: a custom header (no cross-site form can send it) and the same origin
