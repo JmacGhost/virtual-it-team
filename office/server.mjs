@@ -4,6 +4,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createSettings, settingsAllowed, whoFrom } from './settings.mjs';
+import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -130,8 +132,51 @@ async function proxyChat(req, res, url) {
   }
 }
 
+// ⚙️ Settings for senior IT (office/settings.mjs). Only where a login protects the office, or on this machine.
+const settings = createSettings({ root, sd: (process.env.SERVICEDESK_BACKEND || 'local') === 'local' ? createLocalBackend({ dataDir: path.dirname(TICKETS), kbDir: path.join(root, 'kb') }) : null });
+const busyAgents = () => [...agents.values()].filter((a) => ['briefing', 'working'].includes(a.status)).map((a) => a.id);
+async function handleSettings(req, res, url) {
+  const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
+  if (!settingsAllowed(req)) return send(403, { error: 'Settings open only behind the office login (VIT_SETTINGS=on) or on the server itself.' });
+  if (req.method === 'GET' && url.pathname === '/api/settings') return send(200, { ...settings.view(), busy: busyAgents(), canRestart: fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on' });
+  if (req.method !== 'POST') return send(405, { error: 'POST only' });
+  // only the Settings page itself: a custom header (no cross-site form can send it) and the same origin
+  if (req.headers['x-vit-settings'] !== '1') return send(403, { error: 'missing x-vit-settings header' });
+  if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return send(403, { error: 'wrong origin' });
+  let body = '';
+  for await (const c of req) { body += c; if (body.length > 256e3) return send(413, { error: 'too big' }); }
+  const j = JSON.parse(body || '{}');
+  const by = whoFrom(req);
+  const action = url.pathname.replace('/api/settings/', '');
+  try {
+    const out = {
+      agent: () => settings.saveAgent(j.name, j, by),
+      rules: () => settings.saveTeamRules(j.text, by),
+      'server-enabled': () => settings.setServerEnabled(j.name, j.enabled, by),
+      access: () => settings.setAccess(j.server, j.agent, j.level, by),
+      'server-add': () => settings.addServer(j, by),
+      'server-remove': () => settings.removeServer(j.name, by),
+      rule: () => settings.setRule(j.key, j.value, by),
+      ai: () => settings.setAi(j, by),
+      key: () => settings.setKey(j.key, j.value, by),
+      restart: () => {
+        if (!(fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on')) return { ok: false, detail: 'Restart it yourself here: stop and start npm run office and npm run listen.' };
+        const busy = busyAgents();
+        if (busy.length && !j.force) return { ok: false, busy, detail: `Not restarting: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish.` };
+        setTimeout(() => process.exit(0), 500); // start-all.sh stops the listener too and Docker starts both again
+        return { ok: true, detail: 'Restarting the team. The office comes back in about 30 seconds.' };
+      },
+    }[action];
+    if (!out) return send(404, { error: 'unknown setting' });
+    return send(200, out());
+  } catch (e) {
+    return send(400, { error: e.message });
+  }
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+  if (url.pathname === '/api/settings' || url.pathname.startsWith('/api/settings/')) return handleSettings(req, res, url).catch((e) => { res.writeHead(500).end(String(e.message)); });
   if (url.pathname === '/chat/api/messages' || url.pathname === '/chat/api/people' || url.pathname === '/chat/api/workflow' || url.pathname === '/chat/api/ask' || (req.method === 'POST' && url.pathname === '/chat/api/send')) return proxyChat(req, res, url);
   if (req.method === 'POST' && url.pathname === '/events') {
     let body = '';
@@ -167,7 +212,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'max-age=86400' });
     return fs.createReadStream(f).pipe(res);
   }
-  const rel = url.pathname === '/' ? '3d.html' : url.pathname === '/2d' ? 'index.html' : decodeURIComponent(url.pathname);
+  const rel = url.pathname === '/' ? '3d.html' : url.pathname === '/2d' ? 'index.html' : url.pathname === '/settings' ? 'settings.html' : decodeURIComponent(url.pathname);
   const file = path.join(here, 'public', path.normalize(rel).replace(/^(\.\.[/\\])+/, ''));
   if (!file.startsWith(path.join(here, 'public')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end('Not found');
   res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': file.includes(`${path.sep}models${path.sep}`) ? 'max-age=86400' : 'no-store' });

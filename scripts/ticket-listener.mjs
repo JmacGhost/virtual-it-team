@@ -24,6 +24,7 @@ import { findTicketWork } from '../mcp/servicedesk/conversation.mjs';
 import { createGateway } from '../chat/gateway.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
 import { grants } from './access-levels.mjs';
+import { readEnv } from './connect.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
@@ -312,9 +313,31 @@ if (!ONCE && !DRY && env.CHAT_GATEWAY !== 'off') {
 }
 let checking = false;
 let again = false;
+// Settings saved in the office (guard rails, keys) land in .env: pick them up before each check, so agents
+// started from now on see them. Timers, the AI provider and the chat gateway still need a restart.
+const envFile = path.join(root, '.env');
+let envSeen = 0;
+let envBefore = null;
+// only keys whose value changed in the file are applied, so values set by Docker/compose still win otherwise
+function reloadEnv() {
+  try {
+    const st = fs.statSync(envFile);
+    if (st.mtimeMs === envSeen) return;
+    envSeen = st.mtimeMs;
+    const fresh = readEnv(fs.readFileSync(envFile, 'utf8'));
+    if (envBefore) {
+      const changed = [];
+      for (const k of Object.keys(envBefore)) if (!(k in fresh)) { delete env[k]; changed.push(k); }
+      for (const [k, v] of Object.entries(fresh)) if (envBefore[k] !== v) { env[k] = v; changed.push(k); }
+      if (changed.length) log(`Settings changed: reloaded ${changed.length} value(s) from .env`);
+    }
+    envBefore = fresh;
+  } catch { /* no .env: keep what we started with */ }
+}
 const tick = async () => {
   if (checking) { again = true; return; } // checks are quick; agents keep running in the background between checks
   checking = true;
+  reloadEnv();
   try {
     const n = await check();
     if (ONCE) {

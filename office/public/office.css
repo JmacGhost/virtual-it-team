@@ -4,7 +4,7 @@
 header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
 .logo{background:linear-gradient(135deg,#4cc3ff,#8f7cff);color:#0d1117;font-weight:800;border-radius:6px;padding:2px 6px;font-size:12px}
 .sub{color:var(--muted);margin-left:6px}.pill{margin-left:8px;font-size:12px;padding:2px 8px;border-radius:99px;background:#1f2a37;color:var(--muted)}.pill.on{color:var(--done)}
-nav button,dialog button{background:#1c2530;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}nav button:hover{border-color:#3a4b60}
+nav button,nav .btn,dialog button{text-decoration:none;font:inherit;background:#1c2530;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}nav button:hover,nav .btn:hover{border-color:#3a4b60}
 main{flex:1;display:grid;grid-template-columns:280px 1fr 280px;min-height:0}
 aside{background:var(--panel);overflow:auto;padding:12px}#feedPanel{border-right:1px solid var(--line)}#teamPanel{border-left:1px solid var(--line)}
 h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}

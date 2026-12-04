@@ -1,0 +1,146 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createSettings, settingsAllowed, whoFrom, RULES } from '../office/settings.mjs';
+import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
+import { readEnv } from '../scripts/connect.mjs';
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SECRET_VALUE = 'sk-test-DO-NOT-ECHO-1234567890';
+
+// a throwaway copy of the team's config, so the tests never touch the real files
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-settings-'));
+  for (const rel of ['config', 'claude-config/dot-claude/agents']) fs.cpSync(path.join(repo, rel), path.join(root, rel), { recursive: true });
+  for (const rel of ['claude-config/mcp.json', 'CLAUDE.md', '.env.example']) fs.copyFileSync(path.join(repo, rel), path.join(root, rel));
+  fs.writeFileSync(path.join(root, '.env'), `VIT_AI_PROVIDER=claude\nOPENAI_API_KEY=${SECRET_VALUE}\nVIT_ADMIN_PASSWORD_HASH='$2a$14$abc'\nM365_ALLOW_ACCOUNT_DISABLE=false\n`);
+  const dataDir = path.join(root, 'data');
+  const sd = createLocalBackend({ dataDir, kbDir: path.join(root, 'kb') });
+  let installs = 0;
+  const s = createSettings({ root, sd, install: () => { installs += 1; return { ok: true, output: 'installed' }; } });
+  return { root, sd, s, installs: () => installs, env: () => readEnv(fs.readFileSync(path.join(root, '.env'), 'utf8')) };
+}
+const backups = (root) => { const d = path.join(root, 'data/settings-backups'); return fs.existsSync(d) ? fs.readdirSync(d, { recursive: true }).map(String) : []; };
+const audit = (root) => fs.readFileSync(path.join(root, 'data/settings-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+
+test('the view lists agents, servers, rules and keys, and never carries a secret value', () => {
+  const { s } = fixture();
+  const v = s.view();
+  assert.ok(v.agents.length > 3 && v.agents.every((a) => a.name && typeof a.body === 'string'));
+  assert.ok(v.servers.some((x) => x.builtIn) && v.servers.some((x) => !x.builtIn));
+  assert.equal(v.rules.length, RULES.length);
+  const key = v.keys.find((k) => k.key === 'OPENAI_API_KEY');
+  assert.deepEqual(Object.keys(key).sort(), ['help', 'key', 'set']);
+  assert.equal(key.set, true);
+  assert.ok(!v.keys.some((k) => k.key === 'VIT_ADMIN_PASSWORD_HASH'), 'the office login hash is not a key here');
+  assert.ok(!JSON.stringify(v).includes(SECRET_VALUE));
+  assert.ok(!JSON.stringify(v).includes('$2a$14$abc'));
+});
+
+test('saving a role backs it up, reinstalls the agents and logs who did it on the change record', () => {
+  const { root, s, sd, installs } = fixture();
+  const name = s.view().agents[0].name;
+  const before = fs.readFileSync(path.join(root, `claude-config/dot-claude/agents/${name}.md`), 'utf8');
+  const r = s.saveAgent(name, { description: 'Handles the test queue', model: 'sonnet', body: 'You are a test agent. Do only what the ticket asks and nothing else.' }, 'admin');
+  const after = fs.readFileSync(path.join(root, `claude-config/dot-claude/agents/${name}.md`), 'utf8');
+  assert.match(after, /^---\n[\s\S]*description: Handles the test queue[\s\S]*model: sonnet[\s\S]*\n---\n/);
+  assert.match(after, /You are a test agent/);
+  assert.match(after, /^name: /m, 'the rest of the header (name, tools) is kept');
+  assert.equal(installs(), 1);
+  const saved = backups(root).find((f) => f.endsWith(`${name}.md`));
+  assert.ok(saved, 'old role backed up');
+  assert.equal(fs.readFileSync(path.join(root, 'data/settings-backups', saved), 'utf8'), before);
+  assert.equal(audit(root).at(-1).by, 'admin');
+  const t = sd.getTicket(r.ticket);
+  assert.equal(t.status, 'closed');
+  assert.ok(t.comments.some((c) => c.body.includes(`admin: updated the ${name} role`) && c.visibility === 'internal'));
+  // the second change goes on the same change record
+  const r2 = s.saveTeamRules(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8') + '\n- Test rule added from Settings.\n', 'admin');
+  assert.equal(r2.ticket, r.ticket);
+  assert.match(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), /Test rule added from Settings/);
+});
+
+test('bad input is refused and changes nothing', () => {
+  const { root, s } = fixture();
+  assert.throws(() => s.saveAgent('../../etc/passwd', { body: 'x'.repeat(40) }, 'admin'), /No agent/);
+  assert.throws(() => s.saveAgent(s.view().agents[0].name, { body: 'short' }, 'admin'), /empty/);
+  assert.throws(() => s.saveTeamRules('', 'admin'), /empty/);
+  assert.throws(() => s.setRule('PATH', '/tmp', 'admin'), /can't be changed/);
+  assert.throws(() => s.setRule('VIT_LISTEN_MAX_PARALLEL', '3; rm -rf /', 'admin'), /whole number/);
+  assert.throws(() => s.setRule('VIT_SIMULATE', 'maybe', 'admin'), /pick one/);
+  assert.throws(() => s.setAi({ provider: 'skynet' }, 'admin'), /Provider must be/);
+  assert.throws(() => s.setAi({ provider: 'openai', baseUrl: 'file:///etc' }, 'admin'), /base URL/);
+  assert.throws(() => s.setKey('VIT_ADMIN_PASSWORD_HASH', 'x', 'admin'), /can't be set|isn't a key/);
+  assert.throws(() => s.setKey('PATH', 'x', 'admin'), /isn't a key/);
+  assert.throws(() => s.setKey('OPENAI_API_KEY', 'a\nEVIL=1', 'admin'), /one line/);
+  assert.throws(() => s.removeServer(Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'config/extra-mcp-servers.json'))).servers)[0], 'admin'), /standard servers/);
+  assert.equal(backups(root).length, 0);
+});
+
+test('guard rails and the AI engine are written to .env (mode 600) without losing other values', () => {
+  const { root, s, env } = fixture();
+  const r = s.setRule('M365_ALLOW_ACCOUNT_DISABLE', 'true', 'admin');
+  assert.equal(r.restart, false);
+  assert.equal(env().M365_ALLOW_ACCOUNT_DISABLE, 'true');
+  assert.equal(s.setRule('VIT_LISTEN_INTERVAL_SEC', '30', 'admin').restart, true);
+  const ai = s.setAi({ provider: 'gemini', model: 'gemini-2.5-pro' }, 'admin');
+  assert.equal(ai.restart, true);
+  assert.equal(env().VIT_AI_PROVIDER, 'gemini');
+  assert.equal(env().OPENAI_API_KEY, SECRET_VALUE, 'other values kept');
+  assert.equal(fs.statSync(path.join(root, '.env')).mode & 0o777, 0o600);
+  const envBackup = backups(root).find((f) => f.endsWith('.env'));
+  assert.equal(fs.statSync(path.join(root, 'data/settings-backups', envBackup)).mode & 0o777, 0o600);
+});
+
+test('keys are write-only: replaced in .env, never returned, never written to the log', () => {
+  const { root, s, sd, env } = fixture();
+  const r = s.setKey('GEMINI_API_KEY', 'AIza-new-secret-value', 'admin');
+  assert.equal(env().GEMINI_API_KEY, 'AIza-new-secret-value');
+  assert.ok(!JSON.stringify(r).includes('AIza-new-secret-value'));
+  assert.ok(!fs.readFileSync(path.join(root, 'data/settings-audit.jsonl'), 'utf8').includes('AIza'));
+  assert.ok(!JSON.stringify(sd.getTicket(r.ticket)).includes('AIza'));
+  assert.equal(s.view().keys.find((k) => k.key === 'GEMINI_API_KEY').set, true);
+});
+
+test('MCP servers: switch off, change an agent\'s level, add your own and remove it', () => {
+  const { root, s } = fixture();
+  const extras = () => JSON.parse(fs.readFileSync(path.join(root, 'config/extra-mcp-servers.json'), 'utf8')).servers;
+  const [name, server] = Object.entries(extras()).find(([, x]) => x.access);
+  s.setServerEnabled(name, false, 'admin');
+  assert.equal(extras()[name].enabled, false);
+  const agent = s.view().agents.find((a) => a.name !== 'main').name;
+  s.setAccess(name, agent, 'viewer', 'admin');
+  assert.equal(extras()[name].access[agent], 'viewer');
+  s.setAccess(name, agent, 'none', 'admin');
+  assert.equal(extras()[name].access?.[agent], undefined);
+  assert.ok(server);
+
+  const role = s.view().roles[0];
+  const added = s.addServer({ name: 'Test Desk', vendor: 'TestDesk', command: 'npx -y @testdesk/mcp', roles: [role.id], keys: [{ key: 'TESTDESK_API_KEY', value: 'td-secret-123' }] }, 'admin');
+  assert.equal(added.name, 'test-desk');
+  assert.ok(extras()['test-desk'].added);
+  assert.equal(readEnv(fs.readFileSync(path.join(root, '.env'), 'utf8')).TESTDESK_API_KEY, 'td-secret-123');
+  assert.ok(!fs.readFileSync(path.join(root, 'config/extra-mcp-servers.json'), 'utf8').includes('td-secret-123'), 'the key stays in .env');
+  assert.ok(!fs.readFileSync(path.join(root, 'data/settings-audit.jsonl'), 'utf8').includes('td-secret-123'));
+  const v = s.view().servers.find((x) => x.name === 'test-desk');
+  assert.equal(v.removable, true);
+  assert.deepEqual(v.keys, [{ key: 'TESTDESK_API_KEY', set: true }]);
+  s.removeServer('test-desk', 'admin');
+  assert.equal(extras()['test-desk'], undefined);
+  const conns = JSON.parse(fs.readFileSync(path.join(root, 'config/connections.json'), 'utf8'));
+  assert.ok(!conns.roles.some((r) => (r.connections || []).some((c) => c.mcp === 'test-desk')));
+});
+
+test('Settings open only behind the login (VIT_SETTINGS=on) or on this machine', () => {
+  const req = (addr, headers = {}) => ({ socket: { remoteAddress: addr }, headers });
+  assert.equal(settingsAllowed(req('127.0.0.1'), {}), true);
+  assert.equal(settingsAllowed(req('192.168.5.20'), {}), false);
+  assert.equal(settingsAllowed(req('127.0.0.1', { 'x-forwarded-for': '8.8.8.8' }), {}), false);
+  assert.equal(settingsAllowed(req('172.18.0.3'), { VIT_SETTINGS: 'on' }), true);
+  assert.equal(settingsAllowed(req('127.0.0.1'), { VIT_SETTINGS: 'off' }), false);
+  assert.equal(whoFrom({ headers: { authorization: 'Basic ' + Buffer.from('admin:hunter2').toString('base64') } }), 'admin');
+  assert.equal(whoFrom({ headers: {} }), 'local');
+});

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Virtual IT Team — Settings</title>
+<style>
+/* Settings for senior IT, in the office's own colours (dark navy glass, blue→violet logo). */
+:root{--bg:#0b1220;--panel:rgba(255,255,255,.04);--line:rgba(255,255,255,.09);--text:#eef2f7;--muted:#a3afbf;--accent:#4cc3ff;--violet:#a78bfa;--ok:#3fcf8e;--warn:#f5b942;--bad:#ff5c5c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px max(4vw,14px);background:rgba(11,18,32,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.logo{background:linear-gradient(135deg,#4cc3ff,#a78bfa);color:#0b1220;font-weight:800;border-radius:6px;padding:2px 6px;font-size:12px}
+header h1{font-size:17px;margin:0 auto 0 0}
+a.back{color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
+nav.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:12px max(4vw,14px) 0}
+nav.tabs button{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:40px}
+nav.tabs button.on{color:#0b1220;background:var(--accent);border-color:var(--accent);font-weight:600}
+main{padding:16px max(4vw,14px) 60px;max-width:1240px}
+section[hidden]{display:none}
+h2{font-size:22px;margin:4px 0 6px}
+p.lead{color:var(--muted);margin:0 0 16px;max-width:75ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 4px;font-size:16px}
+.muted{color:var(--muted)}.small{font-size:13px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;background:#0f1a2e;color:var(--text);border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:9px 10px;font:inherit;font-size:16px}
+textarea{min-height:260px;font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.go{background:var(--accent);color:#0b1220;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer;min-height:44px}
+button.plain{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer;min-height:40px}
+button.danger{border-color:rgba(255,92,92,.5);color:#ffb3b3}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.pill{display:inline-block;font-size:12px;border-radius:99px;padding:2px 9px;background:rgba(255,255,255,.08);color:var(--muted);white-space:nowrap}
+.pill.ok{color:var(--ok)}.pill.off{color:var(--warn)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--muted);font-weight:500;font-size:12.5px}
+td select{min-width:104px;padding:6px;font-size:14px}
+th.sticky,td.sticky{position:sticky;left:0;background:#0d1628}
+details summary{cursor:pointer;color:var(--accent);margin-top:8px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#14213a;border:1px solid var(--line);border-radius:10px;padding:10px 14px;max-width:min(680px,92vw);z-index:9;box-shadow:0 10px 30px rgba(0,0,0,.4);white-space:pre-wrap}
+#toast.bad{border-color:var(--bad)}#toast[hidden]{display:none}
+.switch{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.rulegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.banner{border:1px solid rgba(245,185,66,.4);background:rgba(245,185,66,.08);border-radius:10px;padding:10px 12px;margin-bottom:14px}
+.banner[hidden]{display:none}
+@media(max-width:600px){header h1{font-size:15px}textarea{min-height:200px}}
+@media(prefers-reduced-motion:no-preference){#toast{transition:opacity .2s}}
+</style>
+</head>
+<body>
+<header><span class="logo">VIT</span><h1>⚙️ Settings <span class="muted small">for senior IT</span></h1><a class="back" href="/">← Back to the office</a></header>
+<nav class="tabs" role="tablist">
+  <button data-tab="roles" class="on" role="tab">Roles</button>
+  <button data-tab="rules" role="tab">Team rules</button>
+  <button data-tab="mcp" role="tab">MCP servers</button>
+  <button data-tab="access" role="tab">Access levels</button>
+  <button data-tab="guards" role="tab">Guard rails</button>
+  <button data-tab="ai" role="tab">AI engine</button>
+  <button data-tab="keys" role="tab">Keys</button>
+</nav>
+<main>
+  <div id="restartBanner" class="banner" hidden><b>Some changes need a restart.</b> <span id="restartWhy"></span> <button class="plain" id="restartBtn">Restart the team when idle</button></div>
+  <p id="loadMsg" class="muted">Loading settings…</p>
+
+  <section id="roles" role="tabpanel">
+    <h2>Roles</h2>
+    <p class="lead">Each agent's job, model and instructions. Saving backs up the old version and reinstalls the agents; work already running finishes on the old role.</p>
+    <label for="roleSel">Agent</label><select id="roleSel"></select>
+    <div class="card" style="margin-top:12px">
+      <label for="roleDesc">What this agent does (one line, used to route work to it)</label><input id="roleDesc">
+      <div class="row"><div><label for="roleModel">Model</label><select id="roleModel"></select></div><div><label for="roleEffort">Effort</label><select id="roleEffort"></select></div></div>
+      <label for="roleBody">Instructions</label><textarea id="roleBody" spellcheck="false"></textarea>
+      <p class="small muted">Tools: <span id="roleTools"></span>. Tools come from Access levels, so they aren't edited here.</p>
+      <button class="go" id="roleSave">Save role</button>
+    </div>
+  </section>
+
+  <section id="rules" role="tabpanel" hidden>
+    <h2>Team rules</h2>
+    <p class="lead">The rules every agent follows (CLAUDE.md): how work flows, what needs senior IT, what agents may never do.</p>
+    <textarea id="rulesText" spellcheck="false" style="min-height:420px"></textarea>
+    <p><button class="go" id="rulesSave">Save team rules</button></p>
+  </section>
+
+  <section id="mcp" role="tabpanel" hidden>
+    <h2>MCP servers</h2>
+    <p class="lead">The tools the agents can reach. Switch vendors' servers on or off, or add your own. Who gets which tools is under Access levels.</p>
+    <div id="serverList"></div>
+    <details class="card"><summary>➕ Add your own MCP server</summary>
+      <div class="row">
+        <div><label for="addName">Short name</label><input id="addName" placeholder="e.g. freshservice"></div>
+        <div><label for="addVendor">Vendor / product</label><input id="addVendor" placeholder="e.g. Freshservice"></div>
+      </div>
+      <label for="addWhere">Command that starts it, or its https URL</label><input id="addWhere" placeholder="npx -y @vendor/mcp-server   or   https://mcp.vendor.com/mcp">
+      <label>Which roles get it</label><div id="addRoles" class="row small"></div>
+      <label for="addKeyName">Key it needs (optional)</label>
+      <div class="row"><input id="addKeyName" placeholder="VENDOR_API_KEY"><input id="addKeyVal" type="password" placeholder="paste the key (saved, never shown)" autocomplete="off"></div>
+      <label class="small"><input type="checkbox" id="addOauth" style="width:auto"> Signs in through the browser (OAuth)</label>
+      <p><button class="go" id="addServer">Add server</button></p>
+      <p class="small muted">New servers give their agents no tools until the read-only ones are listed, so nothing can change through them by accident.</p>
+    </details>
+  </section>
+
+  <section id="access" role="tabpanel" hidden>
+    <h2>Access levels</h2>
+    <p class="lead">Each agent's level on each vendor server: <b>Viewer</b> reads, <b>Editor</b> reads and updates, <b>Lead</b> gets every tool listed for the server, <b>none</b> = no access. Built-in servers follow each role's own tool list.</p>
+    <div class="scroll"><table id="accessTable"></table></div>
+  </section>
+
+  <section id="guards" role="tabpanel" hidden>
+    <h2>Guard rails</h2>
+    <p class="lead">Switches in .env that limit what agents may do and who approves. They apply from the next check; a few need a restart (marked).</p>
+    <div id="ruleList" class="rulegrid"></div>
+  </section>
+
+  <section id="ai" role="tabpanel" hidden>
+    <h2>AI engine</h2>
+    <p class="lead">Which AI runs the agents. Claude uses Claude Code; the others need an API key (set under Keys as VIT_AI_API_KEY).</p>
+    <div class="card">
+      <div class="row">
+        <div><label for="aiProv">Provider</label><select id="aiProv"></select></div>
+        <div><label for="aiModel">Model (Azure: deployment name)</label><input id="aiModel"></div>
+        <div><label for="aiFast">Cheaper model for triage (optional)</label><input id="aiFast"></div>
+        <div><label for="aiBase">Base URL (Azure or a self-hosted server)</label><input id="aiBase" placeholder="https://…"></div>
+      </div>
+      <p id="aiStatus" class="small"></p>
+      <button class="go" id="aiSave">Save AI engine</button>
+    </div>
+  </section>
+
+  <section id="keys" role="tabpanel" hidden>
+    <h2>Keys</h2>
+    <p class="lead">API keys and tokens in .env. Values are never shown or sent back to this page: you can only see whether one is set, and replace it.</p>
+    <div class="scroll"><table id="keyTable"></table></div>
+  </section>
+</main>
+<div id="toast" role="status" hidden></div>
+<script src="/settings.js"></script>
+</body>
+</html>
