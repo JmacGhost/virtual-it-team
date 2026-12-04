@@ -67,14 +67,21 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     const dest = path.join(files.backups, stamp(), path.relative(root, file));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(file, dest);
-    if (file === files.env) fs.chmodSync(dest, 0o600);
+    if (file === files.env) try { fs.chmodSync(dest, 0o600); } catch { /* some shares ignore modes */ }
   }
   function write(file, text) {
     backup(file);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const tmp = file + '.tmp';
     fs.writeFileSync(tmp, text, file === files.env ? { mode: 0o600 } : undefined);
-    fs.renameSync(tmp, file);
+    try {
+      fs.renameSync(tmp, file);
+    } catch (e) {
+      // a file bind-mounted on its own (Docker: ./.env, ./CLAUDE.md) can't be replaced, only rewritten
+      if (!['EBUSY', 'EXDEV', 'EPERM'].includes(e.code)) throw e;
+      fs.writeFileSync(file, text);
+      fs.rmSync(tmp, { force: true });
+    }
   }
   const writeEnv = (updates) => write(files.env, updateEnv(read(files.env), updates));
 

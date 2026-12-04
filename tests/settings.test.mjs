@@ -144,3 +144,11 @@ test('Settings open only behind the login (VIT_SETTINGS=on) or on this machine',
   assert.equal(whoFrom({ headers: { authorization: 'Basic ' + Buffer.from('admin:hunter2').toString('base64') } }), 'admin');
   assert.equal(whoFrom({ headers: {} }), 'local');
 });
+
+test('a .env mounted on its own (Docker) is rewritten in place when it cannot be replaced', () => {
+  const { s, env } = fixture();
+  const rename = fs.renameSync;
+  fs.renameSync = () => { const e = new Error('busy'); e.code = 'EBUSY'; throw e; };
+  try { s.setRule('VIT_SIMULATE', 'on', 'admin'); } finally { fs.renameSync = rename; }
+  assert.equal(env().VIT_SIMULATE, 'on');
+});
