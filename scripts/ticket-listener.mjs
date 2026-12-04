@@ -23,6 +23,7 @@ import { createJiraBackend } from '../mcp/servicedesk/backends/jira.mjs';
 import { findTicketWork } from '../mcp/servicedesk/conversation.mjs';
 import { createGateway } from '../chat/gateway.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
+import { grants } from './access-levels.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
@@ -60,15 +61,15 @@ async function newJiraTickets() {
 
 // ---- running an agent ----
 let running = 0;
-// Vendors' own MCP servers (config/extra-mcp-servers.json): only their listed read-only tools are allowed.
-function extraTools() {
+// Vendors' own MCP servers (config/extra-mcp-servers.json): each agent gets only the tools for its access level.
+function extraTools(agent) {
   try {
     const x = JSON.parse(fs.readFileSync(path.join(root, 'config/extra-mcp-servers.json'), 'utf8')).servers || {};
-    return Object.entries(x).filter(([, s]) => s.enabled).flatMap(([n, s]) => (s.allow === '*' ? [`mcp__${n}`] : (s.allow || []).map((t) => `mcp__${n}__${t}`)));
+    return (grants(x)[agent] || []).map((t) => t.replace(/__\*$/, ''));
   } catch { return []; }
 }
 function runClaude(label, agent, prompt, effort) {
-  const cmd = ['-p', prompt, '--agent', agent, '--allowedTools', 'mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'];
+  const cmd = ['-p', prompt, '--agent', agent, '--allowedTools', 'mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(agent), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'];
   if (effort) cmd.push('--effort', effort);
   if (DRY) { log(`[dry-run] would start ${agent}: ${label}`); return Promise.resolve(0); }
   running++;

@@ -128,6 +128,37 @@ New SSO apps go **test first**: the agent sets up the hidden `-test` copy with a
 renamed `<co>-<app>` and given to its groups. The agent flags any existing names that don't match (`naming_audit`)
 and puts the renames to senior IT; it never renames anything itself.
 
+## Access levels: Lead, Editor, Viewer
+
+Not every agent needs full access to every connection. Each vendor MCP server in
+`config/extra-mcp-servers.json` can give each agent a level:
+
+| Level | Gets | Example on Jira |
+|---|---|---|
+| **Lead** | every tool listed for the server | Help Desk Lead creates issues and links |
+| **Editor** | read tools plus updates | Help Desk Tech comments, edits fields, moves status |
+| **Viewer** | read and search only | Security Analyst watches tickets |
+
+```json
+"atlassian": {
+  "access": { "help-desk-lead": "lead", "help-desk-tech": "editor", "security-analyst": "viewer" },
+  "tools": { "viewer": ["getJiraIssue", "searchJiraIssuesUsingJql"], "editor": ["addCommentToJiraIssue", "transitionJiraIssue"], "lead": ["createJiraIssue"] }
+}
+```
+
+Each level adds to the one below it, and an agent not in `access` gets nothing from that server. The
+installer and the ticket listener give every agent only the tools for its own level.
+
+| Task | Command |
+|---|---|
+| See everyone's level | `npm run access` (`-- --all` includes servers that are off) |
+| Change one | `npm run access -- set atlassian help-desk-tech viewer` (`viewer`, `editor`, `lead` or `none`) |
+| Apply it | `npm run install-config`, or restart the team |
+
+Servers that still use `agents` + `allow` keep working: every listed agent is a Viewer. The first
+`npm run access -- set` on such a server moves it over to levels. For real enforcement, give a Lead
+connection its own, stronger service account and keep the shared one read-only where the vendor allows it.
+
 ## Microsoft 365 or Okta + Google
 Set `VIT_IDENTITY_PROVIDER` in `.env`, then run `npm run install-config`:
 - `microsoft` (default): Entra ID for accounts and groups, Intune for devices, Outlook for email.

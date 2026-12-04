@@ -13,6 +13,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { agentAccess, toolsForLevel } from './access-levels.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -60,7 +61,7 @@ export function connStatus(c, env, extras) {
     if (!s?.enabled) return 'off';
     if (!filled(s)) return 'needs URL/command';
     if (vars.some((v) => !v.optional && !given(v.key))) return 'on, keys missing';
-    return s.allow === '*' || (s.allow || []).length ? 'on' : 'on, no tools allowed yet';
+    return Object.values(agentAccess(s)).some((l) => toolsForLevel(s, l).length) ? 'on' : 'on, no tools allowed yet';
   }
   if (c.kind === 'setting') return have ? 'set' : (vars.length ? 'defaults' : 'built in');
   const needed = vars.filter((v) => !v.optional);
@@ -104,7 +105,7 @@ export function docMarkdown(roles, extras) {
       L.push(`### ${c.name}`, '', `*${tags}*. ${c.for}`, '');
       if (c.vars?.length) { L.push('| In `.env` | What to paste |', '|---|---|'); for (const v of c.vars) L.push(`| \`${v.key}\` | ${v.label}${v.choices ? `: ${v.choices.map((o) => `\`${o.value}\` = ${o.label}`).join(', or ')}` : ''}${v.secret ? ' (secret)' : ''}${v.optional ? ' (optional)' : ''} |`); L.push(''); }
       if (c.mode) L.push(`Switch on: \`${c.mode.key}=${c.mode.live}\` (the connect script does this).`, '');
-      if (s) L.push(`MCP server \`${c.mcp}\` in \`config/extra-mcp-servers.json\`${s.docs ? ` · docs: ${s.docs}` : ''}. Agents: ${(s.agents || []).map((a) => `\`${a}\``).join(', ')}. ${s.allow === '*' ? 'All its tools (read-only scopes only).' : 'Only the tools listed in `allow`.'}`, '');
+      if (s) L.push(`MCP server \`${c.mcp}\` in \`config/extra-mcp-servers.json\`${s.docs ? ` · docs: ${s.docs}` : ''}. Agents: ${Object.entries(agentAccess(s)).map(([a, l]) => `\`${a}\`${s.access ? ` (${l})` : ''}`).join(', ')}. ${s.access ? 'Each agent gets the tools for its level: Viewer reads, Editor also updates, Lead gets every listed tool (`npm run access`).' : s.allow === '*' ? 'All its tools (read-only scopes only).' : 'Only the tools listed in `allow`.'}`, '');
       if (c.getIt?.length) { L.push('Where to get it:'); c.getIt.forEach((g, i) => L.push(`${i + 1}. ${g}`)); L.push(''); }
     }
   }
@@ -193,9 +194,10 @@ async function toolsFlow(name, ctx) {
   const safe = pickReadOnly(tools);
   console.log(`\n${tools.length} tool(s). Read-only ones are marked ✓ and suggested:`);
   for (const t of tools) console.log(`  ${safe.includes(t.name) ? '✓' : ' '} ${t.name}${t.description ? `  ${t.description}` : ''}`);
-  const ans = await ctx.ask(`\nGive the agents (${(s.agents || []).join(', ')}) the ✓ tools? [Y/n, or type the names you want, comma separated] `);
+  const ans = await ctx.ask(`\nGive the agents (${Object.keys(agentAccess(s)).join(', ')}) the ✓ tools${s.access ? ' as their Viewer (read-only) level' : ''}? [Y/n, or type the names you want, comma separated] `);
   const chosen = !ans || /^y/i.test(ans) ? safe : /^n/i.test(ans) ? [] : ans.split(',').map((x) => x.trim()).filter((x) => tools.some((t) => t.name === x));
-  s.allow = chosen; ctx.extrasChanged = true;
+  if (s.access) s.tools = { ...(s.tools || {}), viewer: chosen }; else s.allow = chosen;
+  ctx.extrasChanged = true;
   console.log(`${name}: ${chosen.length} tool(s) allowed.`);
   return true;
 }
@@ -302,7 +304,7 @@ async function walkRole(r, ctx) {
       }
       if (!filled(s)) { console.log('  Left off: it still needs its URL or command.'); continue; }
       s.enabled = true; ctx.extrasChanged = true;
-      if (s.allow !== '*' && !(s.allow || []).length) console.log(`  On. Next: start claude, ask "list the ${c.mcp} MCP tools", and copy the read-only ones into allow for ${c.mcp} in config/extra-mcp-servers.json. Until then no agent can use it.`);
+      if (!Object.values(agentAccess(s)).some((l) => toolsForLevel(s, l).length)) console.log(`  On. Next: start claude, ask "list the ${c.mcp} MCP tools", and copy the read-only ones into allow for ${c.mcp} in config/extra-mcp-servers.json. Until then no agent can use it.`);
       if (s.auth && /oauth|sso/i.test(s.auth)) console.log('  Sign in once: start claude and run /mcp.');
     }
   }

@@ -36,7 +36,7 @@ const reg = (name, description, inputSchema, fn) => server.registerTool(name, { 
 reg('security_status', 'What the security team can see: alert sources seen this week, Slack/Teams alert channels configured, endpoint and network data (live or simulated), and extra vendor MCP servers.', {}, () => ({
   alerts: alerts.stats(), alert_channels: (env.SECURITY_ALERT_WEBHOOKS || '').split(',').filter(Boolean).map((u) => { try { return new URL(u).host; } catch { return 'invalid'; } }),
   endpoints: endpoints.mode, network: network.mode,
-  extra_mcp_servers: Object.entries(readJson(path.join(opts.configDir, 'extra-mcp-servers.json'), { servers: {} }).servers || {}).filter(([, s]) => s.enabled && (s.agents || []).some((a) => /security/.test(a))).map(([k, s]) => ({ name: k, vendor: s.vendor })),
+  extra_mcp_servers: Object.entries(readJson(path.join(opts.configDir, 'extra-mcp-servers.json'), { servers: {} }).servers || {}).filter(([, s]) => s.enabled && Object.keys(s.access || {}).concat(s.agents || []).some((a) => /security/.test(a))).map(([k, s]) => ({ name: k, vendor: s.vendor })),
 }));
 reg('security_alerts', 'List security alerts (newest first), optionally by state: new, investigating, true_positive, false_positive, benign, closed.', { state: z.string().optional(), since: z.string().optional(), limit: z.number().int().max(200).default(50) }, (a) => alerts.list(a));
 reg('security_alert', 'One alert with its full details, by alert id (SA-...) or ticket id.', { id: z.string() }, ({ id }) => alerts.get(id));

@@ -237,7 +237,7 @@ Where to get it:
 
 *MCP · optional*. Extra Jira and Confluence search for the Help Desk. The built-in Jira connection above already covers tickets.
 
-MCP server `atlassian` in `config/extra-mcp-servers.json` · docs: https://github.com/atlassian/atlassian-mcp-server. Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`. Only the tools listed in `allow`.
+MCP server `atlassian` in `config/extra-mcp-servers.json` · docs: https://github.com/atlassian/atlassian-mcp-server. Agents: `help-desk-lead` (lead), `help-desk-triage` (editor), `help-desk-tech` (editor), `help-desk-access-manager` (editor), `incident-manager` (editor), `security-analyst` (viewer), `head-of-security` (viewer). Each agent gets the tools for its level: Viewer reads, Editor also updates, Lead gets every listed tool (`npm run access`).
 
 Where to get it:
 1. Nothing to paste: run /mcp in claude once and sign in with Atlassian.
