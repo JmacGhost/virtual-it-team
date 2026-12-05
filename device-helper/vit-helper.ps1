@@ -25,7 +25,9 @@ function Report($status, $output) { Api '/device/result' @{ id = $Dev.id; key = 
 # the person decides: no answer in 10 minutes counts as no (6 = Yes)
 $msg = "IT support ($($Job.ticket)) would like to run this on your PC:`n`n$($Job.name)`n$($Job.what)"
 if ($Job.reason) { $msg += "`n`nWhy: $($Job.reason)" }
-$answer = (New-Object -ComObject WScript.Shell).Popup($msg, 600, 'IT support', 4 + 32 + 4096)
+# a pop-up that couldn't be shown is not the person saying no
+try { $answer = (New-Object -ComObject WScript.Shell).Popup($msg, 600, 'IT support', 4 + 32 + 4096) }
+catch { Report 'failed' "The pop-up could not be shown, so nothing was run: $($_.Exception.Message)"; exit 0 }
 if ($answer -ne 6) { Report 'declined' ''; exit 0 }
 
 function Stop-App($names) { foreach ($n in $names) { Get-Process -Name $n -ErrorAction SilentlyContinue | Stop-Process -Force } ; Start-Sleep 3 }

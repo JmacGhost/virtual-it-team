@@ -37,7 +37,7 @@ $NAME
 $WHAT
 ${REASON:+
 Why: $REASON}"
-ANSWER="$(osascript - "$MSG" <<'AS' 2>/dev/null
+ANSWER="$(osascript - "$MSG" 2>"$STATE/popup.err" <<'AS'
 on run argv
   display dialog (item 1 of argv) with title "IT support" buttons {"Not now", "Yes, go ahead"} default button "Yes, go ahead" giving up after 600
   if gave up of result then return "no"
@@ -46,7 +46,12 @@ on run argv
 end run
 AS
 )"
-[ "$ANSWER" = "yes" ] || { report declined ""; exit 0; }
+# a pop-up that couldn't be shown (nobody signed in, screen locked, blocked) is not the person saying no
+case "$ANSWER" in
+  yes) ;;
+  no) report declined ""; exit 0 ;;
+  *) report failed "The pop-up could not be shown, so nothing was run: $(head -c 500 "$STATE/popup.err")"; exit 0 ;;
+esac
 
 quit_app() { osascript -e "tell application \"$1\" to quit" 2>/dev/null; sleep 3; pkill -x "$1" 2>/dev/null; true; }
 backup() { [ -e "$1" ] || { echo "Nothing at $1"; return 0; }; mkdir -p "$BACKUP" && mv "$1" "$BACKUP/" && echo "Moved $1 to $BACKUP"; }
