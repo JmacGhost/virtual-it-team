@@ -112,6 +112,11 @@
         <td><div class="keys">${s.keys?.length ? s.keys.map((k) => tag(k.set ? 'ok' : 'warn', `${k.key} ${k.set ? 'set' : 'not set'}`)).join('') : '<span class="sub">None</span>'}</div></td>
         <td>${s.builtIn ? tag('ok', 'On') : `<label class="switch"><input type="checkbox" data-toggle="${esc(s.name)}"${s.enabled ? ' checked' : ''} aria-label="${esc(s.name)} on"><i></i></label>`}</td>
         <td class="end">${s.removable ? `<button class="btn danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</td></tr>`).join('');
+    $('deviceEnrol').textContent = S.deviceEnrolSet ? 'Enrolment token set' : 'Enrolment off: set VIT_DEVICE_ENROL_TOKEN under Keys';
+    $('fixList').innerHTML = (S.deviceFixes || []).map((f) => `
+      <tr><td><b>${esc(f.name)}</b><span class="where">${esc(f.what)}</span></td>
+        <td>${f.platforms.map((p) => tag('info', p === 'mac' ? 'Mac' : 'Windows')).join(' ')}</td>
+        <td><label class="switch"><input type="checkbox" data-fix="${esc(f.id)}"${f.enabled ? ' checked' : ''} aria-label="${esc(f.name)} on"><i></i></label></td></tr>`).join('');
     const picked = new Set([...document.querySelectorAll('#addRoles input:checked')].map((x) => x.value));
     $('addRoles').innerHTML = S.roles.map((r) => `<label><input type="checkbox" value="${esc(r.id)}"${picked.has(r.id) ? ' checked' : ''}> ${esc(r.name)}</label>`).join('');
   }
@@ -281,6 +286,9 @@
   });
   $('serverList').addEventListener('change', (e) => {
     const t = e.target.closest('input[data-toggle]'); if (t) post('server-enabled', { name: t.dataset.toggle, enabled: t.checked });
+  });
+  $('fixList').addEventListener('change', (e) => {
+    const t = e.target.closest('input[data-fix]'); if (t) post('device-fix', { id: t.dataset.fix, enabled: t.checked });
   });
   $('roleSave').addEventListener('click', () => post('agent', { name: $('roleSel').value, description: $('roleDesc').value, model: $('roleModel').value, effort: $('roleEffort').value || undefined, body: $('roleBody').value }));
   $('addRole').addEventListener('click', async () => {

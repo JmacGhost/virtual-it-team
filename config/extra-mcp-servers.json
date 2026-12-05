@@ -1,5 +1,32 @@
 {
   "_help": "Your own MCP servers, next to the built-in ones. Add one in the office under Settings > Tools > Add your own MCP server (or here: command or url, keys as ${KEY_NAME} with the value in .env, then npm run install-config). 'access' (or 'agents' + 'allow') says which agents get which tools; nothing is available until it is listed, so a server can never change anything through the agents by accident.",
-  "servers": {},
+  "servers": {
+    "devices": {
+      "vendor": "Device helper (built in)",
+      "docs": "DEVICE-HELPER.md",
+      "enabled": false,
+      "command": "node",
+      "args": [
+        "mcp/devices/server.mjs"
+      ],
+      "access": {
+        "help-desk-triage": "viewer",
+        "help-desk-tech": "editor",
+        "help-desk-lead": "editor",
+        "endpoint-engineer": "editor"
+      },
+      "tools": {
+        "viewer": [
+          "devices_list",
+          "devices_fixes",
+          "devices_job"
+        ],
+        "editor": [
+          "devices_run_fix"
+        ],
+        "lead": []
+      }
+    }
+  },
   "_access_help": "Access levels per agent (optional, replaces agents + allow for a server). 'access' maps each agent to viewer, editor or lead. 'tools' lists the tools each level adds: editor also gets the viewer tools, lead gets everything below it, and \"*\" means every tool of that server. Agents not in 'access' get nothing from that server. See and change levels with: npm run access. Tool names below are a starting point; check them with npm run connect -- --tools <name>."
 }

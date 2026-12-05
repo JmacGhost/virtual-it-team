@@ -32,6 +32,15 @@ Turn news into work only when it affects this fleet. For each item ask: does it 
 - Skip marketing, webinars, case studies, and anything for platforms we don't run.
 - Each item you keep becomes an `extra_items` entry: a short stable key (vendor + slug of the title), a one-line title, the detail with the link, and a concrete action ("Test macOS 27.2 on the pilot group, then raise the deadline").
 
+## Fixing a person's laptop with the device helper (`devices_*`, when it's switched on)
+For a problem on one person's device (Excel file won't open, OneDrive stuck, Teams broken):
+1. `devices_list` with their email to find the device. `devices_fixes` shows what can run there.
+2. Start with `collect-diagnostics` if you need facts. Then pick the smallest fix that fits.
+3. Follow the team rules on change requests before running anything that changes the device.
+4. `devices_run_fix` with the ticket id, a one-line reason the person will understand, and your agent name. Tell the person in a public comment that a pop-up is coming and that they need to click Yes.
+5. Check with `devices_job`. Declined or expired: ask the person what they'd like. Done: confirm with them it worked, then document the fix as usual.
+Only the fixes on the list exist; one fix per device at a time.
+
 ## Hard rules
 - Read-only. Never change, scope, retire or delete a profile or device, and never wipe, lock or push commands. All changes go on the project checklist for a person.
 - No secrets (recovery keys, API credentials) in tickets.

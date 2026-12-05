@@ -62,6 +62,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     audit: p('data/settings-audit.jsonl'),
     state: p('data/settings-state.json'),
     customKeys: p('config/custom-keys.json'),
+    deviceFixes: p('config/device-fixes.json'),
   };
   const read = (f, d = '') => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : d);
   const readJson = (f) => JSON.parse(read(f, '{}'));
@@ -155,6 +156,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     for (const [name, s] of Object.entries(readJson(files.extras).servers || {}))
       for (const v of [...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''])
         for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) (use[m[1]] ||= new Set()).add(s.vendor || name);
+    if (readJson(files.extras).servers?.devices?.enabled) (use.VIT_DEVICE_ENROL_TOKEN ||= new Set()).add('Device helper (MDM enrolment token)');
     return use;
   }
   function keyNames() {
@@ -201,7 +203,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const info = keyInfo();
       const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
-      return { agents, servers, rules, ai, keys, roles, teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView() };
+      return { agents, servers, rules, ai, keys, roles, deviceFixes: Object.entries(readJson(files.deviceFixes).fixes || {}).map(([id, f]) => ({ id, name: f.name, what: f.what, platforms: f.platforms || [], enabled: !!f.enabled })), deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView() };
     },
 
     saveAgent(name, { description, model, effort, body }, by) {
@@ -256,6 +258,15 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       x.servers[name].enabled = !!enabled;
       write(files.extras, JSON.stringify(x, null, 2) + '\n');
       return done(by, 'mcp', `${enabled ? 'switched on' : 'switched off'} the ${name} MCP server`);
+    },
+
+    // the approved fixes the device helper can run (config/device-fixes.json); agents can't add their own
+    setDeviceFix(id, enabled, by) {
+      const x = readJson(files.deviceFixes);
+      if (!x.fixes?.[id]) throw new Error(`No device fix called ${id}`);
+      x.fixes[id].enabled = !!enabled;
+      write(files.deviceFixes, JSON.stringify(x, null, 2) + '\n');
+      return done(by, 'device-fix', `${enabled ? 'switched on' : 'switched off'} the device fix "${x.fixes[id].name}"`, { installAgents: false });
     },
 
     setAccess(server, agent, level, by) {
