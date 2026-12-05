@@ -3,6 +3,8 @@
 A virtual IT department made of Claude Code agents. Each agent has a role, its own skills and its
 own MCP connections. **Help Desk first**, for end users, **Microsoft 365 first**, or **Okta + Google Workspace**.
 
+**📘 New here? Read [GUIDE.md](GUIDE.md)**: how it works, setting it up step by step in Settings, adding roles and access, and automating it from day one.
+
 **[▶ Try the live 3D office demo](https://claude.ai/artifact/QpPGoMsyu4jskQaDPCv1bG)** (view-only, runs in your browser, nothing to install)
 
 ![The 3D office: every department, the IT team at their desks, live feed and team status](docs/screenshots/office-overview.jpg)
