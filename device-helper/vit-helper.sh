@@ -5,7 +5,7 @@
 # person (not admin), for up to 30 minutes; an "End session" window stays on screen to disconnect.
 # Installed by install-mac.sh (pushed by Jamf or another MDM).
 set -u
-VERSION="2.0.0"
+VERSION="2.0.1"
 CONF="/Library/Application Support/VITHelper/config"
 [ -r "$CONF" ] || exit 0
 VIT_URL="$(sed -n 's/^url=//p' "$CONF")"

@@ -11,5 +11,6 @@
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>IT Support Helper checks in with your company's IT support so they can help you when you ask.</string>
 </dict>
 </plist>

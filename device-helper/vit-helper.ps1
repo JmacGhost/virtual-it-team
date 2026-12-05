@@ -4,7 +4,9 @@
 # person (not admin), for up to 30 minutes; an "End session" window stays on screen to disconnect.
 # Installed by install-windows.ps1 (pushed by Intune or another MDM).
 $ErrorActionPreference = 'Stop'
-$Version = '2.0.0'
+$Version = '2.0.1'
+# any error is written to %LOCALAPPDATA%\VITHelper\helper.log (last 200 lines), so a failing check-in can be traced
+trap { $l = Join-Path $env:LOCALAPPDATA 'VITHelper\helper.log'; "$(Get-Date -Format s) $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" | Add-Content $l -ErrorAction SilentlyContinue; if (Test-Path $l) { Get-Content $l -Tail 200 | Set-Content "$l.tmp"; Move-Item "$l.tmp" $l -Force }; exit 1 }
 $Conf = Get-Content "$env:ProgramData\VITHelper\config.json" -Raw | ConvertFrom-Json
 $State = Join-Path $env:LOCALAPPDATA 'VITHelper'
 New-Item -ItemType Directory -Force -Path $State | Out-Null
@@ -20,7 +22,8 @@ if (-not (Test-Path $DevFile)) {
 }
 $Dev = Get-Content $DevFile -Raw | ConvertFrom-Json
 function Poll { Api '/device/poll' @{ id = $Dev.id; key = $Dev.key; version = $Version; user = $user } }
-function Answer($sid, $action, $err = '') { Api '/device/answer' @{ id = $Dev.id; key = $Dev.key; session = $sid; action = $action; error = [string]$err } | Out-Null }
+# a request that already expired or ended on the office side is not an error here
+function Answer($sid, $action, $err = '') { try { Api '/device/answer' @{ id = $Dev.id; key = $Dev.key; session = $sid; action = $action; error = [string]$err } | Out-Null; $true } catch { $false } }
 function Result($cid, $exit, $output, $image = $null) {
   $b = @{ id = $Dev.id; key = $Dev.key; session = $script:Sid; command = $cid; exit = $exit; output = [string]$output }
   if ($image) { $b.image = $image }
@@ -48,7 +51,7 @@ if ($r.ask) {
   try { $ans = (New-Object -ComObject WScript.Shell).Popup($msg, 600, 'IT support', 4 + 32 + 4096) }
   catch { Answer $a.id 'failed' $_.Exception.Message; exit 0 }
   if ($ans -ne 6) { Answer $a.id 'decline'; exit 0 }
-  Answer $a.id 'accept'
+  if (-not (Answer $a.id 'accept')) { exit 0 }   # too late: the request expired while the pop-up was open
   $script:Sid = $a.id
 } elseif ($r.session) { $script:Sid = $r.session.id }   # a session already open (the helper restarted)
 else { exit 0 }
