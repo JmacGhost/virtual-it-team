@@ -115,14 +115,10 @@
     const base = (S.devicePublicUrl || location.origin).replace(/\/+$/, '');
     $('devMac').value = `curl -fsSL ${base}/device/install.sh -o /tmp/vit-install.sh && bash /tmp/vit-install.sh TOKEN company.com`;
     $('devWin').value = `$t='TOKEN'; $d='company.com'; iex ((iwr -UseBasicParsing '${base}/device/install.ps1').Content)`;
-    $('deviceApp').textContent = S.deviceMacApp ? 'Signed Mac app ready' : 'No signed Mac app yet: Macs run the plain script';
+    $('deviceApp').textContent = S.deviceMacApp ? '(signed Mac app ready)' : '(no signed Mac app yet: Macs run the plain script)';
     $('deviceList').innerHTML = !(S.devices || []).length ? '<tr><td colspan="3" class="sub">No devices yet. They show here a minute after the helper is installed.</td></tr>'
       : S.devices.map((d) => `<tr><td><b>${esc(d.name)}</b> ${tag('info', d.platform === 'mac' ? 'Mac' : 'Windows')}</td><td>${esc(d.user || '-')}</td><td>${d.last_seen ? esc(new Date(d.last_seen).toLocaleString()) : '-'}</td></tr>`).join('');
     $('deviceEnrol').textContent = S.deviceEnrolSet ? 'Enrolment token set' : 'Enrolment off: set VIT_DEVICE_ENROL_TOKEN under Keys';
-    $('fixList').innerHTML = (S.deviceFixes || []).map((f) => `
-      <tr><td><b>${esc(f.name)}</b><span class="where">${esc(f.what)}</span></td>
-        <td>${f.platforms.map((p) => tag('info', p === 'mac' ? 'Mac' : 'Windows')).join(' ')}</td>
-        <td><label class="switch"><input type="checkbox" data-fix="${esc(f.id)}"${f.enabled ? ' checked' : ''} aria-label="${esc(f.name)} on"><i></i></label></td></tr>`).join('');
     const picked = new Set([...document.querySelectorAll('#addRoles input:checked')].map((x) => x.value));
     $('addRoles').innerHTML = S.roles.map((r) => `<label><input type="checkbox" value="${esc(r.id)}"${picked.has(r.id) ? ' checked' : ''}> ${esc(r.name)}</label>`).join('');
   }
@@ -315,9 +311,6 @@
     const t = e.target.closest('input[data-toggle]'); if (t) post('server-enabled', { name: t.dataset.toggle, enabled: t.checked });
   });
   document.querySelectorAll('button[data-copy]').forEach((b) => b.addEventListener('click', () => { navigator.clipboard?.writeText($(b.dataset.copy).value); toast('Copied'); }));
-  $('fixList').addEventListener('change', (e) => {
-    const t = e.target.closest('input[data-fix]'); if (t) post('device-fix', { id: t.dataset.fix, enabled: t.checked });
-  });
   $('roleSave').addEventListener('click', () => post('agent', { name: $('roleSel').value, description: $('roleDesc').value, model: $('roleModel').value, effort: $('roleEffort').value || undefined, body: $('roleBody').value }));
   $('addRole').addEventListener('click', async () => {
     const j = await post('role-add', { name: $('newRoleName').value, title: $('newRoleTitle').value, description: $('newRoleDesc').value, model: $('newRoleModel').value, effort: $('newRoleEffort').value, body: $('newRoleBody').value });

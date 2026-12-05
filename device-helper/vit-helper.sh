@@ -1,82 +1,92 @@
 #!/bin/bash
-# Virtual IT Team device helper for macOS. Runs as the signed-in person (LaunchAgent, about every minute).
-# Calls out to the office only; no ports are opened. It can run only the fixed fixes below, by id,
-# and asks the person before each one. Installed by install-mac.sh (pushed by Jamf or another MDM).
+# Remote support helper for macOS. Runs as the signed-in person (LaunchAgent, about every minute).
+# Calls out to the office only; no ports are opened. When a help desk agent requests a remote session,
+# the person is asked first. If they accept, the agent can run commands and see the screen, as this
+# person (not admin), for up to 30 minutes; an "End session" window stays on screen to disconnect.
+# Installed by install-mac.sh (pushed by Jamf or another MDM).
 set -u
-VERSION="1.0.0"
+VERSION="2.0.0"
 CONF="/Library/Application Support/VITHelper/config"
 [ -r "$CONF" ] || exit 0
 VIT_URL="$(sed -n 's/^url=//p' "$CONF")"
 TOKEN="$(sed -n 's/^token=//p' "$CONF")"
 DOMAIN="$(sed -n 's/^domain=//p' "$CONF")"
 STATE="$HOME/Library/Application Support/VITHelper"
-BACKUP="$HOME/VITHelper-backups/$(date +%Y-%m-%d-%H%M%S)"
 mkdir -p "$STATE" && chmod 700 "$STATE"
-api() { curl -fsS --max-time 30 "$@"; }
+api() { curl -fsS --max-time 60 "$@"; }
 jget() { plutil -extract "$1" raw -o - - 2>/dev/null; }
-
 USER_ID="$(id -un)"; [ -n "$DOMAIN" ] && USER_ID="$USER_ID@$DOMAIN"
-# first run for this person: enrol with the MDM token, keep the device's own key
+
+# first run for this person: enrol with the MDM token, keep the computer's own key
 if [ ! -s "$STATE/device" ]; then
   R="$(api -X POST "$VIT_URL/device/enrol" --data-urlencode "token=$TOKEN" --data-urlencode "name=$(scutil --get ComputerName 2>/dev/null || hostname)" \
     --data-urlencode "user=$USER_ID" --data-urlencode "platform=mac" --data-urlencode "version=$VERSION")" || exit 0
   ( umask 077; printf 'id=%s\nkey=%s\n' "$(echo "$R" | jget id)" "$(echo "$R" | jget key)" > "$STATE/device" )
 fi
 ID="$(sed -n 's/^id=//p' "$STATE/device")"; KEY="$(sed -n 's/^key=//p' "$STATE/device")"
+poll() { api -X POST "$VIT_URL/device/poll" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "version=$VERSION" --data-urlencode "user=$USER_ID"; }
+answer() { api -X POST "$VIT_URL/device/answer" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "session=$1" --data-urlencode "action=$2" --data-urlencode "error=${3:-}" >/dev/null; }
+result() { api -X POST "$VIT_URL/device/result" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "session=$SID" "$@" >/dev/null; }
 
-R="$(api -X POST "$VIT_URL/device/poll" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "version=$VERSION" --data-urlencode "user=$USER_ID")" || exit 0
-JOB="$(echo "$R" | jget job.id)"; [ -n "$JOB" ] || exit 0
-FIX="$(echo "$R" | jget job.fix)"; NAME="$(echo "$R" | jget job.name)"; WHAT="$(echo "$R" | jget job.what)"
-TICKET="$(echo "$R" | jget job.ticket)"; REASON="$(echo "$R" | jget job.reason)"
-report() { api -X POST "$VIT_URL/device/result" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "job=$JOB" --data-urlencode "status=$1" --data-urlencode "output=$2" >/dev/null; }
-
-# the person decides: no answer in 10 minutes counts as no
-MSG="IT support ($TICKET) would like to run this on your Mac:
-
-$NAME
-$WHAT
+R="$(poll)" || exit 0
+ASK="$(echo "$R" | jget ask.id)"
+if [ -n "$ASK" ]; then
+  TICKET="$(echo "$R" | jget ask.ticket)"; REASON="$(echo "$R" | jget ask.reason)"; BY="$(echo "$R" | jget ask.by)"
+  MSG="IT support ($BY) wants to connect to your computer to help with ticket $TICKET.
 ${REASON:+
-Why: $REASON}"
-ANSWER="$(osascript - "$MSG" 2>"$STATE/popup.err" <<'AS'
+Why: $REASON
+}
+While connected (up to 30 minutes), IT support can see your screen and run commands as you. You can end it at any time."
+  # the person decides: no answer in 10 minutes counts as decline. A pop-up that can't be shown is not a decline.
+  ANSWER="$(osascript - "$MSG" 2>"$STATE/popup.err" <<'AS'
 on run argv
-  set r to display dialog (item 1 of argv) with title "IT support" buttons {"Not now", "Yes, go ahead"} default button "Yes, go ahead" giving up after 600
+  set r to display dialog (item 1 of argv) with title "IT support" buttons {"Decline", "Accept"} default button "Accept" giving up after 600
   if gave up of r then return "no"
-  if button returned of r is "Yes, go ahead" then return "yes"
+  if button returned of r is "Accept" then return "yes"
   return "no"
 end run
 AS
 )"
-# a pop-up that couldn't be shown (nobody signed in, screen locked, blocked) is not the person saying no
-case "$ANSWER" in
-  yes) ;;
-  no) report declined ""; exit 0 ;;
-  *) report failed "The pop-up could not be shown, so nothing was run: $(head -c 500 "$STATE/popup.err")"; exit 0 ;;
-esac
-
-quit_app() { osascript -e "tell application \"$1\" to quit" 2>/dev/null; sleep 3; pkill -x "$1" 2>/dev/null; true; }
-backup() { [ -e "$1" ] || { echo "Nothing at $1"; return 0; }; mkdir -p "$BACKUP" && mv "$1" "$BACKUP/" && echo "Moved $1 to $BACKUP"; }
-appver() { defaults read "/Applications/$1.app/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo "not installed"; }
-
-# the only things the helper can do
-run_fix() {
-  case "$1" in
-    collect-diagnostics)
-      sw_vers; echo "Free disk: $(df -h / | awk 'NR==2{print $4}')"
-      for a in "Microsoft Excel" "Microsoft Word" "OneDrive" "Microsoft Teams"; do echo "$a: $(appver "$a")"; done ;;
-    excel-clear-cache)
-      quit_app "Microsoft Excel"; backup "$HOME/Library/Containers/com.microsoft.Excel/Data/Library/Caches" ;;
-    excel-disable-addins)
-      quit_app "Microsoft Excel"; backup "$HOME/Library/Group Containers/UBF8T346G9.Office/User Content.localized/Startup.localized/Excel" ;;
-    excel-open-repair)
-      open -a "Microsoft Excel" && osascript -e 'display dialog "Excel is open. To repair your file: File > Open, pick the file, then choose Repair if Excel offers it. If it does not, open it and use File > Save As to save a new copy." with title "IT support" buttons {"OK"} giving up after 600' >/dev/null; echo "Excel opened and repair steps shown" ;;
-    onedrive-reset)
-      quit_app "OneDrive"; R="/Applications/OneDrive.app/Contents/Resources/ResetOneDriveApp.command"
-      [ -x "$R" ] && "$R" >/dev/null 2>&1; open -a OneDrive; echo "OneDrive reset and started again" ;;
-    teams-reset)
-      quit_app "Microsoft Teams"; backup "$HOME/Library/Containers/com.microsoft.teams2/Data/Library/Application Support/Microsoft/MSTeams"
-      open -a "Microsoft Teams"; echo "Teams started again" ;;
-    *) echo "This helper doesn't know the fix $1"; return 2 ;;
+  case "$ANSWER" in
+    yes) answer "$ASK" accept || exit 0 ;;
+    no) answer "$ASK" decline; exit 0 ;;
+    *) answer "$ASK" failed "$(head -c 300 "$STATE/popup.err")"; exit 0 ;;
   esac
-}
-OUT="$(run_fix "$FIX" 2>&1)"; RC=$?
-if [ $RC -eq 0 ]; then report done "$OUT"; else report failed "$OUT"; fi
+  SID="$ASK"
+else
+  SID="$(echo "$R" | jget session.id)"   # a session already open (the helper restarted): carry on with it
+  [ -n "$SID" ] || exit 0
+fi
+
+# the window the person uses to disconnect; closing it ends the session
+osascript -e 'display dialog "IT support is connected to your computer. Click End session to disconnect at any time." with title "IT support: connected" buttons {"End session"} default button "End session" giving up after 1800' >/dev/null 2>&1 &
+ENDPID=$!
+trap 'kill $ENDPID 2>/dev/null' EXIT
+
+while :; do
+  if ! kill -0 "$ENDPID" 2>/dev/null; then answer "$SID" end; exit 0; fi
+  R="$(poll)" || { sleep 5; continue; }
+  [ "$(echo "$R" | jget session.id)" = "$SID" ] || exit 0   # the agent disconnected, or the time is up
+  N=0
+  while CID="$(echo "$R" | jget "commands.$N.id")" && [ -n "$CID" ]; do
+    TYPE="$(echo "$R" | jget "commands.$N.type")"
+    if [ "$TYPE" = "screenshot" ]; then
+      F="$STATE/screen.png"; rm -f "$F" "$F.b64"
+      if screencapture -x -t png "$F" 2>"$STATE/screen.err" && [ -s "$F" ]; then
+        sips -Z 1600 "$F" >/dev/null 2>&1; base64 -i "$F" -o "$F.b64"
+        result --data-urlencode "command=$CID" --data-urlencode "exit=0" --data-urlencode "image@$F.b64"
+      else
+        result --data-urlencode "command=$CID" --data-urlencode "exit=1" --data-urlencode "output=Screenshot failed: $(head -c 300 "$STATE/screen.err") (macOS needs Screen Recording allowed for IT Support Helper)"
+      fi
+      rm -f "$F" "$F.b64"
+    else
+      CMD="$(echo "$R" | jget "commands.$N.command")"
+      OUT="$(cd "$HOME" && perl -e 'alarm 120; exec @ARGV' /bin/zsh -lc "$CMD" 2>&1 </dev/null)"; RC=$?
+      [ $RC -eq 142 ] && OUT="$OUT
+(stopped after 2 minutes)"
+      result --data-urlencode "command=$CID" --data-urlencode "exit=$RC" --data-urlencode "output=${OUT:0:20000}"
+    fi
+    N=$((N + 1))
+  done
+  sleep 3
+done

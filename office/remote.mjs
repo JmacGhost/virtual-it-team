@@ -1,10 +1,10 @@
-// The device helper's side of the office: MDM installers, enrolment, check-ins and results.
-// Devices call out to here; agents queue fixes through the devices MCP server (mcp/devices/).
+// The remote support helper's side of the office: MDM installers, enrolment, check-ins, answers and results.
+// Computers call out to here; agents request and run sessions through the remote MCP server (mcp/remote/).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createDeviceStore } from '../mcp/devices/store.mjs';
-import { ticketLog } from '../mcp/devices/ticket-log.mjs';
+import { createDeviceStore } from '../mcp/remote/store.mjs';
+import { ticketLog } from '../mcp/remote/ticket-log.mjs';
 import { readEnv } from '../scripts/connect.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -13,7 +13,7 @@ let store = null;
 // the enrolment token is read from .env on each use, so setting it under Settings > Keys needs no restart
 const envFile = path.join(root, '.env');
 const env = { get VIT_DEVICE_ENROL_TOKEN() { return (fs.existsSync(envFile) && readEnv(fs.readFileSync(envFile, 'utf8')).VIT_DEVICE_ENROL_TOKEN) || process.env.VIT_DEVICE_ENROL_TOKEN || ''; } };
-const devices = () => (store ||= createDeviceStore({ env, dataDir, configDir: process.env.VIT_CONFIG_DIR || path.join(root, 'config'), log: ticketLog({ dataDir, kbDir: path.join(root, 'kb') }) }));
+const devices = () => (store ||= createDeviceStore({ env, dataDir, log: ticketLog({ dataDir, kbDir: path.join(root, 'kb') }) }));
 
 /** the installer with this office's address and the helper inside it */
 export function installer(kind, baseUrl) {
@@ -44,13 +44,15 @@ export async function handleDevice(req, res, url) {
   }
   if (req.method !== 'POST') return send(405, { error: 'POST only' });
   let body = '';
-  for await (const c of req) { body += c; if (body.length > 64e3) return send(413, { error: 'too big' }); }
+  const limit = url.pathname === '/device/result' ? 12e6 : 64e3; // screenshots are bigger
+  for await (const c of req) { body += c; if (body.length > limit) return send(413, { error: 'too big' }); }
   const j = /json/.test(req.headers['content-type'] || '') ? JSON.parse(body || '{}') : Object.fromEntries(new URLSearchParams(body));
   const d = devices();
   try {
     const out = {
       '/device/enrol': () => d.enrol(j),
       '/device/poll': () => d.poll(j.id, j.key, j),
+      '/device/answer': () => d.answer(j.id, j.key, j),
       '/device/result': () => d.result(j.id, j.key, j),
     }[url.pathname];
     if (!out) return send(404, { error: 'Not found' });

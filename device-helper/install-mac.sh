@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs the Virtual IT Team device helper on a Mac. Push from Jamf (or any MDM) as root:
+# Installs the Virtual IT Team remote support helper on a Mac. Push from Jamf (or any MDM) as root:
 #   curl -fsSL __VIT_URL__/device/install.sh | bash -s -- <enrolment token> [email domain]
 set -eu
 TOKEN="${1:?enrolment token missing}"; DOMAIN="${2:-}"
@@ -35,4 +35,4 @@ chown root:wheel "$PLIST"; chmod 644 "$PLIST"
 # start it now for whoever is signed in; everyone else gets it at their next login
 U="$(stat -f %u /dev/console 2>/dev/null || echo 0)"
 [ "$U" -gt 0 ] && { launchctl bootout "gui/$U" "$PLIST" 2>/dev/null || true; launchctl bootstrap "gui/$U" "$PLIST" || true; }
-echo "Virtual IT Team device helper installed"
+echo "Virtual IT Team remote support helper installed"

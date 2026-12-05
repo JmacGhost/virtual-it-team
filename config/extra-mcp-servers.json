@@ -1,13 +1,13 @@
 {
   "_help": "Your own MCP servers, next to the built-in ones. Add one in the office under Settings > Tools > Add your own MCP server (or here: command or url, keys as ${KEY_NAME} with the value in .env, then npm run install-config). 'access' (or 'agents' + 'allow') says which agents get which tools; nothing is available until it is listed, so a server can never change anything through the agents by accident.",
   "servers": {
-    "devices": {
-      "vendor": "Device helper (built in)",
-      "docs": "DEVICE-HELPER.md",
+    "remote": {
+      "vendor": "Remote support (built in)",
+      "docs": "REMOTE-SUPPORT.md",
       "enabled": false,
       "command": "node",
       "args": [
-        "mcp/devices/server.mjs"
+        "mcp/remote/server.mjs"
       ],
       "access": {
         "help-desk-triage": "viewer",
@@ -17,12 +17,14 @@
       },
       "tools": {
         "viewer": [
-          "devices_list",
-          "devices_fixes",
-          "devices_job"
+          "remote_devices",
+          "remote_session_status"
         ],
         "editor": [
-          "devices_run_fix"
+          "remote_request_session",
+          "remote_run",
+          "remote_screenshot",
+          "remote_end_session"
         ],
         "lead": []
       }

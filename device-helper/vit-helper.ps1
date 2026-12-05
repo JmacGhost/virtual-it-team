@@ -1,15 +1,15 @@
-# Virtual IT Team device helper for Windows. Runs as the signed-in person (scheduled task, about every minute).
-# Calls out to the office only; no ports are opened. It can run only the fixed fixes below, by id,
-# and asks the person before each one. Installed by install-windows.ps1 (pushed by Intune or another MDM).
+# Remote support helper for Windows. Runs as the signed-in person (scheduled task, about every minute).
+# Calls out to the office only; no ports are opened. When a help desk agent requests a remote session,
+# the person is asked first. If they accept, the agent can run commands and see the screen, as this
+# person (not admin), for up to 30 minutes; an "End session" window stays on screen to disconnect.
+# Installed by install-windows.ps1 (pushed by Intune or another MDM).
 $ErrorActionPreference = 'Stop'
-$Version = '1.0.0'
+$Version = '2.0.0'
 $Conf = Get-Content "$env:ProgramData\VITHelper\config.json" -Raw | ConvertFrom-Json
 $State = Join-Path $env:LOCALAPPDATA 'VITHelper'
-$Backup = Join-Path $env:USERPROFILE ("VITHelper-backups\" + (Get-Date -Format 'yyyy-MM-dd-HHmmss'))
 New-Item -ItemType Directory -Force -Path $State | Out-Null
-function Api($path, $body) { Invoke-RestMethod -Method Post -Uri ($Conf.url + $path) -Body ($body | ConvertTo-Json -Compress) -ContentType 'application/json' -TimeoutSec 30 -UseBasicParsing }
+function Api($path, $body) { Invoke-RestMethod -Method Post -Uri ($Conf.url + $path) -Body ($body | ConvertTo-Json -Compress) -ContentType 'application/json' -TimeoutSec 60 -UseBasicParsing }
 
-# first run for this person: enrol with the MDM token, keep the device's own key
 # the person's real sign-in (UPN) when Windows has one (work account); a local account only has USERNAME, cut to 20 characters
 $upn = try { (whoami /upn 2>$null) } catch { $null }
 $user = if ($upn -match '@') { $upn.Trim() } elseif ($Conf.domain) { "$env:USERNAME@$($Conf.domain)" } else { $env:USERNAME }
@@ -19,68 +19,57 @@ if (-not (Test-Path $DevFile)) {
   @{ id = $r.id; key = $r.key } | ConvertTo-Json | Set-Content -Path $DevFile -Encoding UTF8
 }
 $Dev = Get-Content $DevFile -Raw | ConvertFrom-Json
-$r = Api '/device/poll' @{ id = $Dev.id; key = $Dev.key; version = $Version; user = $user }
-if (-not $r.job) { exit 0 }
-$Job = $r.job
-function Report($status, $output) { Api '/device/result' @{ id = $Dev.id; key = $Dev.key; job = $Job.id; status = $status; output = [string]$output } | Out-Null }
-
-# the person decides: no answer in 10 minutes counts as no (6 = Yes)
-$msg = "IT support ($($Job.ticket)) would like to run this on your PC:`n`n$($Job.name)`n$($Job.what)"
-if ($Job.reason) { $msg += "`n`nWhy: $($Job.reason)" }
-# a pop-up that couldn't be shown is not the person saying no
-try { $answer = (New-Object -ComObject WScript.Shell).Popup($msg, 600, 'IT support', 4 + 32 + 4096) }
-catch { Report 'failed' "The pop-up could not be shown, so nothing was run: $($_.Exception.Message)"; exit 0 }
-if ($answer -ne 6) { Report 'declined' ''; exit 0 }
-
-function Stop-App($names) { foreach ($n in $names) { Get-Process -Name $n -ErrorAction SilentlyContinue | Stop-Process -Force } ; Start-Sleep 3 }
-function Move-ToBackup($path) {
-  if (-not (Test-Path $path)) { return "Nothing at $path" }
-  New-Item -ItemType Directory -Force -Path $Backup | Out-Null
-  Move-Item -Path $path -Destination $Backup -Force
-  "Moved $path to $Backup"
+function Poll { Api '/device/poll' @{ id = $Dev.id; key = $Dev.key; version = $Version; user = $user } }
+function Answer($sid, $action, $err = '') { Api '/device/answer' @{ id = $Dev.id; key = $Dev.key; session = $sid; action = $action; error = [string]$err } | Out-Null }
+function Result($cid, $exit, $output, $image = $null) {
+  $b = @{ id = $Dev.id; key = $Dev.key; session = $script:Sid; command = $cid; exit = $exit; output = [string]$output }
+  if ($image) { $b.image = $image }
+  Api '/device/result' $b | Out-Null
 }
-function OneDriveExe { @("$env:LOCALAPPDATA\Microsoft\OneDrive\OneDrive.exe", "$env:ProgramFiles\Microsoft OneDrive\OneDrive.exe", "${env:ProgramFiles(x86)}\Microsoft OneDrive\OneDrive.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+function Screenshot {
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $v = [System.Windows.Forms.SystemInformation]::VirtualScreen
+  $bmp = New-Object System.Drawing.Bitmap $v.Width, $v.Height
+  [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($v.Left, $v.Top, 0, 0, $bmp.Size)
+  $ms = New-Object IO.MemoryStream; $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+  [Convert]::ToBase64String($ms.ToArray())
+}
 
-# the only things the helper can do
-function Run-Fix($fix) {
-  switch ($fix) {
-    'collect-diagnostics' {
-      $os = Get-CimInstance Win32_OperatingSystem
-      "$($os.Caption) $($os.Version)"
-      "Free disk C: {0:N1} GB" -f ((Get-PSDrive C).Free / 1GB)
-      $office = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue).VersionToReport
-      "Office: " + $(if ($office) { $office } else { 'not installed' })
-      $od = OneDriveExe; "OneDrive: " + $(if ($od) { (Get-Item $od).VersionInfo.ProductVersion } else { 'not installed' })
-      "Teams: " + (Get-AppxPackage -Name MSTeams -ErrorAction SilentlyContinue).Version
+$r = Poll
+if ($r.ask) {
+  $a = $r.ask
+  $msg = "IT support ($($a.by)) wants to connect to your computer to help with ticket $($a.ticket).`n"
+  if ($a.reason) { $msg += "`nWhy: $($a.reason)`n" }
+  $msg += "`nWhile connected (up to 30 minutes), IT support can see your screen and run commands as you. You can end it at any time.`n`nAccept?"
+  # no answer in 10 minutes counts as decline (6 = Yes). A pop-up that can't be shown is not a decline.
+  try { $ans = (New-Object -ComObject WScript.Shell).Popup($msg, 600, 'IT support', 4 + 32 + 4096) }
+  catch { Answer $a.id 'failed' $_.Exception.Message; exit 0 }
+  if ($ans -ne 6) { Answer $a.id 'decline'; exit 0 }
+  Answer $a.id 'accept'
+  $script:Sid = $a.id
+} elseif ($r.session) { $script:Sid = $r.session.id }   # a session already open (the helper restarted)
+else { exit 0 }
+
+# the window the person uses to disconnect; clicking OK ends the session
+$endCmd = "(New-Object -ComObject WScript.Shell).Popup('IT support is connected to your computer. Click OK to end the session at any time.', 1800, 'IT support: connected - End session', 48 + 4096) | Out-Null"
+$end = Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', $endCmd -PassThru
+try {
+  while ($true) {
+    if ($end.HasExited) { Answer $script:Sid 'end'; break }
+    try { $r = Poll } catch { Start-Sleep 5; continue }
+    if (-not $r.session -or $r.session.id -ne $script:Sid) { break }   # the agent disconnected, or the time is up
+    foreach ($c in @($r.commands)) {
+      if ($c.type -eq 'screenshot') {
+        try { Result $c.id 0 '' (Screenshot) } catch { Result $c.id 1 "Screenshot failed: $($_.Exception.Message)" }
+        continue
+      }
+      $job = Start-Job -ScriptBlock { param($cmd) Set-Location $env:USERPROFILE; Invoke-Expression $cmd 2>&1 | Out-String -Width 200 } -ArgumentList $c.command
+      if (Wait-Job $job -Timeout 120) { $out = (Receive-Job $job 2>&1 | Out-String); $code = if ($job.State -eq 'Failed') { 1 } else { 0 } }
+      else { Stop-Job $job; $out = (Receive-Job $job 2>&1 | Out-String) + "`n(stopped after 2 minutes)"; $code = 124 }
+      Remove-Job $job -Force
+      if ($out.Length -gt 20000) { $out = $out.Substring(0, 20000) }
+      Result $c.id $code $out
     }
-    'office-quick-repair' {
-      # needs admin rights, so it runs from the helper's own system task, which can do only this
-      Start-ScheduledTask -TaskName 'VIT Helper Office Repair'
-      'Office quick repair started. Office apps close while it runs (a few minutes).'
-    }
-    'excel-clear-cache' { Stop-App @('EXCEL'); Move-ToBackup "$env:LOCALAPPDATA\Microsoft\Office\16.0\OfficeFileCache" }
-    'excel-disable-addins' {
-      Stop-App @('EXCEL')
-      $x = "$env:APPDATA\Microsoft\Excel\XLSTART"
-      if (Test-Path $x) { Get-ChildItem $x | ForEach-Object { Move-ToBackup $_.FullName } } else { "Nothing at $x" }
-    }
-    'excel-open-repair' {
-      Start-Process 'excel.exe' '/safe'
-      (New-Object -ComObject WScript.Shell).Popup("Excel is open in safe mode. To repair your file: File > Open > Browse, pick the file, click the arrow next to Open and choose Open and Repair.", 600, 'IT support', 64 + 4096) | Out-Null
-      'Excel opened in safe mode and the Open and Repair steps shown'
-    }
-    'onedrive-reset' {
-      $od = OneDriveExe; if (-not $od) { throw 'OneDrive is not installed' }
-      Start-Process $od '/reset' -Wait; Start-Sleep 10; Start-Process $od
-      'OneDrive reset and started again'
-    }
-    'teams-reset' {
-      Stop-App @('ms-teams', 'Teams')
-      Move-ToBackup "$env:LOCALAPPDATA\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams"
-      Start-Process 'ms-teams:'; 'Teams started again'
-    }
-    default { throw "This helper doesn't know the fix $fix" }
+    Start-Sleep 3
   }
-}
-try { $out = (Run-Fix $Job.fix | Out-String); Report 'done' $out }
-catch { Report 'failed' $_.Exception.Message }
+} finally { if (-not $end.HasExited) { Stop-Process -Id $end.Id -Force -ErrorAction SilentlyContinue } }

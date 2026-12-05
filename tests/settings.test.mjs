@@ -30,7 +30,7 @@ test('the view lists agents, servers, rules and keys, and never carries a secret
   const { s } = fixture();
   const v = s.view();
   assert.ok(v.agents.length > 3 && v.agents.every((a) => a.name && typeof a.body === 'string'));
-  assert.ok(v.servers.length && v.servers.every((x) => x.builtIn || x.name === 'devices'), 'no ready-made vendor servers: people add their own');
+  assert.ok(v.servers.length && v.servers.every((x) => x.builtIn || x.name === 'remote'), 'no ready-made vendor servers: people add their own');
   assert.equal(v.rules.length, RULES.length);
   const key = v.keys.find((k) => k.key === 'OPENAI_API_KEY');
   assert.deepEqual(Object.keys(key).sort(), ['for', 'group', 'help', 'key', 'set']);
