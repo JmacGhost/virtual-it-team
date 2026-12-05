@@ -20,6 +20,11 @@
           <key>RuleValue</key><string>com.virtualitteam.helper</string>
           <key>Comment</key><string>Virtual IT Team device helper (IT support)</string>
         </dict>
+        <dict>
+          <key>RuleType</key><string>TeamIdentifier</string>
+          <key>RuleValue</key><string>NZW3PQ4UR6</string>
+          <key>Comment</key><string>Anything signed by our Apple Developer team (the IT Support Helper app). Change this to your own Team ID.</string>
+        </dict>
       </array>
     </dict>
   </array>

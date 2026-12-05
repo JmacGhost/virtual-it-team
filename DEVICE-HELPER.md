@@ -35,7 +35,9 @@ curl -fsSL https://it.example.com/device/install.sh | bash -s -- <enrolment toke
 ```
 If your MDM's script runner doesn't like a pipe, download first: `curl -fsSL https://it.example.com/device/install.sh -o /tmp/vit-install.sh && bash /tmp/vit-install.sh <token> <domain>`.
 
-Also upload `device-helper/mdm/macos-login-item.mobileconfig` as a configuration profile for the same Macs. Without it, macOS shows people a notice that "bash" can run in the background; with it, the helper is a managed login item, so there's no notice and it can't be switched off.
+**Signed Mac app (recommended):** on a Mac with your "Developer ID Application" certificate, save a notarisation login once (`xcrun notarytool store-credentials vit-notary --apple-id <email> --team-id <TEAM ID>`), then run `sh device-helper/mac-app/build.sh <TEAM ID>`. It builds, signs and notarises "IT Support Helper.app" into `device-helper/dist/`. Put that file in the same place on the office server, and the Mac installer uses it automatically, so macOS shows "IT Support Helper" instead of "bash". Without it, the installer falls back to running the script directly.
+
+Also upload `device-helper/mdm/macos-login-item.mobileconfig` (set its TeamIdentifier to your Team ID) as a configuration profile for the same Macs. Without it, macOS shows people a notice that "bash" can run in the background; with it, the helper is a managed login item, so there's no notice and it can't be switched off.
 
 **Windows (Intune platform script or Win32 app, run as SYSTEM, 64-bit PowerShell):**
 ```powershell

@@ -30,6 +30,13 @@ export async function handleDevice(req, res, url) {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
     return res.end(installer(kind, base));
   }
+  // the signed Mac app, built and notarised on a Mac with device-helper/mac-app/build.sh
+  if (url.pathname === '/device/IT-Support-Helper.zip' && req.method === 'GET') {
+    const f = path.join(root, 'device-helper', 'dist', 'IT-Support-Helper.zip');
+    if (!fs.existsSync(f)) return send(404, { error: 'No signed Mac app built yet' });
+    res.writeHead(200, { 'content-type': 'application/zip', 'cache-control': 'no-store' });
+    return fs.createReadStream(f).pipe(res);
+  }
   if (req.method !== 'POST') return send(405, { error: 'POST only' });
   let body = '';
   for await (const c of req) { body += c; if (body.length > 64e3) return send(413, { error: 'too big' }); }
