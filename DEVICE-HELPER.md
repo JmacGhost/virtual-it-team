@@ -33,6 +33,7 @@ Restoring an older version of a OneDrive or SharePoint file is done from version
 ```sh
 curl -fsSL https://it.example.com/device/install.sh | bash -s -- <enrolment token> <email domain, e.g. company.com>
 ```
+If your MDM's script runner doesn't like a pipe, download first: `curl -fsSL https://it.example.com/device/install.sh -o /tmp/vit-install.sh && bash /tmp/vit-install.sh <token> <domain>`.
 
 **Windows (Intune platform script or Win32 app, run as SYSTEM, 64-bit PowerShell):**
 ```powershell
