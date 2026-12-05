@@ -28,7 +28,7 @@ export const PROVIDERS = {
     help: 'JumpCloud > SSO Applications > Custom OIDC App. Tick "Include group attribute" and use the same attribute name here.' },
   entra: { name: 'Microsoft Entra', kind: 'oidc', fields: ['tenant'], issuer: (c) => `https://login.microsoftonline.com/${c.tenant}/v2.0`, scopes: 'openid email profile', groupsClaim: 'groups',
     help: 'Entra admin center > App registrations > New registration (Web). Token configuration > Add groups claim. Entra sends group IDs unless you choose names; app roles arrive in the roles claim.' },
-  oidc: { name: 'Other (OpenID Connect)', kind: 'oidc', fields: ['issuer'], issuer: (c) => c.issuer, scopes: 'openid email profile', groupsClaim: 'groups',
+  oidc: { name: 'Other (OIDC)', kind: 'oidc', fields: ['issuer'], issuer: (c) => c.issuer, scopes: 'openid email profile', groupsClaim: 'groups',
     help: 'Any provider that speaks OpenID Connect: Keycloak, Authentik, Ping, OneLogin, Google Workspace via Cloud Identity, and more. Give its issuer address.' },
 };
 export const FIELD_LABELS = {

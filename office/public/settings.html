@@ -162,12 +162,12 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
 .rule .help{grid-column:1/-1;margin:0;color:var(--muted);font-size:13.5px;max-width:100ch}
 
 /* Sign-in */
-.sso-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:18px}
-.sso-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 12px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
+.sso-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:18px;align-items:stretch}
+.sso-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 14px 14px;display:grid;grid-template-rows:48px 22px 24px 1fr;justify-items:center;align-items:center;gap:8px;text-align:center;min-height:178px}
 .sso-card.sel{border-color:var(--blue)}
-.sso-card .ico{width:42px;height:42px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:17px;background:var(--soft);border:1px solid var(--line2)}
-.sso-card b{font-size:14.5px}
-.sso-card .btn{width:100%}
+.sso-card .ico{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;background:#0b1020;border:1px solid var(--line2)}
+.sso-card b{font-size:14.5px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.sso-card .btn{width:100%;align-self:end}
 .callback{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}
 
 /* restart banner, loading, toast */

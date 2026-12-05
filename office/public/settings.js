@@ -192,7 +192,17 @@
 
   // ── Sign-in: provider cards (like an identity provider page), one editor at a time, and groups → roles
   const ROLE_NAME = { 'senior-it': 'Senior IT: office and Settings', it: 'IT: the office', user: 'User: Ask IT portal', none: 'No access' };
-  const ICON = { google: 'G', github: 'GH', okta: 'O', auth0: 'A0', jumpcloud: 'JC', entra: 'E', oidc: 'ID', local: 'L' };
+  // provider logos (Google, GitHub, Okta, Auth0, OpenID: Simple Icons, CC0; Microsoft four squares; JumpCloud and Local drawn here)
+  const LOGO = {
+    "google": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#4285F4\" d=\"M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z\"/></svg>",
+    "github": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#ffffff\" d=\"M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12\"/></svg>",
+    "okta": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#2f8fd8\" d=\"M12 0C5.389 0 0 5.35 0 12s5.35 12 12 12 12-5.35 12-12S18.611 0 12 0zm0 18c-3.325 0-6-2.675-6-6s2.675-6 6-6 6 2.675 6 6-2.675 6-6 6z\"/></svg>",
+    "auth0": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#EB5424\" d=\"M21.98 7.448L19.62 0H4.347L2.02 7.448c-1.352 4.312.03 9.206 3.815 12.015L12.007 24l6.157-4.552c3.755-2.81 5.182-7.688 3.815-12.015l-6.16 4.58 2.343 7.45-6.157-4.597-6.158 4.58 2.358-7.433-6.188-4.55 7.63-.045L12.008 0l2.356 7.404 7.615.044z\"/></svg>",
+    "jumpcloud": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#2fc5b0\" d=\"M18.5 10.2A6.5 6.5 0 0 0 6.1 8.4 5 5 0 0 0 6.5 18.4h11.8a4.1 4.1 0 0 0 .2-8.2z\"/></svg>",
+    "entra": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#F25022\" d=\"M2 2h9.5v9.5H2z\"/><path fill=\"#7FBA00\" d=\"M12.5 2H22v9.5h-9.5z\"/><path fill=\"#00A4EF\" d=\"M2 12.5h9.5V22H2z\"/><path fill=\"#FFB900\" d=\"M12.5 12.5H22V22h-9.5z\"/></svg>",
+    "oidc": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#F78C40\" d=\"M14.54.889l-3.63 1.773v18.17c-4.15-.52-7.27-2.78-7.27-5.5 0-2.58 2.8-4.75 6.63-5.41v-2.31C4.42 8.322 0 11.502 0 15.332c0 3.96 4.74 7.24 10.91 7.78l3.63-1.71V.888m.64 6.724v2.31c1.43.25 2.71.7 3.76 1.31l-1.97 1.11 7.03 1.53-.5-5.21-1.87 1.06c-1.74-1.06-3.96-1.81-6.45-2.11z\"/></svg>",
+    "local": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><g fill=\"none\" stroke=\"#9fb0ff\" stroke-width=\"1.8\" stroke-linecap=\"round\"><circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c1-4.5 4.2-7 8-7s7 2.5 8 7\"/></g></svg>"
+    };
   let ssoOpen = null, roleRows = null;
   function renderSso() {
     const o = S.sso; if (!o) return;
@@ -202,7 +212,7 @@
     const on = o.providers.filter((p) => p.enabled);
     $('ssoMeta').innerHTML = `${on.length} provider${on.length === 1 ? '' : 's'} on<br>${o.local.accounts.length} Local account${o.local.accounts.length === 1 ? '' : 's'}`;
     $('meta-signin').textContent = '';
-    const card = (id, name, ok, enabled) => `<div class="sso-card${ssoOpen === id ? ' sel' : ''}"><span class="ico" aria-hidden="true">${esc(ICON[id] || '?')}</span><b>${esc(name)}</b>
+    const card = (id, name, ok, enabled) => `<div class="sso-card${ssoOpen === id ? ' sel' : ''}"><span class="ico">${LOGO[id] || ''}</span><b>${esc(name)}</b>
       ${ok ? tag(enabled ? 'ok' : 'info', enabled ? 'On' : 'Configured, off') : tag('warn', 'Not configured')}
       <button class="btn" data-sso="${esc(id)}">${ok ? 'Modify' : 'Configure'}</button></div>`;
     $('ssoCards').innerHTML = o.providers.map((p) => card(p.id, p.name, p.configured, p.enabled)).join('') + card('local', 'Local', o.local.accounts.length > 0, o.local.enabled);
