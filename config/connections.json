@@ -33,6 +33,46 @@
           ]
         },
         {
+          "id": "ai-provider",
+          "name": "AI for the agents: Claude, ChatGPT (OpenAI), Gemini or Azure OpenAI",
+          "kind": "setting",
+          "optional": true,
+          "for": "Which AI runs the agents. Leave VIT_AI_PROVIDER as claude to use Claude Code (default). Any other choice runs every agent through scripts/agent-runner.mjs with the same instructions, skills, MCP tools and access levels.",
+          "vars": [
+            {
+              "key": "VIT_AI_PROVIDER",
+              "label": "claude, openai, gemini, azure-openai or openai-compatible"
+            },
+            {
+              "key": "VIT_AI_MODEL",
+              "label": "Model (Azure: deployment name) for most agents, e.g. the provider's current flagship model",
+              "optional": true
+            },
+            {
+              "key": "VIT_AI_MODEL_FAST",
+              "label": "Cheaper, faster model for the triage agent (optional; defaults to VIT_AI_MODEL)",
+              "optional": true
+            },
+            {
+              "key": "VIT_AI_API_KEY",
+              "label": "API key for that provider (not a ChatGPT Plus or Gemini app subscription)",
+              "secret": true,
+              "optional": true
+            },
+            {
+              "key": "VIT_AI_BASE_URL",
+              "label": "Only for Azure OpenAI (https://<resource>.openai.azure.com/openai/v1) or your own server, e.g. Ollama http://<host>:11434/v1",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "OpenAI: platform.openai.com > API keys.",
+            "Gemini: aistudio.google.com > Get API key.",
+            "Azure OpenAI (most Microsoft / Copilot enterprise setups): Azure AI Foundry > your resource > Keys and Endpoint, plus a model deployment.",
+            "Claude: keep claude here and set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (claude setup-token)."
+          ]
+        },
+        {
           "id": "jira",
           "name": "Service desk: Jira (built in)",
           "kind": "token",

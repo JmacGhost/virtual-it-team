@@ -11,7 +11,7 @@ Everything is read-only for the agents unless the line says otherwise. Keys only
 
 | Role | Agents | Connections |
 |---|---|---|
-| Source of Truth | `main` | Company settings; Service desk: Jira (built in); HR source of truth; Chat, Slack, Teams and webhooks (Ask IT channel) |
+| Source of Truth | `main` | Company settings; AI for the agents: Claude, ChatGPT (OpenAI), Gemini or Azure OpenAI; Service desk: Jira (built in); HR source of truth; Chat, Slack, Teams and webhooks (Ask IT channel) |
 | Identity provider (pick Microsoft or Okta + Google) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `security-analyst`, `security-engineer` | Which identity provider you use; Microsoft 365 / Entra ID / Outlook (users, groups, email); Microsoft 365 MCP server (read-only, built in); Microsoft Intune (devices, for the Endpoint Engineer); Okta (users, groups, sign-in); Google Workspace admin (email, sign-outs, phones); Okta MCP server (read-only); Google Workspace MCP server (Gmail, Drive, Calendar, Docs, Sheets, Chat and more); SSO app setup (Access Manager) |
 | Help Desk (Triage, Lead, Tech, Access Manager, Incident Manager) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `incident-manager` | Fix documentation (where new fixes are published); Atlassian remote MCP server (Jira) |
 | People & Onboarding (Onboarding Coordinator) | `onboarding-coordinator` | BambooHR MCP server (hosted by BambooHR); HiBob (Bob MCP); Onboarding emails |
@@ -36,6 +36,24 @@ Agents: `main`. Your Claude Code session. Receives every request, hands work out
 
 Where to get it:
 1. Nothing to create.
+
+### AI for the agents: Claude, ChatGPT (OpenAI), Gemini or Azure OpenAI
+
+*setting · optional*. Which AI runs the agents. Leave VIT_AI_PROVIDER as claude to use Claude Code (default). Any other choice runs every agent through scripts/agent-runner.mjs with the same instructions, skills, MCP tools and access levels.
+
+| In `.env` | What to paste |
+|---|---|
+| `VIT_AI_PROVIDER` | claude, openai, gemini, azure-openai or openai-compatible |
+| `VIT_AI_MODEL` | Model (Azure: deployment name) for most agents, e.g. the provider's current flagship model (optional) |
+| `VIT_AI_MODEL_FAST` | Cheaper, faster model for the triage agent (optional; defaults to VIT_AI_MODEL) (optional) |
+| `VIT_AI_API_KEY` | API key for that provider (not a ChatGPT Plus or Gemini app subscription) (secret) (optional) |
+| `VIT_AI_BASE_URL` | Only for Azure OpenAI (https://<resource>.openai.azure.com/openai/v1) or your own server, e.g. Ollama http://<host>:11434/v1 (optional) |
+
+Where to get it:
+1. OpenAI: platform.openai.com > API keys.
+2. Gemini: aistudio.google.com > Get API key.
+3. Azure OpenAI (most Microsoft / Copilot enterprise setups): Azure AI Foundry > your resource > Keys and Endpoint, plus a model deployment.
+4. Claude: keep claude here and set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (claude setup-token).
 
 ### Service desk: Jira (built in)
 
@@ -237,7 +255,7 @@ Where to get it:
 
 *MCP · optional*. Extra Jira and Confluence search for the Help Desk. The built-in Jira connection above already covers tickets.
 
-MCP server `atlassian` in `config/extra-mcp-servers.json` · docs: https://github.com/atlassian/atlassian-mcp-server. Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`. Only the tools listed in `allow`.
+MCP server `atlassian` in `config/extra-mcp-servers.json` · docs: https://github.com/atlassian/atlassian-mcp-server. Agents: `help-desk-lead` (lead), `help-desk-triage` (editor), `help-desk-tech` (editor), `help-desk-access-manager` (editor), `incident-manager` (editor), `security-analyst` (viewer), `head-of-security` (viewer). Each agent gets the tools for its level: Viewer reads, Editor also updates, Lead gets every listed tool (`npm run access`).
 
 Where to get it:
 1. Nothing to paste: run /mcp in claude once and sign in with Atlassian.

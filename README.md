@@ -92,6 +92,9 @@ but never two jobs on the same ticket.
 
 `npm run listen` also starts the chat and webhook gateway on port 4318:
 - **Test chat page:** http://127.0.0.1:4318. Type as a user, and the agents' replies appear there.
+- **Workflow demos in the office's IT Help test chat:** press **🧾 IT request**, **🏗️ IT project** or **🛠️ Something's broken** to ask IT for something as the person you're testing as. A Workflow panel follows the ticket live: its stages (logged, triaged, approval, work, resolved, closed), the owner, handoffs to other agents, any project they open with its steps, change requests waiting for senior IT, and the agents' latest notes.
+- **Senior IT in the test chat:** press **📋 Senior IT task** (or type `Senior IT` in the "as" box) to talk as senior IT. A new message is a task for the team: the Help Desk Lead splits it into handoffs and reports back to you in the chat. As Senior IT the Workflow panel also lists every change request waiting for you, with **Approve** and **Reject** buttons (or type `approve HD-1042` / `reject HD-1042 because ...`). Set `SENIOR_IT_EMAIL` to your real senior IT people.
+- **Ask the IT team (no ticket):** in the test chat, switch to **❓ Ask the IT team** and ask how IT works, for example "Are all C-level requests P1?". The Help Desk Lead answers from the team's own rules (CLAUDE.md, ITIL.md, agents, skills, config, KB, the team brain) with reading tools only, and says which file the rule comes from. No ticket is created; questions are kept in `data/chat/questions.json`. Needs `npm run listen`.
 - **Incoming webhook:** any tool can `POST /webhook/inbound` with `{"from": "user@company.com", "text": "..."}`
   and the header `x-vit-secret: <WEBHOOK_SECRET>`. A new conversation opens a ticket; a follow-up joins it.
   Add `"ticket_id"` to reply to a specific ticket, or start the text with `new:` to force a new one.
@@ -124,6 +127,58 @@ New SSO apps go **test first**: the agent sets up the hidden `-test` copy with a
 "test passed", and only then does the release go to senior IT as a change request. Once they approve, the app is
 renamed `<co>-<app>` and given to its groups. The agent flags any existing names that don't match (`naming_audit`)
 and puts the renames to senior IT; it never renames anything itself.
+
+## Access levels: Lead, Editor, Viewer
+
+Not every agent needs full access to every connection. Each vendor MCP server in
+`config/extra-mcp-servers.json` can give each agent a level:
+
+| Level | Gets | Example on Jira |
+|---|---|---|
+| **Lead** | every tool listed for the server | Help Desk Lead creates issues and links |
+| **Editor** | read tools plus updates | Help Desk Tech comments, edits fields, moves status |
+| **Viewer** | read and search only | Security Analyst watches tickets |
+
+```json
+"atlassian": {
+  "access": { "help-desk-lead": "lead", "help-desk-tech": "editor", "security-analyst": "viewer" },
+  "tools": { "viewer": ["getJiraIssue", "searchJiraIssuesUsingJql"], "editor": ["addCommentToJiraIssue", "transitionJiraIssue"], "lead": ["createJiraIssue"] }
+}
+```
+
+Each level adds to the one below it, and an agent not in `access` gets nothing from that server. The
+installer and the ticket listener give every agent only the tools for its own level.
+
+| Task | Command |
+|---|---|
+| See everyone's level | `npm run access` (`-- --all` includes servers that are off) |
+| Change one | `npm run access -- set atlassian help-desk-tech viewer` (`viewer`, `editor`, `lead` or `none`) |
+| Apply it | `npm run install-config`, or restart the team |
+
+Servers that still use `agents` + `allow` keep working: every listed agent is a Viewer. The first
+`npm run access -- set` on such a server moves it over to levels. For real enforcement, give a Lead
+connection its own, stronger service account and keep the shared one read-only where the vendor allows it.
+
+## Any AI: Claude, ChatGPT, Gemini or Azure OpenAI
+
+The agents run on Claude Code by default. To run them on another AI, set these in `.env` (or answer
+`npm run connect`) and restart:
+
+| Provider | `VIT_AI_PROVIDER` | Also set |
+|---|---|---|
+| Claude (default) | `claude` | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` |
+| ChatGPT / OpenAI API | `openai` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` |
+| Google Gemini | `gemini` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` |
+| Azure OpenAI (most Microsoft / Copilot enterprise setups) | `azure-openai` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` (deployment), `VIT_AI_BASE_URL` |
+| Your own server (Ollama, LM Studio, vLLM, a company gateway) | `openai-compatible` | `VIT_AI_MODEL`, `VIT_AI_BASE_URL` |
+
+`VIT_AI_MODEL_FAST` sets a cheaper model for the triage agent. Any other provider runs each agent
+through `scripts/agent-runner.mjs`, which gives the model the same instructions, team rules, skills,
+MCP tools, access levels and hand-offs, read-only file tools that can't open `.env`, and the same
+activity in the office. ChatGPT Plus or Gemini app subscriptions can't be used: you need an API key.
+
+The agents were written and tested on Claude. Other models run them, but test a few tickets on yours
+before trusting it with real work, especially long multi-step ones.
 
 ## Microsoft 365 or Okta + Google
 Set `VIT_IDENTITY_PROVIDER` in `.env`, then run `npm run install-config`:

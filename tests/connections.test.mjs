@@ -20,8 +20,12 @@ test('every role, agent, key and MCP server in the list really exists', () => {
     if (c.kind === 'mcp') assert.ok(extras.servers[c.mcp], `MCP server ${c.mcp} is not in config/extra-mcp-servers.json`);
   }
   for (const [name, s] of Object.entries(extras.servers)) {
-    for (const a of s.agents || []) assert.ok(agents.includes(a), `${name} names unknown agent ${a}`);
-    assert.ok(s.allow === '*' || Array.isArray(s.allow), `${name}: allow must be a list or "*"`);
+    for (const a of [...(s.agents || []), ...Object.keys(s.access || {})]) assert.ok(agents.includes(a), `${name} names unknown agent ${a}`);
+    if (s.access) {
+      for (const l of Object.values(s.access)) assert.ok(['viewer', 'editor', 'lead'].includes(l), `${name}: unknown level ${l}`);
+      for (const [l, t] of Object.entries(s.tools || {})) assert.ok(t === '*' || Array.isArray(t), `${name}: tools.${l} must be a list or "*"`);
+      assert.ok(!s.agents && !s.allow, `${name}: use access + tools or agents + allow, not both`);
+    } else assert.ok(s.allow === '*' || Array.isArray(s.allow), `${name}: allow must be a list or "*"`);
     for (const m of JSON.stringify(s).matchAll(/\$\{([A-Z0-9_]+)/g)) assert.ok(m[1] in example, `${name} uses ${m[1]}, missing from .env.example`);
   }
   // only servers that are read-only by their own scopes (Okta, Google Workspace with --read-only) get every tool

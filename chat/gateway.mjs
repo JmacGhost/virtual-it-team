@@ -19,12 +19,13 @@ import { fileURLToPath } from 'node:url';
 import { undeliveredAgentReplies } from '../mcp/servicedesk/conversation.mjs';
 import { decide } from '../mcp/integrations/access.mjs';
 import { createAlerts } from '../mcp/security/alerts.mjs';
+import { decideChange, pendingChanges } from '../mcp/servicedesk/change-decision.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const now = () => new Date().toISOString();
 const firstName = (email) => (email.split('@')[0].split(/[._-]/)[0] || '').replace(/^./, (c) => c.toUpperCase());
 
-export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = () => {}, office = () => {}, onMessage = () => {} }) {
+export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = () => {}, office = () => {}, onMessage = () => {}, onAsk = null }) {
   const transcriptFile = path.join(dataDir, 'chat', 'messages.json');
   const readT = () => (fs.existsSync(transcriptFile) ? JSON.parse(fs.readFileSync(transcriptFile, 'utf8')) : []);
   const record = (m) => { const all = readT(); all.push({ at: now(), ...m }); fs.mkdirSync(path.dirname(transcriptFile), { recursive: true }); fs.writeFileSync(transcriptFile, JSON.stringify(all.slice(-2000), null, 2)); };
@@ -53,8 +54,18 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
 
   // Testing as someone from HR by first name ("Maya") or full name instead of an email address.
   const people = () => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'hr', 'people.json'), 'utf8')).filter((p) => p.work_email && !['left'].includes(p.status)); } catch { return []; } };
+  // Senior IT: the people who approve changes and give the team work. On the test chat you can test as them
+  // by typing "Senior IT"; set SENIOR_IT_EMAIL (comma-separated for several) to your real senior IT people.
+  const seniorList = () => {
+    const set = list(env.SENIOR_IT_EMAIL).map((e) => e.toLowerCase());
+    if (set.length) return set;
+    const domain = (people()[0]?.work_email || 'it@contoso.com').split('@')[1];
+    return [`senior.it@${domain}`];
+  };
+  const isSenior = (email) => seniorList().includes(String(email || '').toLowerCase());
   function resolveUser(who) {
     const w = String(who || '').trim().toLowerCase();
+    if (/^senior[\s-]*it$/.test(w)) return seniorList()[0];
     if (!w || w.includes('@')) return w;
     const all = people();
     let hits = all.filter((p) => String(p.name || '').toLowerCase() === w);
@@ -114,6 +125,21 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     if (!force_new && !ticket_id && thread) { const byThread = await ticketForThread(thread); if (byThread) ticket_id = byThread.id; }
     if (!/^[^@\s]+@[^@\s]+$/.test(from)) throw new Error('"from" must be the user\'s email address');
     if (!text) throw new Error('"text" is empty');
+    // senior IT on the test chat: "approve HD-1113" / "reject HD-1113 because ..." decides a change request
+    const decision = source === 'chat-page' && isSenior(from) && text.match(/^(approve|reject)\s+([A-Z]+-\d+)\b[\s:,-]*(.*)$/is);
+    if (decision) {
+      const [, verb, id, why] = decision;
+      const reject = verb.toLowerCase() === 'reject' ? (why.replace(/^because\s+/i, '').trim() || 'Rejected by senior IT') : null;
+      record({ ticket: null, user: from, from: 'user', text, source });
+      let reply;
+      try {
+        const c = await decideChange(sd, id.toUpperCase(), { by: `Senior IT (${from})`, reject });
+        office({ type: 'ticket', action: reject ? 'change rejected' : 'change approved', ticket: c });
+        reply = reject ? `${c.id} rejected. The agent who raised it will tell the requester and suggest another way.` : `${c.id} approved. The agent who raised it has been woken to carry on with exactly what it described.`;
+      } catch (e) { reply = e.message; }
+      record({ ticket: null, user: from, from: 'it', text: reply });
+      return { ticket: { id: id.toUpperCase() }, created: false };
+    }
     const forceNew = force_new || /^new[:\s]/i.test(text);
     if (forceNew) text = text.replace(/^new[:\s]+/i, '');
     // an approver answering an access request
@@ -134,13 +160,18 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
       onMessage(existing.id);
       return { ticket: existing, created: false };
     }
-    const summary = text.split(/[.!?\n]/)[0].slice(0, 90) || 'Help request';
+    // a task from senior IT for the team (goes to the Help Desk Lead to split up, not to triage)
+    const seniorTask = isSenior(from);
+    const summary = (seniorTask ? '[Senior IT task] ' : '') + (text.split(/[.!?\n]/)[0].slice(0, 90) || 'Help request');
     const channelName = ['teams', 'slack', 'email', 'portal'].includes(source) ? source : 'portal';
-    const t = await sd.createTicket({ summary, description: text, requester: from, channel: channelName, meta: { chat } });
+    const t = await sd.createTicket({ summary, description: text, requester: from, channel: channelName, meta: { chat, ...(seniorTask ? { senior_it_task: true } : {}) } });
+    if (seniorTask) await sd.updateTicket(t.id, { assignee: 'help-desk-lead', meta: { senior_it_task: true } });
     record({ ticket: t.id, user: from, from: 'user', text, source });
     if (!t.meta?.chat) await sd.updateTicket(t.id, { meta: { chat } });
     office({ type: 'ticket', action: 'created', ticket: t });
-    await tellUser({ ...t, meta: { chat } }, `Hi ${firstName(from)}, thanks. I've logged this as ${t.id} and the IT team is on it. Reply here to add anything.`, 'created');
+    await tellUser({ ...t, meta: { chat } }, seniorTask
+      ? `Got it. I've logged your task as ${t.id}. The Help Desk Lead will split it across the team and report back here. Reply to add anything.`
+      : `Hi ${firstName(from)}, thanks. I've logged this as ${t.id} and the IT team is on it. Reply here to add anything.`, 'created');
     onMessage(t.id);
     return { ticket: t, created: true };
   }
@@ -224,6 +255,88 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     return sent;
   }
 
+  // ---------- questions for the IT team (no ticket) ----------
+  // "Are all C-level requests P1?" A question is answered read-only by the team (onAsk, the listener runs the
+  // Help Desk Lead with reading tools only). Nothing is logged as a ticket; questions live in data/chat/questions.json.
+  const qFile = path.join(dataDir, 'chat', 'questions.json');
+  const readQ = () => (fs.existsSync(qFile) ? JSON.parse(fs.readFileSync(qFile, 'utf8')) : []);
+  const writeQ = (all) => { fs.mkdirSync(path.dirname(qFile), { recursive: true }); fs.writeFileSync(qFile, JSON.stringify(all.slice(-500), null, 2)); };
+  const updateQ = (id, patch) => writeQ(readQ().map((q) => (q.id === id ? { ...q, ...patch } : q)));
+  async function askQuestion({ from, question }) {
+    from = resolveUser(from);
+    question = String(question || '').trim();
+    if (!/^[^@\s]+@[^@\s]+$/.test(from)) throw new Error('Say who you are (a first name from HR, "Senior IT" or an email address)');
+    if (!question) throw new Error('The question is empty');
+    if (question.length > 2000) throw new Error('Keep the question under 2000 characters');
+    const q = { id: `Q-${Date.now().toString(36)}`, at: now(), user: from, question, status: 'thinking' };
+    writeQ([...readQ(), q]);
+    if (!onAsk) { updateQ(q.id, { status: 'failed', answer: 'Questions need the ticket listener running (npm run listen).' }); return { ...q, status: 'failed' }; }
+    Promise.resolve().then(() => onAsk(q))
+      .then((r) => updateQ(q.id, { status: 'answered', answer: String(r?.answer || '').slice(0, 8000), by: r?.by || null, answered_at: now() }))
+      .catch((e) => updateQ(q.id, { status: 'failed', answer: e.message, answered_at: now() }));
+    return q;
+  }
+  const questionsFor = (user) => readQ().filter((q) => q.user === user).slice(-20);
+
+  // ---------- the workflow behind a ticket, for the test chat's demo panel ----------
+  // The user's latest chat ticket (or the one asked for), with where it is in its life, who owns it,
+  // and everything hanging off it: subtasks, handoffs to other agents, change requests and approvals.
+  async function workflowFor(user, ticketId) {
+    let id = ticketId;
+    if (!id) {
+      const mine = readT().filter((m) => m.user === user && m.ticket);
+      id = mine.at(-1)?.ticket;
+    }
+    const senior = isSenior(user);
+    const waiting = senior ? (await pendingChanges(sd)).map((c) => ({ id: c.id, summary: c.summary.replace(/^Change request:\s*/i, ''), raised_by: c.meta?.change?.requested_by || null, risk: c.meta?.change?.risk || null, from: c.meta?.change?.related_ticket || null })) : undefined;
+    if (!id) return { ticket: null, senior, waiting };
+    const t = await sd.getTicket(id);
+    const all = await sd.search({ limit: 1000 });
+    const kids = all.filter((c) => c.parent === t.id).sort((a, b) => (a.step ?? 0) - (b.step ?? 0) || a.created_at.localeCompare(b.created_at));
+    // projects an agent opened for this ticket (their description says "From HD-xxxx"), and change requests
+    // raised for the ticket or for one of those projects
+    const projects = all.filter((c) => !c.parent && c.type === 'project' && new RegExp(`\\bFrom ${t.id}\\b`).test(c.description || ''));
+    const linked = new Set([t.id, ...projects.map((p) => p.id)]);
+    const changes = all.filter((c) => linked.has(c.meta?.change?.related_ticket) && c.parent !== t.id);
+    const done = (s) => ['resolved', 'closed'].includes(s);
+    const steps = [...kids, ...projects, ...changes].map((c) => {
+      const sub = c.type === 'project' ? all.filter((k) => k.parent === c.id) : [];
+      return {
+        id: c.id,
+        kind: c.meta?.handoff ? 'handoff' : (c.type === 'change' || c.meta?.itil === 'change') ? 'change' : c.type === 'project' ? 'project' : 'subtask',
+        summary: c.summary.replace(/^COMPLETE - /, '') + (sub.length ? ` (${sub.filter((k) => done(k.status)).length}/${sub.length} steps done)` : ''),
+        assignee: c.assignee || null,
+        status: c.status,
+        approval: c.meta?.approval?.status || (c.approval_needed && !done(c.status) ? 'pending' : null),
+      };
+    });
+    const approval = t.meta?.approval || null;
+    const anyChange = steps.some((s) => s.kind === 'change');
+    const changesApproved = steps.filter((s) => s.kind === 'change').every((s) => s.approval !== 'pending');
+    const order = ['new', 'triaged', 'in_progress', 'resolved', 'closed'];
+    const at = t.status === 'escalated' || t.status === 'waiting_on_user' ? 2 : Math.max(0, order.indexOf(t.status));
+    const triaged = at >= 1; // a new ticket is still with help-desk-triage
+    const stages = [
+      { key: 'logged', label: 'Logged', state: 'done' },
+      { key: 'triaged', label: 'Triaged', state: triaged ? 'done' : 'now' },
+    ];
+    if (approval || anyChange) {
+      const ok = (approval ? approval.status === 'approved' : true) && changesApproved;
+      const no = approval?.status === 'rejected' || steps.some((s) => s.approval === 'rejected');
+      stages.push({ key: 'approval', label: approval ? 'Manager approval' : 'Senior IT approval', state: no ? 'blocked' : ok ? 'done' : triaged ? 'now' : 'todo' });
+    }
+    const working = steps.length ? `Work (${steps.filter((s) => done(s.status)).length}/${steps.length})` : 'Work';
+    const prev = stages.at(-1).state;
+    stages.push({ key: 'work', label: working, state: at >= 3 ? 'done' : prev === 'done' && triaged ? 'now' : 'todo' });
+    stages.push({ key: 'resolved', label: 'Resolved', state: at >= 3 ? 'done' : 'todo' });
+    stages.push({ key: 'closed', label: 'Closed', state: at >= 4 ? 'done' : 'todo' });
+    const activity = (t.comments || []).slice(-8).map((c) => ({ at: c.at, author: c.author, visibility: c.visibility, body: String(c.body || '').slice(0, 280) }));
+    return {
+      ticket: { id: t.id, summary: t.summary, status: t.status, priority: t.priority, type: t.type, itil: t.meta?.itil || null, assignee: t.assignee || null, approval },
+      stages, steps, activity, senior, waiting,
+    };
+  }
+
   // ---------- HTTP: incoming webhook + test chat page ----------
   // "local" = this machine itself (the office page, a script here). Anything that came through a reverse proxy
   // (Caddy, a load balancer) carries X-Forwarded-For and is treated as coming from outside, even though the
@@ -268,6 +381,22 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
           }
           return send(200, { received: out.length, results: out });
         }
+        // a question for the IT team, answered without a ticket (local only: it runs Claude on this machine)
+        if (url.pathname === '/api/ask') {
+          if (!isLocal(req)) return send(403, { error: 'local only' });
+          if (req.method === 'GET') return send(200, questionsFor(resolveUser(url.searchParams.get('user') || '')));
+          if (req.method === 'POST') {
+            let body = '';
+            for await (const chunk of req) { body += chunk; if (body.length > 16e3) return send(413, { error: 'too big' }); }
+            const j = JSON.parse(body || '{}');
+            return send(200, await askQuestion({ from: j.from, question: j.question }));
+          }
+        }
+        // the workflow behind a chat ticket (test chat demo): stages, owner, subtasks, handoffs, change requests, activity
+        if (req.method === 'GET' && url.pathname === '/api/workflow') {
+          if (!isLocal(req)) return send(403, { error: 'local only' });
+          return send(200, await workflowFor(resolveUser(url.searchParams.get('user') || ''), url.searchParams.get('ticket')));
+        }
         if (req.method === 'GET' && url.pathname === '/api/people') {
           if (!isLocal(req)) return send(403, { error: 'local only' });
           return send(200, people().filter((p) => p.status !== 'hired').map((p) => ({ first_name: p.first_name, name: p.name, email: p.work_email, department: p.department, job_title: p.job_title, office: !!p.office_robot })));
@@ -309,7 +438,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     return null;
   }
 
-  return { handleInbound, channelPost, slackMessage, pollTeamsReplies, deliverReplies, listen, start, webhookBody };
+  return { handleInbound, channelPost, slackMessage, pollTeamsReplies, deliverReplies, workflowFor, askQuestion, questionsFor, listen, start, webhookBody };
 }
 
 // ---------- Slack two-way chat over Socket Mode (no public URL needed) ----------

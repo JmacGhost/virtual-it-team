@@ -1,0 +1,347 @@
+// Settings for senior IT, used by the office's ⚙️ Settings page (office/public/settings.html).
+// Roles (agent .md files), team rules (CLAUDE.md), MCP servers and each agent's access level,
+// the guard-rail switches and the AI engine in .env, and write-only keys.
+// Every save: backs up the file first (data/settings-backups/), logs who changed what
+// (data/settings-audit.jsonl + a comment on the "Settings change log" change record),
+// then reinstalls the agents' config (.claude/, .mcp.json) so the next agent run uses it.
+// Secret values are never read back: keys show only "set" / "not set".
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { readEnv, updateEnv, addServer, loadConnections } from '../scripts/connect.mjs';
+import { agentAccess, setAccess, LEVELS } from '../scripts/access-levels.mjs';
+import { PROVIDERS, providerConfig, parseAgent } from '../scripts/agent-runner.mjs';
+
+// The guard rails and team switches senior IT can change here (all in .env).
+export const RULES = [
+  { key: 'VIT_SIMULATE', label: 'Simulate connectors', type: 'select', options: ['on', 'off'], group: 'Safety' },
+  { key: 'M365_ALLOW_ACCOUNT_DISABLE', label: 'Agents may disable a leaver’s Microsoft 365 account', type: 'bool', group: 'Safety' },
+  { key: 'OKTA_ALLOW_ACCOUNT_LOCK', label: 'Agents may lock a leaver’s Okta account', type: 'bool', group: 'Safety' },
+  { key: 'VIT_ALLOW_SSO_SETUP', label: 'Agents may set up SSO apps (test app first, senior IT releases)', type: 'bool', group: 'Safety' },
+  { key: 'CHANGE_APPROVER', label: 'Who approves change requests', type: 'text', group: 'Approvals' },
+  { key: 'SENIOR_IT_EMAIL', label: 'Senior IT email', type: 'text', group: 'Approvals' },
+  { key: 'VIT_SSO_RELEASE_APPROVER', label: 'Who releases SSO apps after the test', type: 'text', group: 'Approvals' },
+  { key: 'VIT_IDENTITY_PROVIDER', label: 'Identity provider', type: 'select', options: ['microsoft', 'okta'], group: 'Company' },
+  { key: 'VIT_COMPANY_DOMAIN', label: 'Company email domain', type: 'text', group: 'Company' },
+  { key: 'VIT_NAME_PREFIX', label: 'Name prefix for apps and groups', type: 'text', group: 'Company' },
+  { key: 'SECURITY_NOTIFY_MIN_SEVERITY', label: 'Lowest security alert severity that notifies', type: 'select', options: ['low', 'medium', 'high', 'critical'], group: 'Security' },
+  { key: 'VIT_LISTEN_MAX_PARALLEL', label: 'Agents working at the same time', type: 'number', group: 'Schedule' },
+  { key: 'VIT_ASSET_REVIEW_EVERY_HOURS', label: 'Asset review every (hours, 0 = off)', type: 'number', group: 'Schedule' },
+  { key: 'VIT_ENDPOINT_REVIEW_EVERY_HOURS', label: 'Endpoint review every (hours, 0 = off)', type: 'number', group: 'Schedule' },
+  { key: 'VIT_NETWORK_REVIEW_EVERY_HOURS', label: 'Network review every (hours, 0 = off)', type: 'number', group: 'Schedule' },
+  { key: 'VIT_SECURITY_REVIEW_EVERY_HOURS', label: 'Security review every (hours, 0 = off)', type: 'number', group: 'Schedule' },
+  { key: 'VIT_LISTEN_INTERVAL_SEC', label: 'Check for new work every (seconds)', type: 'number', group: 'Schedule', restart: true },
+  { key: 'VIT_WORKFLOW_EVERY_MIN', label: 'Move workflows along every (minutes)', type: 'number', group: 'Schedule', restart: true },
+  { key: 'VIT_SUPERVISE_EVERY_MIN', label: 'Help Desk Lead reviews the desk every (minutes)', type: 'number', group: 'Schedule', restart: true },
+];
+const RULE_KEYS = new Set(RULES.map((r) => r.key));
+const AI_KEYS = ['VIT_AI_PROVIDER', 'VIT_AI_MODEL', 'VIT_AI_MODEL_FAST', 'VIT_AI_BASE_URL'];
+const SECRET = /(KEY|TOKEN|SECRET|PASSWORD|PRIVATE)/;
+const NEVER = new Set(['VIT_ADMIN_PASSWORD_HASH']); // the office login lives with Caddy, not here
+const MODELS = ['inherit', 'haiku', 'sonnet', 'opus'];
+const EFFORTS = ['low', 'medium', 'high'];
+const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const ENV_KEY = /^[A-Z][A-Z0-9_]{1,80}$/;
+// keys that sign the agents' AI in, shown in their own group
+// names a key you add may not take: they change how the system or the containers run, not what a tool signs in with
+const SYSTEM_NAME = /^(NODE_|NPM_|LD_|DYLD_|TS_|OFFICE_|CHAT_|(PATH|HOME|USER|SHELL|PWD|TZ|LANG|TERM|HOSTNAME|TMPDIR|WEBHOOK_SECRET)$)/;
+const AI_SECRET = new Set(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'VIT_AI_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'AZURE_OPENAI_API_KEY']);
+
+export function createSettings({ root, sd = null, now = () => new Date(), install = null } = {}) {
+  const p = (...x) => path.join(root, ...x);
+  const files = {
+    env: p('.env'),
+    envExample: p('.env.example'),
+    extras: p('config/extra-mcp-servers.json'),
+    connections: p('config/connections.json'),
+    agents: p('claude-config/dot-claude/agents'),
+    mcp: p('claude-config/mcp.json'),
+    rules: p('CLAUDE.md'),
+    backups: p('data/settings-backups'),
+    audit: p('data/settings-audit.jsonl'),
+    state: p('data/settings-state.json'),
+    customKeys: p('config/custom-keys.json'),
+  };
+  const read = (f, d = '') => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : d);
+  const readJson = (f) => JSON.parse(read(f, '{}'));
+  const env = () => readEnv(read(files.env));
+  const stamp = () => now().toISOString().replace(/[:.]/g, '-');
+
+  function backup(file) {
+    if (!fs.existsSync(file)) return;
+    const dest = path.join(files.backups, stamp(), path.relative(root, file));
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(file, dest);
+    if (file === files.env) try { fs.chmodSync(dest, 0o600); } catch { /* some shares ignore modes */ }
+  }
+  function write(file, text) {
+    backup(file);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, text, file === files.env ? { mode: 0o600 } : undefined);
+    try {
+      fs.renameSync(tmp, file);
+    } catch (e) {
+      // a file bind-mounted on its own (Docker: ./.env, ./CLAUDE.md) can't be replaced, only rewritten
+      if (!['EBUSY', 'EXDEV', 'EPERM'].includes(e.code)) throw e;
+      fs.writeFileSync(file, text);
+      fs.rmSync(tmp, { force: true });
+    }
+  }
+  const writeEnv = (updates) => write(files.env, updateEnv(read(files.env), updates));
+
+  // who did what: a line in data/settings-audit.jsonl and a comment on one change record
+  function record(by, action, detail) {
+    const at = now().toISOString();
+    fs.mkdirSync(path.dirname(files.audit), { recursive: true });
+    fs.appendFileSync(files.audit, JSON.stringify({ at, by, action, detail }) + '\n');
+    let ticket = null;
+    if (sd) {
+      try {
+        const st = readJson(files.state);
+        ticket = st.changeLog;
+        try { if (ticket) sd.getTicket(ticket); } catch { ticket = null; }
+        if (!ticket) {
+          const t = sd.createTicket({ summary: 'Settings change log (office ⚙️ Settings)', description: 'Every change made on the office Settings page is recorded here by who made it. Values of keys are never written down.', requester: by, assignee: 'senior-it', type: 'change', category: 'change', priority: 'P4', channel: 'settings', meta: { itil: 'change', settings_log: true } });
+          sd.updateTicket(t.id, { status: 'closed' });
+          ticket = t.id;
+          fs.writeFileSync(files.state, JSON.stringify({ ...st, changeLog: ticket }, null, 2));
+        }
+        sd.addComment(ticket, { body: `${by}: ${detail}`, visibility: 'internal', author: 'settings' });
+      } catch { /* the audit file still has it */ }
+    }
+    return ticket;
+  }
+  function reinstall() {
+    if (install) return install();
+    const r = spawnSync(process.execPath, [p('scripts/install-claude-config.mjs')], { cwd: root, env: { ...process.env, ...env() }, encoding: 'utf8', timeout: 60000 });
+    return { ok: r.status === 0, output: String(r.stdout || '').trim().split('\n').slice(-8).join('\n') + (r.status ? '\n' + String(r.stderr || '').slice(-400) : '') };
+  }
+  const done = (by, action, detail, { installAgents = true, restart = false } = {}) => {
+    const ticket = record(by, action, detail);
+    const inst = installAgents ? reinstall() : null;
+    return { ok: true, detail, ticket, installed: inst, restart };
+  };
+
+  function agentNames() {
+    return fs.existsSync(files.agents) ? fs.readdirSync(files.agents).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3)).sort() : [];
+  }
+  function agentFile(name) {
+    if (!NAME.test(String(name)) || !agentNames().includes(name)) throw new Error(`No agent called ${name}`);
+    return path.join(files.agents, `${name}.md`);
+  }
+  // help text for a key: the comment lines just above it in .env.example
+  function helpFor(key) {
+    const lines = read(files.envExample).split('\n');
+    const i = lines.findIndex((l) => l.startsWith(`${key}=`) || l.startsWith(`# ${key}=`));
+    const out = [];
+    for (let j = i - 1; j >= 0 && /^#/.test(lines[j]) && !/^# ----/.test(lines[j]); j--) out.unshift(lines[j].replace(/^#\s?/, ''));
+    return i < 0 ? '' : out.join(' ').slice(0, 400);
+  }
+  function keyNames() {
+    const names = new Set();
+    for (const l of read(files.envExample).split('\n')) { const m = l.match(/^#?\s*([A-Z][A-Z0-9_]*)=/); if (m && SECRET.test(m[1])) names.add(m[1]); }
+    for (const k of Object.keys(env())) if (SECRET.test(k)) names.add(k);
+    for (const s of Object.values(readJson(files.extras).servers || {}))
+      for (const v of [...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''])
+        for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) names.add(m[1]);
+    for (const k of Object.keys(customKeys())) names.add(k);
+    for (const n of NEVER) names.delete(n);
+    return [...names].sort();
+  }
+  // keys you added yourself: name and a note only, the value lives in .env
+  function customKeys() { return readJson(files.customKeys, { keys: {} }).keys || {}; }
+  // which group a key belongs to on the Keys page, and what uses it
+  function keyInfo() {
+    const mcpUse = {}, connUse = {};
+    for (const [name, s] of Object.entries(readJson(files.extras).servers || {}))
+      for (const v of [...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''])
+        for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) (mcpUse[m[1]] ||= new Set()).add(s.vendor ? String(s.vendor).split(/[(:]/)[0].trim() : name);
+    for (const r of readJson(files.connections).roles || [])
+      for (const c of r.connections || []) for (const v of c.vars || []) connUse[v.key] ||= String(c.name || '').replace(/\s*\(.*$/, '');
+    const custom = customKeys();
+    return (key) => {
+      if (custom[key]) return { group: 'custom', for: custom[key].note || '' };
+      if (AI_SECRET.has(key)) return { group: 'ai', for: connUse[key] || 'AI for the agents' };
+      if (mcpUse[key]) return { group: 'mcp', for: [...mcpUse[key]].join(', ') };
+      return { group: 'api', for: connUse[key] || '' };
+    };
+  }
+
+  return {
+    files,
+    view() {
+      const e = env();
+      const extras = readJson(files.extras).servers || {};
+      const builtIn = Object.keys(readJson(files.mcp).mcpServers || {});
+      const agents = agentNames().map((name) => {
+        const { meta, body } = parseAgent(read(path.join(files.agents, `${name}.md`)));
+        return { name, description: meta.description || '', model: meta.model || 'inherit', effort: meta.effort || '', tools: meta.tools || '', body };
+      });
+      const servers = [
+        ...builtIn.map((name) => ({ name, vendor: 'Built in', builtIn: true, enabled: true, access: {} })),
+        ...Object.entries(extras).map(([name, s]) => ({
+          name, vendor: s.vendor || name, docs: s.docs || '', enabled: !!s.enabled, builtIn: false, removable: !!s.added,
+          where: s.url ? s.url : [s.command, ...(s.args || [])].filter(Boolean).join(' '),
+          access: agentAccess(s), levels: !!s.access,
+          tools: s.access ? Object.fromEntries(LEVELS.map((l) => [l, s.tools?.[l] === '*' ? '*' : (s.tools?.[l] || []).length])) : { viewer: s.allow === '*' ? '*' : (s.allow || []).length },
+          keys: [...new Set([...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''].flatMap((v) => [...String(v).matchAll(/\$\{([A-Z0-9_]+)/g)].map((m) => m[1])))].map((k) => ({ key: k, set: !!e[k] })),
+          auth: s.auth || '',
+        })),
+      ];
+      const rules = RULES.map((r) => ({ ...r, value: e[r.key] ?? '', help: helpFor(r.key) }));
+      let aiProblem = '';
+      try { providerConfig(e); } catch (err) { aiProblem = err.message; }
+      const ai = { provider: e.VIT_AI_PROVIDER || 'claude', model: e.VIT_AI_MODEL || '', modelFast: e.VIT_AI_MODEL_FAST || '', baseUrl: e.VIT_AI_BASE_URL || '', keySet: !!e.VIT_AI_API_KEY, claudeSignedIn: !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1'), providers: ['claude', ...Object.keys(PROVIDERS)], problem: aiProblem };
+      const info = keyInfo();
+      const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
+      const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
+      return { agents, servers, rules, ai, keys, roles, teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS };
+    },
+
+    saveAgent(name, { description, model, effort, body }, by) {
+      const f = agentFile(name);
+      const text = read(f);
+      const m = text.match(/^---\n([\s\S]*?)\n---\n?/);
+      if (!m) throw new Error(`${name}.md has no header`);
+      if (model && !MODELS.includes(model)) throw new Error('Model must be ' + MODELS.join(', '));
+      if (effort && !EFFORTS.includes(effort)) throw new Error('Effort must be ' + EFFORTS.join(', '));
+      if (typeof body !== 'string' || body.trim().length < 20) throw new Error('The role instructions look empty');
+      let head = m[1];
+      const setLine = (k, v) => { const re = new RegExp(`^${k}:.*$`, 'm'); const line = `${k}: ${v}`; head = re.test(head) ? head.replace(re, line) : `${head}\n${line}`; };
+      if (description !== undefined) setLine('description', String(description).replace(/\s*\n\s*/g, ' ').trim());
+      if (model) setLine('model', model);
+      if (effort) setLine('effort', effort);
+      write(f, `---\n${head}\n---\n\n${body.replace(/^\s+/, '').replace(/\s*$/, '\n')}`);
+      return done(by, 'role', `updated the ${name} role`);
+    },
+
+    saveTeamRules(text, by) {
+      if (typeof text !== 'string' || text.trim().length < 50) throw new Error('The team rules look empty');
+      write(files.rules, text.replace(/\s*$/, '\n'));
+      return done(by, 'rules', 'updated the team rules (CLAUDE.md)');
+    },
+
+    setServerEnabled(name, enabled, by) {
+      const x = readJson(files.extras);
+      if (!x.servers?.[name]) throw new Error(`No MCP server called ${name}`);
+      x.servers[name].enabled = !!enabled;
+      write(files.extras, JSON.stringify(x, null, 2) + '\n');
+      return done(by, 'mcp', `${enabled ? 'switched on' : 'switched off'} the ${name} MCP server`);
+    },
+
+    setAccess(server, agent, level, by) {
+      const x = readJson(files.extras);
+      const note = setAccess(x, server, agent, level, agentNames());
+      write(files.extras, JSON.stringify(x, null, 2) + '\n');
+      const r = done(by, 'access', `${agent} → ${level} on ${server}`);
+      return { ...r, note };
+    },
+
+    addServer(a, by) {
+      const ctx = loadConnections(root);
+      const keys = (a.keys || []).filter((k) => k && ENV_KEY.test(String(k.key || '').toUpperCase()));
+      const res = addServer({ ...a, keys: keys.map((k) => ({ ...k, secret: true })) }, ctx);
+      res.extras.servers[res.name].added = 'by you (office Settings)';
+      write(files.extras, JSON.stringify(res.extras, null, 2) + '\n');
+      write(files.connections, JSON.stringify({ ...readJson(files.connections), roles: res.roles }, null, 2) + '\n');
+      if (Object.keys(res.envUpdates).length) writeEnv(res.envUpdates);
+      const r = done(by, 'mcp', `added the ${res.name} MCP server for ${(a.roles || []).join(', ')}${keys.length ? ` (keys: ${keys.map((k) => k.key).join(', ')})` : ''}`);
+      return { ...r, name: res.name, note: 'Its agents get no tools until you list the read-only ones: run npm run connect -- --tools ' + res.name + ' on the server, or set them in config/extra-mcp-servers.json.' };
+    },
+
+    removeServer(name, by) {
+      const x = readJson(files.extras);
+      const s = x.servers?.[name];
+      if (!s) throw new Error(`No MCP server called ${name}`);
+      if (!s.added) throw new Error(`${name} is one of the standard servers: switch it off instead`);
+      delete x.servers[name];
+      write(files.extras, JSON.stringify(x, null, 2) + '\n');
+      const c = readJson(files.connections);
+      c.roles = (c.roles || []).map((r) => ({ ...r, connections: (r.connections || []).filter((k) => k.mcp !== name) }));
+      write(files.connections, JSON.stringify(c, null, 2) + '\n');
+      return done(by, 'mcp', `removed the ${name} MCP server`);
+    },
+
+    setRule(key, value, by) {
+      const r = RULES.find((x) => x.key === key);
+      if (!r || !RULE_KEYS.has(key)) throw new Error(`${key} can't be changed here`);
+      let v = String(value ?? '').trim();
+      if (r.type === 'bool') v = v === 'true' || v === 'on' ? 'true' : 'false';
+      if (r.type === 'select' && !r.options.includes(v)) throw new Error(`${r.label}: pick one of ${r.options.join(', ')}`);
+      if (r.type === 'number' && !/^\d{1,6}$/.test(v)) throw new Error(`${r.label} must be a whole number`);
+      if (v.length > 200 || /[\n\r]/.test(v)) throw new Error('That value is too long');
+      writeEnv({ [key]: v });
+      return done(by, 'rule', `${key} = ${v}`, { installAgents: key === 'VIT_IDENTITY_PROVIDER', restart: !!r.restart });
+    },
+
+    setAi({ provider, model = '', modelFast = '', baseUrl = '' }, by) {
+      const ids = ['claude', ...Object.keys(PROVIDERS)];
+      if (!ids.includes(provider)) throw new Error('Provider must be one of ' + ids.join(', '));
+      for (const v of [model, modelFast, baseUrl]) if (String(v).length > 300 || /[\n\r]/.test(String(v))) throw new Error('That value is too long');
+      if (baseUrl && !/^https?:\/\/[^\s]+$/.test(baseUrl)) throw new Error('The base URL must start with http:// or https://');
+      writeEnv({ VIT_AI_PROVIDER: provider, VIT_AI_MODEL: String(model).trim(), VIT_AI_MODEL_FAST: String(modelFast).trim(), VIT_AI_BASE_URL: String(baseUrl).trim() });
+      let problem = '';
+      try { providerConfig(env()); } catch (e) { problem = e.message; }
+      return { ...done(by, 'ai', `AI engine: ${provider}${model ? ' / ' + model : ''}`, { installAgents: false, restart: true }), problem };
+    },
+
+    // write-only: the value is saved, never returned or logged
+    setKey(key, value, by) {
+      key = String(key || '').toUpperCase();
+      if (!ENV_KEY.test(key) || NEVER.has(key) || (!keyNames().includes(key) && !SECRET.test(key))) throw new Error(`${key} isn't a key that can be set here`);
+      const v = String(value ?? '');
+      if (v.length > 8000 || /[\n\r]/.test(v)) throw new Error('Paste the key on one line');
+      writeEnv({ [key]: v });
+      return done(by, 'key', `${v ? 'replaced' : 'cleared'} ${key}`, { installAgents: false });
+    },
+
+    // a key of your own, for something the list doesn't know yet: name and note in config/custom-keys.json, value in .env
+    addKey({ key, value, note } = {}, by) {
+      key = String(key || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+      if (!ENV_KEY.test(key) || NEVER.has(key)) throw new Error('Use capital letters, numbers and underscores for the name, like FRESHSERVICE_API_KEY');
+      if (keyNames().includes(key) && !customKeys()[key]) throw new Error(`${key} is already on the list. Replace it there instead.`);
+      if (key.startsWith('VIT_') || RULE_KEYS.has(key) || AI_KEYS.includes(key)) throw new Error(`${key} is a team setting, not a key`);
+      if (SYSTEM_NAME.test(key)) throw new Error(`${key} changes how the system runs, so it can't be added here`);
+      const v = String(value ?? '');
+      if (!v) throw new Error('Paste the key value too');
+      if (v.length > 8000 || /[\n\r]/.test(v)) throw new Error('Paste the key on one line');
+      const all = readJson(files.customKeys, { keys: {} });
+      all.keys = { ...(all.keys || {}), [key]: { note: String(note || '').replace(/[\n\r]/g, ' ').slice(0, 200), added: now().toISOString(), by } };
+      fs.mkdirSync(path.dirname(files.customKeys), { recursive: true });
+      fs.writeFileSync(files.customKeys, JSON.stringify(all, null, 2) + '\n');
+      writeEnv({ [key]: v });
+      return done(by, 'key', `added the key ${key}${all.keys[key].note ? ` (${all.keys[key].note})` : ''}`, { installAgents: false });
+    },
+
+    // only a key added on this page can be removed: its name goes from config/custom-keys.json and its line from .env
+    removeKey(key, by) {
+      key = String(key || '').toUpperCase();
+      const all = readJson(files.customKeys);
+      if (!all.keys?.[key]) throw new Error(`${key} wasn't added here, so it can't be removed. You can replace its value.`);
+      delete all.keys[key];
+      fs.writeFileSync(files.customKeys, JSON.stringify(all, null, 2) + '\n');
+      write(files.env, read(files.env).split('\n').filter((l) => !l.match(/^\s*([A-Z][A-Z0-9_]*)=/) || l.match(/^\s*([A-Z][A-Z0-9_]*)=/)[1] !== key).join('\n'));
+      return done(by, 'key', `removed the key ${key}`, { installAgents: false });
+    },
+  };
+}
+
+// who is signed in: the user name from the office login (Caddy basic auth); the password is ignored
+export function whoFrom(req) {
+  const h = String(req.headers.authorization || '');
+  if (h.startsWith('Basic ')) { const u = Buffer.from(h.slice(6), 'base64').toString('utf8').split(':')[0]; if (u) return u.replace(/[^\w.@-]/g, '').slice(0, 60); }
+  return 'local';
+}
+
+// Settings change the team, so they open only where a login protects the office (VIT_SETTINGS=on, set
+// with Caddy in front) or for someone on this machine itself.
+export function settingsAllowed(req, env = process.env) {
+  if (String(env.VIT_SETTINGS || '').toLowerCase() === 'off') return false;
+  if (String(env.VIT_SETTINGS || '').toLowerCase() === 'on') {
+    // VIT_SETTINGS_USERS: the office logins that count as senior IT (comma-separated); empty = any login
+    const who = String(env.VIT_SETTINGS_USERS || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return !who.length || who.includes(whoFrom(req));
+  }
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress) && !req.headers['x-forwarded-for'] && !req.headers.forwarded;
+}

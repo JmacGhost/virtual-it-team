@@ -22,6 +22,7 @@
     <button id="btn-time">🌙 Night</button>
     <button id="btn-tour">🎥 Tour</button>
     <a class="btn" href="/2d">2D view</a>
+    <a class="btn" href="/settings" title="Senior IT: roles, team rules, MCP servers, access, guard rails, AI engine, keys">⚙️ Settings</a>
   </nav>
 </header>
 <aside id="feedPanel" class="glass"><h2>Live feed</h2><ol id="feed"><li class="muted">Waiting for activity… Tell Claude Code about a new starter, or press Demo.</li></ol></aside>
@@ -33,7 +34,11 @@
 </aside>
 <section id="chatBox" class="glass">
   <div class="chat-head"><b>💬 IT Help test chat</b><label>as <input id="chatWho" type="text" list="chatPeople" value="Maya" placeholder="first name or email" aria-label="Who you are testing as: a first name or an email"><datalist id="chatPeople"></datalist></label><button id="chatToggle" aria-label="Hide chat">–</button></div>
+  <div id="chatDemos"><span>Try a demo:</span><button type="button" data-demo="request" title="Asks IT for app access: triage, manager approval, the access manager adds the group">🧾 IT request</button><button type="button" data-demo="project" title="Asks IT for a new office: a project ticket split into steps for the network, endpoint and asset agents, with a change request for senior IT">🏗️ IT project</button><button type="button" data-demo="senior" title="Switches to Senior IT and gives the team a task: the Help Desk Lead splits it into handoffs. As Senior IT you can also approve or reject change requests">📋 Senior IT task</button><button type="button" data-demo="issue" title="Reports a problem: triage, a fix from the KB or a tech, documented before it closes">🛠️ Something's broken</button></div>
+  <div id="chatFlow" hidden></div>
   <ol id="chatLog"><li class="muted">Say what's wrong, like "Outlook keeps saying Working offline". Watch the agents react.</li></ol>
+  <ol id="askLog" hidden></ol>
+  <div id="chatMode" role="tablist"><button type="button" data-mode="ticket" class="on" role="tab">🎫 Raise a ticket</button><button type="button" data-mode="ask" role="tab" title="Ask the IT team how things work, for example &quot;Are all C-level requests P1?&quot;. They answer from their own rules. No ticket is created.">❓ Ask the IT team (no ticket)</button></div>
   <form id="chatForm"><input id="chatText" placeholder="Message IT… (start with new: for a separate ticket)" autocomplete="off"><button>Send</button></form>
 </section>
 <div id="hint" class="glass">Drag to look around · Scroll to zoom · Click an agent</div>

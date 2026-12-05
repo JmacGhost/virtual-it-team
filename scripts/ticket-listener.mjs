@@ -23,6 +23,8 @@ import { createJiraBackend } from '../mcp/servicedesk/backends/jira.mjs';
 import { findTicketWork } from '../mcp/servicedesk/conversation.mjs';
 import { createGateway } from '../chat/gateway.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
+import { grants } from './access-levels.mjs';
+import { readEnv } from './connect.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
@@ -60,23 +62,66 @@ async function newJiraTickets() {
 
 // ---- running an agent ----
 let running = 0;
-// Vendors' own MCP servers (config/extra-mcp-servers.json): only their listed read-only tools are allowed.
-function extraTools() {
+// Vendors' own MCP servers (config/extra-mcp-servers.json): each agent gets only the tools for its access level.
+function extraTools(agent) {
   try {
     const x = JSON.parse(fs.readFileSync(path.join(root, 'config/extra-mcp-servers.json'), 'utf8')).servers || {};
-    return Object.entries(x).filter(([, s]) => s.enabled).flatMap(([n, s]) => (s.allow === '*' ? [`mcp__${n}`] : (s.allow || []).map((t) => `mcp__${n}__${t}`)));
+    return (grants(x)[agent] || []).map((t) => t.replace(/__\*$/, ''));
   } catch { return []; }
 }
-function runClaude(label, agent, prompt, effort) {
-  const cmd = ['-p', prompt, '--agent', agent, '--allowedTools', 'mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'];
+// Which AI runs the agents: Claude Code (default) or scripts/agent-runner.mjs for OpenAI, Gemini, Azure OpenAI
+// and OpenAI-compatible servers (VIT_AI_PROVIDER in .env).
+const AI = String(env.VIT_AI_PROVIDER || 'claude').toLowerCase();
+const useRunner = !['claude', 'anthropic', ''].includes(AI);
+function agentCommand(agent, prompt, allowed, { effort, builtins } = {}) {
+  if (useRunner) return [process.execPath, [path.join(root, 'scripts/agent-runner.mjs'), '--agent', agent, '--prompt', prompt, '--allowed', allowed.join(','), ...(builtins ? ['--builtins', builtins.join(',')] : [])]];
+  const cmd = ['-p', prompt, '--agent', agent, ...(builtins ? ['--tools', builtins.join(',')] : []), '--allowedTools', ...allowed];
   if (effort) cmd.push('--effort', effort);
+  return [env.CLAUDE_BIN || 'claude', cmd];
+}
+function runClaude(label, agent, prompt, effort) {
+  const [bin, cmd] = agentCommand(agent, prompt, ['mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(agent), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'], { effort });
   if (DRY) { log(`[dry-run] would start ${agent}: ${label}`); return Promise.resolve(0); }
   running++;
   log(`starting ${agent}: ${label}`);
   return new Promise((resolve) => {
-    const p = spawn(env.CLAUDE_BIN || 'claude', cmd, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], env });
-    p.on('error', (e) => { log(`could not start claude: ${e.message}`); running--; resolve(1); });
+    const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], env });
+    p.on('error', (e) => { log(`could not start ${useRunner ? 'the agent runner' : 'claude'}: ${e.message}`); running--; resolve(1); });
     p.on('exit', (code) => { running--; log(`${agent} finished ${label} (exit ${code})`); resolve(code); });
+  });
+}
+
+// ---- questions for the IT team from the test chat: answered read-only, no ticket ----
+// Runs the Help Desk Lead with only reading tools (files, KB, ticket search). It can't create, change or comment
+// on tickets or touch any system: anything else is denied in print mode.
+const ASK_TOOLS = ['Read', 'Grep', 'Glob', 'mcp__servicedesk__servicedesk_search', 'mcp__servicedesk__servicedesk_get_ticket', 'mcp__servicedesk__servicedesk_kb_search', 'mcp__servicedesk__servicedesk_brain_recall'];
+let asking = 0;
+function askTeam(q) {
+  if (DRY) return Promise.resolve({ answer: '(dry run: the team would answer here)', by: 'help-desk-lead' });
+  if (asking >= 2) return Promise.reject(new Error('The team is already answering two questions. Ask again in a minute.'));
+  const prompt = `${q.user} is asking the IT team a question in the IT Help chat. This is only a question: do not create, change or comment on any ticket, and don't take any action.\n` +
+    'Answer from the team\'s own rules and data: CLAUDE.md, ITIL.md, the agents in .claude/agents, the skills in .claude/skills, config/, kb/ and, if it helps, a read-only search of the service desk. ' +
+    'Reply in plain language: the answer first, in two to five short sentences or a short list. Name the file the rule comes from. ' +
+    'If the team has no rule for it, say so plainly, say what happens today instead, and who would decide (senior IT). No greeting, no sign-off.\n\n' +
+    `Question: ${q.question.slice(0, 2000)}`;
+  const [bin, cmd] = agentCommand('help-desk-lead', prompt, ASK_TOOLS, { effort: 'low', builtins: ['Read', 'Grep', 'Glob'] });
+  if (!useRunner) cmd.push('--permission-mode', 'default');
+  asking++;
+  office('help-desk-lead', 'working', `Answering a question from ${q.user}`);
+  log(`answering a question from ${q.user}`);
+  return new Promise((resolve, reject) => {
+    let out = '', err = '';
+    const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });
+    const timer = setTimeout(() => p.kill('SIGTERM'), Number(env.VIT_ASK_TIMEOUT_SEC || 240) * 1000);
+    p.stdout.on('data', (c) => { out += c; });
+    p.stderr.on('data', (c) => { err += c; });
+    p.on('error', (e) => { clearTimeout(timer); asking--; reject(new Error(`could not start claude: ${e.message}`)); });
+    p.on('exit', (code) => {
+      clearTimeout(timer); asking--;
+      office('help-desk-lead', 'idle', 'Answered a question');
+      if (code === 0 && out.trim()) resolve({ answer: out.trim(), by: 'help-desk-lead' });
+      else reject(new Error(`The team couldn't answer just now${err.trim() ? `: ${err.trim().split('\n').at(-1).slice(0, 200)}` : ''}.`));
+    });
   });
 }
 
@@ -110,6 +155,17 @@ async function check() {
       if (w.kind === 'new') {
         if (state.tickets.includes(t.id)) continue;
         state.tickets.push(t.id);
+        if (t.meta?.senior_it_task) { // senior IT gave the team a task: the Help Desk Lead splits it up, not triage
+          office('help-desk-lead', 'briefing', `Task from senior IT ${t.id}: ${t.summary}`);
+          enqueue({ ticket: t.id, run: () => runClaude(`${t.id} senior IT task`, 'help-desk-lead',
+            `Senior IT (${t.requester}) has given the IT team a task on ticket ${t.id}: "${t.description.slice(0, 1500)}". ` +
+            'First recall what the team knows (servicedesk_brain_recall). Set the ITIL record type, then plan the work and hand each part to the right agent with servicedesk_handoff ' +
+            '(parts that can run at the same time go out together). Reply to senior IT with one short public comment on the ticket: who is doing what and when they will hear back. ' +
+            'Anything that changes a system still needs its own change request (servicedesk_change_request) for senior IT to approve. ' +
+            'When the handoffs come back, send senior IT a short summary as a public comment, document it (servicedesk_document_fix, or no_doc_reason) and resolve the ticket.', 'medium') });
+          n++;
+          continue;
+        }
         office('help-desk-triage', 'briefing', `New ticket ${t.id}: ${t.summary}`);
         enqueue({ ticket: t.id, run: () => runClaude(t.id, 'help-desk-triage', `New ticket ${t.id} has arrived: "${t.summary}". Triage it and route it, following your instructions.`, 'low') });
       } else {
@@ -253,13 +309,35 @@ if (!ONCE && !DRY && env.CHAT_GATEWAY !== 'off') {
   // a chat or webhook message starts the agents straight away instead of waiting for the next check
   let soon = null;
   const wake = () => { clearTimeout(soon); soon = setTimeout(() => tick(), 300); };
-  await createGateway({ env, sd, dataDir, log, onMessage: wake, office: (e) => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'chat', ...e }) }).catch(() => {}) }).start();
+  await createGateway({ env, sd, dataDir, log, onMessage: wake, onAsk: askTeam, office: (e) => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'chat', ...e }) }).catch(() => {}) }).start();
 }
 let checking = false;
 let again = false;
+// Settings saved in the office (guard rails, keys) land in .env: pick them up before each check, so agents
+// started from now on see them. Timers, the AI provider and the chat gateway still need a restart.
+const envFile = path.join(root, '.env');
+let envSeen = 0;
+let envBefore = null;
+// only keys whose value changed in the file are applied, so values set by Docker/compose still win otherwise
+function reloadEnv() {
+  try {
+    const st = fs.statSync(envFile);
+    if (st.mtimeMs === envSeen) return;
+    envSeen = st.mtimeMs;
+    const fresh = readEnv(fs.readFileSync(envFile, 'utf8'));
+    if (envBefore) {
+      const changed = [];
+      for (const k of Object.keys(envBefore)) if (!(k in fresh)) { delete env[k]; changed.push(k); }
+      for (const [k, v] of Object.entries(fresh)) if (envBefore[k] !== v) { env[k] = v; changed.push(k); }
+      if (changed.length) log(`Settings changed: reloaded ${changed.length} value(s) from .env`);
+    }
+    envBefore = fresh;
+  } catch { /* no .env: keep what we started with */ }
+}
 const tick = async () => {
   if (checking) { again = true; return; } // checks are quick; agents keep running in the background between checks
   checking = true;
+  reloadEnv();
   try {
     const n = await check();
     if (ONCE) {

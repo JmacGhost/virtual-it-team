@@ -8,13 +8,38 @@
       "url": "https://mcp.atlassian.com/v2/mcp",
       "headers": {},
       "auth": "oauth: after npm run install-config, start claude and run /mcp to sign in once",
-      "agents": [
-        "help-desk-triage",
-        "help-desk-lead",
-        "help-desk-tech",
-        "help-desk-access-manager"
-      ],
-      "allow": []
+      "access": {
+        "help-desk-lead": "lead",
+        "help-desk-triage": "editor",
+        "help-desk-tech": "editor",
+        "help-desk-access-manager": "editor",
+        "incident-manager": "editor",
+        "security-analyst": "viewer",
+        "head-of-security": "viewer"
+      },
+      "tools": {
+        "viewer": [
+          "atlassianUserInfo",
+          "getAccessibleAtlassianResources",
+          "getJiraIssue",
+          "searchJiraIssuesUsingJql",
+          "getVisibleJiraProjects",
+          "getTransitionsForJiraIssue",
+          "getJiraIssueRemoteIssueLinks",
+          "lookupJiraAccountId",
+          "getJiraProjectIssueTypesMetadata"
+        ],
+        "editor": [
+          "addCommentToJiraIssue",
+          "editJiraIssue",
+          "transitionJiraIssue",
+          "addWorklogToJiraIssue"
+        ],
+        "lead": [
+          "createJiraIssue",
+          "createIssueLink"
+        ]
+      }
     },
     "okta": {
       "enabled": false,
@@ -235,5 +260,6 @@
       ],
       "allow": []
     }
-  }
+  },
+  "_access_help": "Access levels per agent (optional, replaces agents + allow for a server). 'access' maps each agent to viewer, editor or lead. 'tools' lists the tools each level adds: editor also gets the viewer tools, lead gets everything below it, and \"*\" means every tool of that server. Agents not in 'access' get nothing from that server. See and change levels with: npm run access. Tool names below are a starting point; check them with npm run connect -- --tools <name>."
 }

@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Settings · Virtual IT Team</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" />
+<style>
+/* Settings, in the Shadow Manager console style: ink-navy surfaces, a left menu with line icons,
+   a top bar with the page title, panels with a header row, one steady blue for actions. */
+:root{
+  --bg:#05060f; --side:#070a15; --panel:#0c1020; --soft:#101628; --line:#1d2130; --line2:#262b3d;
+  --ink:#e8ebf2; --muted:#9099ad; --dim:#6b7488;
+  --blue:#1f6efc; --blue-hi:#3b82ff; --link:#4cb6ff; --sel:#0a1a39;
+  --ok:#42ce91; --ok-bg:#0f2a20; --warn:#f0b54a; --warn-bg:#2a2112; --bad:#f2678d; --bad-bg:#301d31;
+  --info:#6f9bff; --info-bg:#0f1d41; --lead:#a78bfa; --lead-bg:#1f1a3d;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box;min-width:0}
+html{color-scheme:dark;background:var(--bg)}
+body{margin:0;color:var(--ink);font:14.5px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--link);text-decoration:none} a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--blue-hi);outline-offset:2px;border-radius:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* shell: left menu, top bar, page */
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+aside.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--side);border-right:1px solid var(--line);padding:14px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;font-weight:700;font-size:16px}
+.brand .logo{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#2b8fb3,#3a63c8 55%,#5a45b8);font:700 11px var(--sans);color:#fff}
+nav.rail{display:flex;flex-direction:column;gap:2px}
+nav.rail button{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;color:var(--ink);font:500 14.5px var(--sans);padding:9px 10px;border-radius:8px;cursor:pointer;text-align:left;position:relative}
+nav.rail button svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:var(--muted)}
+nav.rail button:hover{background:#0c1124}
+nav.rail button.on{background:var(--sel)}
+nav.rail button.on::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--blue)}
+nav.rail button.on svg{color:var(--ink)}
+nav.rail .lbl{flex:1}
+.count{min-width:20px;height:20px;padding:0 6px;border-radius:999px;display:inline-grid;place-items:center;font:600 11.5px var(--sans);color:#fff;background:var(--blue)}
+.count.bad{background:#e5486f}
+.count:empty{display:none}
+.side .foot{margin-top:auto;padding:10px 8px;font-size:13.5px;display:flex;align-items:center;gap:10px;color:var(--muted)}
+.side .foot a{color:var(--muted)} .side .foot a:hover{color:var(--ink)}
+
+.top{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:16px;height:60px;padding:0 28px;background:rgba(5,6,15,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top h1{font-size:16px;font-weight:600;margin:0}
+.top .grow{flex:1}
+.status{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:13.5px;white-space:nowrap}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.status.busy::before{background:var(--warn)}
+.chip-btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);background:var(--panel);color:var(--ink);border-radius:8px;padding:7px 14px;font:600 13.5px var(--sans);white-space:nowrap}
+.chip-btn:hover{border-color:#3a4260;text-decoration:none}
+
+main{padding:28px 28px 80px;max-width:1240px}
+main > section[hidden]{display:none}
+main > section{scroll-margin-top:400px} /* #keys in the address must not scroll the page */
+.head{display:flex;align-items:flex-end;gap:20px;margin-bottom:22px}
+.head h2{font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em;margin:0}
+.head p{color:var(--muted);font-size:15.5px;margin:6px 0 0;max-width:72ch}
+.head .meta{margin-left:auto;text-align:right;font:13px/1.6 var(--mono);color:var(--muted);white-space:nowrap}
+
+/* panels */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:18px;overflow:hidden}
+.panel > h3{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0;padding:15px 22px;font-size:15.5px;font-weight:600;border-bottom:1px solid var(--line)}
+.panel > h3 .grow{flex:1}
+.panel > h3 small{font-weight:400;color:var(--muted);font-size:13.5px}
+.body{padding:18px 22px}
+.note{color:var(--muted);font-size:14px;margin:0 0 6px;max-width:90ch}
+.accent{border-left:3px solid var(--blue)}
+
+/* chips, like Shadow Manager's tags */
+.tag{display:inline-block;font-size:12.5px;font-weight:500;padding:2px 9px;border-radius:6px;white-space:nowrap;background:var(--soft);color:var(--muted)}
+.tag.ok{background:var(--ok-bg);color:var(--ok)} .tag.warn{background:var(--warn-bg);color:var(--warn)}
+.tag.bad{background:var(--bad-bg);color:var(--bad)} .tag.info{background:var(--info-bg);color:var(--info)}
+.tag.lead{background:var(--lead-bg);color:var(--lead)}
+.dot{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--muted)}
+.dot::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.dot.ok::before{background:var(--ok)} .dot.ok{color:var(--ink)}
+
+/* forms */
+label.f{display:block;font-size:13.5px;color:var(--muted);margin:14px 0 6px}
+input,select,textarea{font:inherit;font-size:14.5px;color:var(--ink);background:var(--soft);border:1px solid var(--line2);border-radius:8px;padding:9px 12px;width:100%;min-height:40px}
+input::placeholder{color:var(--dim)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue-hi);box-shadow:0 0 0 3px rgba(31,110,252,.25)}
+select{appearance:none;-webkit-appearance:none;padding-right:34px;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239099ad' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+select option{background:var(--panel);color:var(--ink)}
+textarea{min-height:340px;resize:vertical;font:13.5px/1.6 var(--mono)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
+.btn{font:600 14px var(--sans);border:1px solid var(--line2);background:var(--soft);color:var(--ink);padding:8px 16px;border-radius:8px;cursor:pointer;min-height:38px;white-space:nowrap}
+.btn:hover{border-color:#3a4260}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.primary:hover{background:var(--blue-hi);border-color:var(--blue-hi)}
+.btn.danger{color:var(--bad)}
+.btn.danger:hover{border-color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:default}
+.actions{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.actions .left{margin-right:auto;color:var(--muted);font-size:13.5px}
+
+/* tables */
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:12px 22px;border-bottom:1px solid var(--line);vertical-align:middle}
+thead th{color:var(--muted);font-weight:500;font-size:13.5px}
+tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}
+.k{font:13px var(--mono);color:var(--ink)}
+.sub{color:var(--muted);font-size:13px}
+td.end{text-align:right;white-space:nowrap}
+.keyTable input{min-width:240px}
+.keyTable .sub{max-width:62ch}
+.keyTable tr.grp th{padding-top:1.1rem;font-weight:600;color:var(--text,#e6edf6);border-bottom:0}
+
+/* Roles: agent list on the left, the role on the right */
+.roles{display:grid;grid-template-columns:250px 1fr;gap:18px;align-items:start}
+.agents{padding:8px}
+.agents button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);font:500 14.5px var(--sans);padding:9px 12px;border-radius:8px;cursor:pointer}
+.agents button span{display:block;color:var(--muted);font-size:12.5px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agents button:hover{background:#0f1428}
+.agents button[aria-pressed="true"]{background:var(--sel);box-shadow:inset 3px 0 0 var(--blue)}
+details.tools{margin-top:14px}
+details.tools summary{cursor:pointer;color:var(--link);font-size:14px}
+details.tools p{font:12.5px/1.6 var(--mono);color:var(--muted);margin:8px 0 0;overflow-wrap:anywhere;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+
+/* Tools (MCP servers) */
+.srv b{font-weight:600}
+.srv .where{display:block;margin-top:4px;font:12.5px var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.srv .keys{display:flex;flex-wrap:wrap;gap:6px}
+.switch{position:relative;display:inline-block;width:40px;height:22px;vertical-align:middle}
+.switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1;min-height:0;width:100%}
+.switch i{position:absolute;inset:0;border-radius:22px;background:#2a3047;transition:background .15s}
+.switch i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch input:checked+i{background:var(--blue)}
+.switch input:checked+i::after{transform:translateX(18px)}
+.switch input:focus-visible+i{outline:2px solid var(--blue-hi);outline-offset:2px}
+.checks{display:flex;flex-wrap:wrap;gap:8px}
+.checks label{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line2);border-radius:8px;cursor:pointer;font-size:14px;background:var(--soft)}
+.checks input{width:auto;min-height:0;accent-color:var(--blue)}
+.checks label:has(input:checked){border-color:var(--blue);background:var(--info-bg)}
+
+/* Access grid: one select per cell, coloured like Shadow Manager's tags */
+table.access th,table.access td{padding:8px 10px;text-align:center;white-space:nowrap}
+table.access thead th{font-size:12.5px;vertical-align:bottom}
+table.access thead th.off{color:var(--dim)}
+table.access tbody th{text-align:left;padding-left:22px;position:sticky;left:0;background:var(--panel);font-weight:500;z-index:1}
+table.access td.gone{opacity:.45}
+select.port{width:auto;min-width:92px;min-height:32px;padding:4px 28px 4px 10px;font-size:13px;font-weight:500;border-radius:6px;background-position:right 9px center;border-color:transparent}
+select.port.none{background-color:var(--soft);color:var(--dim)}
+select.port.viewer{background-color:var(--info-bg);color:var(--info)}
+select.port.editor{background-color:var(--warn-bg);color:var(--warn)}
+select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
+
+/* Guard rails */
+.rule{display:grid;grid-template-columns:minmax(0,1fr) 240px auto;gap:6px 18px;align-items:center;padding:14px 22px;border-bottom:1px solid var(--line)}
+.rule:last-child{border-bottom:0}
+.rule label{font-weight:500}
+.rule .help{grid-column:1/-1;margin:0;color:var(--muted);font-size:13.5px;max-width:100ch}
+
+/* restart banner, loading, toast */
+.banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 22px;margin-bottom:18px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:12px}
+.banner[hidden]{display:none}
+.banner .grow{flex:1}
+#loadMsg{color:var(--muted)}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100vw - 32px));background:#141a30;color:#fff;font-weight:600;padding:12px 18px;border-radius:10px;border:1px solid var(--line2);box-shadow:0 14px 34px -12px rgba(0,0,0,.8);white-space:pre-wrap;z-index:9;font-size:14px}
+#toast.bad{border-color:#5a2a40;color:#ffd5e0}
+#toast[hidden]{display:none}
+
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  aside.side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px}
+  .brand{padding-bottom:10px}
+  nav.rail{flex-direction:row;overflow-x:auto;gap:6px;scrollbar-width:none}
+  nav.rail button{width:auto;flex:none;border:1px solid var(--line2);padding:7px 12px}
+  nav.rail button.on{border-color:var(--blue)}
+  nav.rail button.on::before,nav.rail button svg,.side .foot,.top .status{display:none}
+  .top{padding:0 16px;height:54px}
+  main{padding:18px 16px 70px}
+  .head{flex-direction:column;align-items:flex-start;gap:6px}
+  .head .meta{margin-left:0;text-align:left}
+  .head h2{font-size:25px}
+  .roles{grid-template-columns:1fr}
+  .agents{display:flex;overflow-x:auto;gap:4px}
+  .agents button{flex:none;width:auto}
+  .agents button span{display:none}
+  .rule{grid-template-columns:1fr;padding:14px 16px}
+  th,td{padding:10px 14px}
+  .body{padding:16px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="logo" aria-hidden="true">VIT</span>Virtual IT Team</div>
+    <nav class="rail" role="tablist" aria-label="Settings">
+      <button role="tab" data-tab="roles"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/></svg><span class="lbl">Roles</span><span class="count" id="meta-roles"></span></button>
+      <button role="tab" data-tab="access"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg><span class="lbl">Access</span></button>
+      <button role="tab" data-tab="mcp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5l3 3 5.8-5.8a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg><span class="lbl">Tools</span><span class="count bad" id="meta-mcp"></span></button>
+      <button role="tab" data-tab="guards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.1 8.2-7.5 9.5-4.4-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></svg><span class="lbl">Guard rails</span></button>
+      <button role="tab" data-tab="rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14.5 3v4.5H19M9 12h7M9 16h7"/></svg><span class="lbl">Team rules</span></button>
+      <button role="tab" data-tab="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span class="lbl">AI engine</span><span class="count bad" id="meta-ai"></span></button>
+      <button role="tab" data-tab="keys"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4.5"/><path d="M11.3 11.7L20 3M16.5 6.5l3 3M14 9l2 2"/></svg><span class="lbl">Keys</span><span class="count bad" id="meta-keys"></span></button>
+    </nav>
+    <div class="foot"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><a href="/">Back to the office</a></div>
+  </aside>
+
+  <div>
+    <header class="top">
+      <h1 id="pageTitle">Settings</h1>
+      <span class="grow"></span>
+      <span class="status" id="teamStatus" role="status">Checking the team…</span>
+      <a class="chip-btn" href="/">Open the office</a>
+    </header>
+    <main>
+      <div id="restartBanner" class="banner" role="status" hidden>
+        <div class="grow"><b>Some changes need a restart.</b> <span id="restartWhy" class="sub"></span></div>
+        <button class="btn primary" id="restartBtn">Restart the team</button>
+      </div>
+      <p id="loadMsg">Loading settings…</p>
+
+      <section id="roles" role="tabpanel" hidden>
+        <div class="head"><div><h2>Roles</h2><p>Each agent's job, model and instructions. Saving keeps a copy of the old version; work already running finishes on the old role.</p></div></div>
+        <div class="roles">
+          <div class="panel agents" id="agentList" aria-label="Agents"></div>
+          <div class="panel">
+            <h3><span id="roleName">Agent</span><span class="grow"></span><span class="tag info" id="roleModelTag"></span></h3>
+            <div class="body">
+              <label class="f" for="roleSel">Agent</label><select id="roleSel"></select>
+              <label class="f" for="roleDesc">What this agent does. One line: the team uses it to decide who gets each piece of work.</label>
+              <input id="roleDesc" />
+              <div class="grid2">
+                <div><label class="f" for="roleModel">Model</label><select id="roleModel"></select></div>
+                <div><label class="f" for="roleEffort">Effort</label><select id="roleEffort"></select></div>
+              </div>
+              <label class="f" for="roleBody">Instructions</label>
+              <textarea id="roleBody" spellcheck="false"></textarea>
+              <details class="tools"><summary id="roleToolsSum">Tools this agent can use</summary><p id="roleTools"></p></details>
+              <div class="actions"><span class="left">Vendor tools come from Access.</span><button class="btn primary" id="roleSave">Save role</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="access" role="tabpanel" hidden>
+        <div class="head"><div><h2>Access</h2><p>Each agent's level on each vendor's tools. A change saves straight away and applies from the agent's next run.</p></div></div>
+        <div class="panel">
+          <h3>Levels<span class="grow"></span><span class="tag">None</span><span class="tag info">Viewer: reads</span><span class="tag warn">Editor: reads and updates</span><span class="tag lead">Lead: every listed tool</span></h3>
+          <div class="wrap"><table class="access" id="accessTable"></table></div>
+        </div>
+        <p class="note">Built-in tools follow each role's own list. Servers that are switched off are faded.</p>
+      </section>
+
+      <section id="mcp" role="tabpanel" hidden>
+        <div class="head"><div><h2>Tools</h2><p>The vendor MCP servers the agents can reach. Switching one off takes its tools away from every agent.</p></div><div class="meta" id="mcpMeta"></div></div>
+        <div class="panel">
+          <h3>MCP servers</h3>
+          <div class="wrap"><table class="srv"><thead><tr><th>Server</th><th>Keys</th><th>On</th><th><span class="sr">Remove</span></th></tr></thead><tbody id="serverList"></tbody></table></div>
+        </div>
+        <div class="panel accent">
+          <h3>Add your own MCP server</h3>
+          <div class="body">
+            <p class="note">A new server gives its agents no tools until its read-only tools are listed, so nothing can change through it by accident.</p>
+            <div class="grid2">
+              <div><label class="f" for="addName">Short name</label><input id="addName" placeholder="freshservice" /></div>
+              <div><label class="f" for="addVendor">Product</label><input id="addVendor" placeholder="Freshservice" /></div>
+            </div>
+            <label class="f" for="addWhere">The command that starts it, or its https address</label>
+            <input id="addWhere" placeholder="npx -y @vendor/mcp-server" />
+            <label class="f" id="addRolesLbl">Roles that get it</label>
+            <div class="checks" id="addRoles" role="group" aria-labelledby="addRolesLbl"></div>
+            <div class="grid2">
+              <div><label class="f" for="addKeyName">Key it needs (optional)</label><input id="addKeyName" placeholder="VENDOR_API_KEY" /></div>
+              <div><label class="f" for="addKeyVal">Key value. Saved, never shown again.</label><input id="addKeyVal" type="password" autocomplete="off" /></div>
+            </div>
+            <div class="actions"><div class="left checks"><label><input type="checkbox" id="addOauth" /> Signs in through the browser (OAuth)</label></div><button class="btn primary" id="addServer">Add server</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="guards" role="tabpanel" hidden>
+        <div class="head"><div><h2>Guard rails</h2><p>What agents may do on their own, and who approves. Changes apply from the next check, about a minute; the few that need a restart say so.</p></div></div>
+        <div id="ruleList"></div>
+      </section>
+
+      <section id="rules" role="tabpanel" hidden>
+        <div class="head"><div><h2>Team rules</h2><p>The rules every agent reads before it starts: how work flows, what needs senior IT, and what an agent may never do.</p></div></div>
+        <div class="panel">
+          <h3>CLAUDE.md<span class="grow"></span><small>Saving keeps a copy of the old version</small></h3>
+          <div class="body"><textarea id="rulesText" spellcheck="false" style="min-height:60vh" aria-label="Team rules"></textarea>
+            <div class="actions"><button class="btn primary" id="rulesSave">Save team rules</button></div></div>
+        </div>
+      </section>
+
+      <section id="ai" role="tabpanel" hidden>
+        <div class="head"><div><h2>AI engine</h2><p>The AI that runs the agents. Claude works through Claude Code; the others need an API key, saved under Keys as VIT_AI_API_KEY.</p></div></div>
+        <div class="panel accent">
+          <h3>Provider<span class="grow"></span><span id="aiStatus"></span></h3>
+          <div class="body">
+            <label class="f" for="aiProv">Provider</label><select id="aiProv"></select>
+            <div class="grid2">
+              <div><label class="f" for="aiModel">Model (Azure: the deployment name)</label><input id="aiModel" /></div>
+              <div><label class="f" for="aiFast">Cheaper model for triage (optional)</label><input id="aiFast" /></div>
+            </div>
+            <label class="f" for="aiBase">Base address (Azure or your own server)</label><input id="aiBase" placeholder="https://" />
+            <div class="actions"><span class="left">Changing the engine needs a restart.</span><button class="btn primary" id="aiSave">Save AI engine</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="keys" role="tabpanel" hidden>
+        <div class="head"><div><h2>Keys</h2><p>API keys and tokens. A saved key is never shown or sent back to this page: you can see whether it's set, and replace it.</p></div><div class="meta" id="keysMeta"></div></div>
+        <div id="keyGroups"></div>
+        <div class="panel accent">
+          <h3>Add another key</h3>
+          <div class="body">
+            <p class="note">For a service that isn't listed above. The name and note are saved in config/custom-keys.json, and the value only in .env. It shows under Other keys.</p>
+            <div class="grid2">
+              <div><label class="f" for="newKeyName">Key name</label><input id="newKeyName" placeholder="FRESHSERVICE_API_KEY" autocomplete="off" spellcheck="false" /></div>
+              <div><label class="f" for="newKeyNote">What it's for</label><input id="newKeyNote" placeholder="Freshservice service desk" /></div>
+            </div>
+            <label class="f" for="newKeyVal">Value. Saved, never shown again.</label>
+            <input id="newKeyVal" type="password" autocomplete="off" />
+            <div class="actions"><span class="left">Capital letters, numbers and underscores.</span><button class="btn primary" id="addKey">Add key</button></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script src="/settings.js"></script>
+</body>
+</html>

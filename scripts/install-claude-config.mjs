@@ -2,10 +2,11 @@
 // Copies the agents, skills and settings into .claude/ and writes .mcp.json.
 // - Okta + Google (VIT_IDENTITY_PROVIDER=okta): the Microsoft 365 read-only server is left out.
 // - Vendors' own MCP servers enabled in config/extra-mcp-servers.json are added, and only their
-//   listed read-only tools are given to the Network Engineer.
+//   tools for each agent's access level (viewer / editor / lead, or the old agents + allow list) are given to it.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { agentAccess, toolsForLevel } from './access-levels.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
@@ -25,11 +26,12 @@ for (const [name, s] of extras) {
   if (unfilled) { console.log(`Skipped ${name}: fill in its ${s.url ? 'url' : 'command'} in config/extra-mcp-servers.json`); continue; }
   mcp.mcpServers[name] = s.url ? { type: 'http', url: s.url, headers: s.headers || {} } : { command: s.command, args: s.args || [], env: s.env || {} };
   settings.enabledMcpjsonServers = [...new Set([...(settings.enabledMcpjsonServers || []), name])];
-  // allow: "*" = every tool (only where the vendor keeps it read-only, like Okta with .read scopes); else the exact tool names
-  const allow = s.allow === '*' ? ['*'] : (s.allow || []);
-  for (const agent of s.agents || ['network-engineer']) for (const t of allow) (toolsFor[agent] ||= []).push(`mcp__${name}__${t}`);
-  console.log(`Added ${s.vendor || name} MCP server for ${(s.agents || ['network-engineer']).join(', ')} with ${s.allow === '*' ? 'all its (read-only) tools' : `${allow.length} read-only tool(s)`}${s.auth && /oauth|sso/i.test(s.auth) ? '. Sign in once: start claude and run /mcp' : ''}`);
-  if (!allow.length) console.log(`  Note: ${name} has no tools in its allow list yet, so no agent can use it. Ask Claude to list its tools and copy the read-only ones into config/extra-mcp-servers.json.`);
+  // each agent gets the tools for its level (viewer / editor / lead); servers without "access" use agents + allow (viewer)
+  const access = agentAccess(s);
+  for (const [agent, level] of Object.entries(access)) for (const t of toolsForLevel(s, level)) (toolsFor[agent] ||= []).push(`mcp__${name}__${t}`);
+  const summary = Object.entries(access).map(([a, l]) => `${a} (${l}: ${toolsForLevel(s, l)[0] === '*' ? 'all tools' : toolsForLevel(s, l).length + ' tools'})`).join(', ');
+  console.log(`Added ${s.vendor || name} MCP server for ${summary || 'no agents'}${s.auth && /oauth|sso/i.test(s.auth) ? '. Sign in once: start claude and run /mcp' : ''}`);
+  if (!Object.values(access).some((l) => toolsForLevel(s, l).length)) console.log(`  Note: ${name} has no tools listed yet, so no agent can use it. Run npm run connect -- --tools ${name}, or list them in config/extra-mcp-servers.json.`);
 }
 fs.writeFileSync('.mcp.json', JSON.stringify(mcp, null, 2) + '\n');
 fs.writeFileSync('.claude/settings.json', JSON.stringify(settings, null, 2) + '\n');
