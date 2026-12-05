@@ -161,6 +161,7 @@ async function handleSettings(req, res, url) {
     const out = {
       agent: () => settings.saveAgent(j.name, j, by),
       'role-add': () => settings.addRole(j, by),
+      chat: () => settings.setChat(j, by),
       'role-remove': () => settings.removeRole(j.name, by),
       rules: () => settings.saveTeamRules(j.text, by),
       'server-enabled': () => settings.setServerEnabled(j.name, j.enabled, by),

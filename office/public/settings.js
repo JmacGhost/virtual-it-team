@@ -42,7 +42,7 @@
   const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
-  const TITLES = { restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'Keys' };
+  const TITLES = { chat: 'Chat', restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'Keys' };
   function renderRail() {
     const vendor = S.servers.filter((s) => !s.builtIn), on = vendor.filter((s) => s.enabled);
     const missing = on.filter((s) => s.keys?.some((k) => !k.set));
@@ -70,7 +70,7 @@
       guards: !!r('VIT_COMPANY_DOMAIN') && r('VIT_COMPANY_DOMAIN') !== 'yourcompany.com' && !!r('SENIOR_IT_EMAIL'),
       mcp: vendor.length > 0 && !missing.length,
       access: vendor.length > 0 && vendor.every((s) => Object.keys(s.access || {}).length > 0),
-      roles: null, rules: null,
+      chat: S.chat && (S.chat.slack.connected || S.chat.teams.connected || S.chat.webhooks.connected) ? true : null, roles: null, rules: null,
       signin: !!S.sso?.active,
       restart: !restartWhy.size,
     };
@@ -253,13 +253,34 @@
       <div class="actions"><div class="left checks"><label><input type="checkbox" id="ssoEnabled"${p.enabled ? ' checked' : ''}> Switched on (shows on the sign-in page)</label></div><button class="btn primary" id="ssoProvSave">Save ${esc(p.name)}</button></div></div>`;
   }
 
+  // Chat: Slack, Teams and webhooks
+  const CHAT_LOGO = {
+    slack: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g stroke-width="2.6" stroke-linecap="round"><path stroke="#36C5F0" d="M9 3v8"/><path stroke="#2EB67D" d="M21 9h-8"/><path stroke="#ECB22E" d="M15 21v-8"/><path stroke="#E01E5A" d="M3 15h8"/></g></svg>',
+    teams: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2" fill="#5B5FC7"/><path d="M6.5 9h6M9.5 9v7" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="19" cy="8" r="2.2" fill="#7B83EB"/><rect x="16.5" y="11" width="5" height="7" rx="2" fill="#7B83EB"/></svg>',
+    hook: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="#9fb0ff" stroke-width="1.8" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  };
+  function renderChat() {
+    const c = S.chat; if (!c) return;
+    $('icoSlack').innerHTML = CHAT_LOGO.slack; $('icoTeams').innerHTML = CHAT_LOGO.teams; $('icoHook').innerHTML = CHAT_LOGO.hook;
+    const st = (ok) => ok ? tag('ok', 'Connected') : tag('warn', 'Not set up');
+    $('slackState').innerHTML = st(c.slack.connected); $('teamsState').innerHTML = st(c.teams.connected); $('hookState').innerHTML = st(c.webhooks.connected);
+    const set = (ok) => ok ? tag('ok', 'Set') : tag('warn', 'Not set');
+    $('slackBotSet').innerHTML = set(c.slack.bot); $('slackAppSet').innerHTML = set(c.slack.app); $('teamsHookSet').innerHTML = set(c.teams.webhook);
+    if (document.activeElement?.id !== 'slackChannels') $('slackChannels').value = c.slack.channels;
+    $('teamsRead').checked = c.teams.readReplies;
+    $('hookUrl').textContent = `${(S.sso?.publicUrl || location.origin).replace(/\/+$/, '').replace(/:4317$/, ':4318')}/webhook/inbound`;
+    if (!$('hookSecretOut').dataset.shown) $('hookSecretOut').innerHTML = c.webhooks.secret ? 'Secret ' + tag('ok', 'Set') : 'Secret ' + tag('warn', 'Not set');
+    $('hookOut').placeholder = c.webhooks.outgoing ? `${c.webhooks.outgoing} address(es) saved. Type to replace them.` : 'https://hooks.slack.com/…, https://…';
+    if (document.activeElement?.id !== 'chatStaff') $('chatStaff').value = c.staff;
+  }
+
   async function load(first = true) {
     const r = await fetch('/api/settings', { cache: 'no-store' });
     const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
     if (!r.ok || j.error) { $('loadMsg').textContent = j.error || `Could not load settings (HTTP ${r.status}).`; return; }
     S = j;
     $('loadMsg').hidden = true;
-    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderSso(); renderKeys(); renderRail();
+    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderSso(); renderChat(); renderKeys(); renderRail();
     // the address names a section (#keys); the browser would jump to it, under the top bar
     if (first) { $('rulesText').value = S.teamRules; requestAnimationFrame(() => setTimeout(() => window.scrollTo(0, 0), 30)); }
   }
@@ -304,7 +325,7 @@
   // a second click confirms (the page can't use confirm())
   function confirmBox(msg, btn) {
     if (btn.dataset.armed) return true;
-    btn.dataset.armed = '1'; const old = btn.textContent; btn.textContent = 'Click again to remove';
+    btn.dataset.armed = '1'; const old = btn.textContent; btn.textContent = 'Click again to confirm';
     setTimeout(() => { delete btn.dataset.armed; btn.textContent = old; }, 4000);
     toast(msg + ' Click again to confirm.');
     return false;
@@ -361,6 +382,15 @@
   $('ssoRoleAdd').addEventListener('click', () => { roleRows.push({ group: '', role: 'it' }); renderSso(); });
   $('ssoRolesSave').addEventListener('click', async () => { const j = await post('sso-roles', { roleMap: roleRows, defaultRole: $('ssoDefault').value }); if (j) { roleRows = null; renderSso(); } });
 
+  $('slackSave').addEventListener('click', async () => { const j = await post('chat', { slackBot: $('slackBot').value, slackApp: $('slackApp').value, channels: $('slackChannels').value }); if (j) { $('slackBot').value = ''; $('slackApp').value = ''; restartWhy.add('Slack changed'); showRestart(); } });
+  $('teamsSave').addEventListener('click', async () => { const j = await post('chat', { teamsWebhook: $('teamsHook').value, readReplies: $('teamsRead').checked }); if (j) { $('teamsHook').value = ''; restartWhy.add('Teams changed'); showRestart(); } });
+  $('staffSave').addEventListener('click', () => post('chat', { staff: $('chatStaff').value }));
+  $('hookSave').addEventListener('click', async () => { if (!$('hookOut').value.trim()) { toast('Type the addresses first.', true); return; } const j = await post('chat', { outgoing: $('hookOut').value }); if (j) { $('hookOut').value = ''; restartWhy.add('webhooks changed'); showRestart(); } });
+  $('hookSecret').addEventListener('click', async (e) => {
+    if (!confirmBox('Make a new webhook secret? Tools using the old one stop working.', e.target)) return;
+    const j = await post('chat', { newWebhookSecret: true });
+    if (j?.secret) { const o = $('hookSecretOut'); o.dataset.shown = '1'; o.innerHTML = `New secret (shown once, copy it now): <code style="user-select:all">${esc(j.secret)}</code>`; restartWhy.add('webhook secret changed'); showRestart(); }
+  });
   $('restartBtn2').addEventListener('click', () => $('restartBtn').click());
   $('restartBtn').addEventListener('click', async () => {
     const j = await post('restart', {});

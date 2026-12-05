@@ -198,3 +198,18 @@ test('custom roles: add one with its own job and instructions, standard roles ca
   s.removeRole('facilities-coordinator', 'admin');
   assert.ok(!fs.existsSync(f));
 });
+
+test('chat: Slack, Teams and webhooks saved to .env, tokens never returned, a new webhook secret shown once', () => {
+  const { root, s, env } = fixture();
+  assert.throws(() => s.setChat({ slackBot: 'nope' }, 'admin'), /xoxb-/);
+  assert.throws(() => s.setChat({ channels: 'general' }, 'admin'), /channel id/);
+  s.setChat({ slackBot: 'xoxb-111-secret', slackApp: 'xapp-222-secret', channels: 'C0123ABCD, C0456EFGH', staff: 'alex@acme.com' }, 'admin');
+  assert.deepEqual([env().SLACK_BOT_TOKEN, env().ASK_IT_SLACK_CHANNELS, env().ASK_IT_STAFF], ['xoxb-111-secret', 'C0123ABCD,C0456EFGH', 'alex@acme.com']);
+  const v = s.view().chat;
+  assert.equal(v.slack.connected, true);
+  assert.ok(!JSON.stringify(s.view()).includes('xoxb-111-secret'));
+  const r = s.setChat({ newWebhookSecret: true }, 'admin');
+  assert.equal(r.secret, env().WEBHOOK_SECRET);
+  assert.ok(!fs.readFileSync(path.join(root, 'data/settings-audit.jsonl'), 'utf8').includes(r.secret), 'the secret is not logged');
+  assert.equal(s.view().chat.webhooks.connected, true);
+});

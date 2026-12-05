@@ -33,7 +33,7 @@ npm run listen             # in a second Terminal: the team picks up tickets and
 ```
 
 Settings opens without a login when you browse **from the same machine**. On a server, put it
-behind a login first (`VIT_SETTINGS=on`; see `HOSTING.md`), or use the office's own Sign-in (step 8).
+behind a login first (`VIT_SETTINGS=on`; see `HOSTING.md`), or use the office's own Sign-in (step 9).
 
 Running it in Docker instead: `docker compose up -d --build` (full guide in `HOSTING.md`).
 
@@ -45,12 +45,12 @@ demo company, set `VIT_SEED_DEMO=true` in `.env` before the first start.
 ## 3. Settings, in order
 
 The Settings menu is numbered in this order. Each number turns into a **green ✓** once that step
-is set up. Steps 6 and 7 are optional (dashed circle).
+is set up. Chat, Roles and Team rules are optional (dashed circle until used).
 
 ### 1. AI engine
 Pick who powers the agents: **Claude**, **OpenAI**, **Gemini**, **Azure OpenAI** or **OpenAI-compatible**
 (your own server or another company's). Set the model, and optionally a cheaper model for Triage.
-One engine runs the whole team. Changing it needs a restart (step 9).
+One engine runs the whole team. Changing it needs a restart (step 10).
 
 ### 2. Keys
 - **AI sign-in:** one box, for the engine you picked.
@@ -93,7 +93,16 @@ A change saves at once and applies from the agent's next run. Start everyone at 
 only who needs it. For which tool names belong to each level, see `config/extra-mcp-servers.json`
 or run `npm run access` in Terminal.
 
-### 6. Roles (optional)
+### 6. Chat (optional)
+Where people ask IT for help. No MCP server is needed: chat is built into the team.
+- **Slack:** paste the bot token (`xoxb-…`) and the app-level token (`xapp-…`) of a Slack app with Socket Mode on, then the id of your IT channel, like **#ask-it** (starts with C). Each new post becomes a ticket, and the team answers in its thread. People can also message the app directly.
+- **Microsoft Teams:** paste the address of the reply Workflow. Two small Teams Workflows carry posts in and answers out (steps in `chat/ASK-IT-CHANNEL.md`).
+- **Webhooks: any other tool:** a ticketing system, chat app or monitoring tool posts to the incoming address with the secret, and outgoing addresses get every new ticket and reply. **Make a new secret** shows it once, so copy it then.
+- **IT staff:** their posts don't open tickets, and their replies in a thread become internal notes.
+
+Chat changes apply after a restart.
+
+### 7. Roles (optional)
 Each agent's one-line job, model, effort and instructions. **Add a custom role** to create a new
 team member:
 - **Short name** (like `facilities-coordinator`) and **Position** (its job title).
@@ -103,11 +112,11 @@ team member:
 
 A new role starts with only the service desk. Give it tools in **Access**. Custom roles can be removed; the standard ones can only be edited.
 
-### 7. Team rules (optional)
+### 8. Team rules (optional)
 The rules every agent reads before it starts (`CLAUDE.md`): how work flows, what needs senior IT,
 and what an agent may never do. Edit with care. Every save keeps a copy of the old version.
 
-### 8. Sign-in
+### 9. Sign-in
 How people sign in to the office:
 1. Open **Local** and add a **senior IT** account first. This is your way back in.
 2. Set **Office address** to the address people use (for example `https://itteam.yourcompany.com`).
@@ -118,7 +127,7 @@ How people sign in to the office:
 
 Settings won't let you lock yourself out. If you ever do get locked out, put `VIT_OFFICE_LOGIN=off` in `.env` and restart.
 
-### 9. Restart
+### 10. Restart
 Some changes (the AI engine, keys, a few guard rails) apply after a restart. Press **Restart the
 team** here or on the banner. Running work finishes first if you wait for the team to be idle.
 
@@ -128,7 +137,7 @@ team** here or on the banner. Running work finishes first if you wait for the te
 
 | You want to… | Do this |
 |---|---|
-| Raise a ticket | Use the chat in the office, the Ask IT portal (`/portal`), Slack or Teams (`chat/ASK-IT-CHANNEL.md`), email, or a webhook to `/webhook/inbound` |
+| Raise a ticket | Use the chat in the office, the Ask IT portal (`/portal`), Slack or Teams (Settings > Chat), email, or a webhook to `/webhook/inbound` |
 | Approve a change | `npm run approve-change` in Terminal, or approve it in your service desk |
 | See what happened | The office ticket board. Every Settings change is on the "Settings change log" ticket |
 | Teach the team | Agents save lessons themselves. Promote a good one into a skill with `npm run brain -- promote <id>` |
@@ -152,7 +161,7 @@ With `npm run listen` running (in Docker it always is), the team works on its ow
 | Agents working at the same time | Up to 3 | Agents working at the same time |
 
 **Bring requests in automatically:**
-- **Slack or Teams:** follow `chat/ASK-IT-CHANNEL.md`. Posts become tickets and answers go back to the thread.
+- **Slack or Teams:** set them up in Settings > Chat. Posts become tickets and answers go back to the thread.
 - **Alerts** (Datadog, Splunk, CrowdStrike, Defender, Jamf Protect): send them to `/webhook/inbound` with your `WEBHOOK_SECRET`. The Security Analyst triages each one.
 - **HR:** a new starter or leaver in the HR source of truth starts onboarding or offboarding on its own, as one ticket with ordered subtasks.
 
@@ -165,9 +174,9 @@ With `npm run listen` running (in Docker it always is), the team works on its ow
 
 ## 6. Grow the team
 
-- **A new kind of work?** Add a custom role (step 6), then give it tools (step 5).
+- **A new kind of work?** Add a custom role (step 7), then give it tools (step 5).
 - **A new system?** Add its MCP server (step 4), then set the levels (step 5).
-- **A new rule for everyone?** Add it to Team rules (step 7).
+- **A new rule for everyone?** Add it to Team rules (step 8).
 - **From a job description:** see `config/job-descriptions/README.md`.
 
 ## 7. Safety, in one list
