@@ -111,11 +111,8 @@
         <button class="btn" data-rule="${esc(r.key)}">Save</button>
         <p class="help">${esc(r.help || r.key)}${r.restart ? ' ' + tag('warn', 'Needs a restart') : ''}</p></div>`;
     };
-    // some fields only matter for one choice (Other identity provider): show them only then
-    const val = (k) => S.rules.find((x) => x.key === k)?.value;
-    const rules = S.rules.filter((r) => !r.showIf || val(r.showIf[0]) === r.showIf[1]);
-    const groups = [...new Set(rules.map((r) => r.group))];
-    $('ruleList').innerHTML = groups.map((g) => `<div class="panel"><h3>${esc(g)}</h3>${rules.filter((r) => r.group === g).map(field).join('')}</div>`).join('');
+    const groups = [...new Set(S.rules.map((r) => r.group))];
+    $('ruleList').innerHTML = groups.map((g) => `<div class="panel"><h3>${esc(g)}</h3>${S.rules.filter((r) => r.group === g).map(field).join('')}</div>`).join('');
   }
   function renderAi() {
     const a = S.ai;

@@ -421,11 +421,7 @@ export function createM365({ env, dataDir, configDir, fetchImpl = fetch, hrLooku
 //   microsoft (default) = Entra ID + Intune + Outlook;  okta = Okta + Google Workspace (Gmail, Google endpoints).
 // Both give the agents the same identity_* tools, so agents and workflows don't change.
 import { createOktaGoogle } from './okta-google.mjs';
-//   other = any other identity provider: reached through MCP servers you add; the built-in identity_* steps stay simulated.
-export function identityProvider(env) { const p = (env.VIT_IDENTITY_PROVIDER || 'microsoft').toLowerCase(); return ['okta', 'other'].includes(p) ? p : 'microsoft'; }
+export function identityProvider(env) { return (env.VIT_IDENTITY_PROVIDER || 'microsoft').toLowerCase() === 'okta' ? 'okta' : 'microsoft'; }
 export function createIdentity(opts) {
-  const p = identityProvider(opts.env);
-  if (p === 'okta') return createOktaGoogle(opts);
-  if (p === 'other') return Object.assign(createM365({ ...opts, env: { ...opts.env, M365_MODE: 'mock' } }), { provider: 'other' });
-  return Object.assign(createM365(opts), { provider: 'microsoft' });
+  return identityProvider(opts.env) === 'okta' ? createOktaGoogle(opts) : Object.assign(createM365(opts), { provider: 'microsoft' });
 }
