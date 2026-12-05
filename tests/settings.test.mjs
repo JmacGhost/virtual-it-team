@@ -36,7 +36,7 @@ test('the view lists agents, servers, rules and keys, and never carries a secret
   assert.deepEqual(Object.keys(key).sort(), ['for', 'group', 'help', 'key', 'set']);
   assert.equal(key.group, 'ai');
   assert.ok(!v.keys.some((k) => ['JIRA_API_TOKEN', 'AZURE_CLIENT_SECRET', 'OKTA_MCP_PRIVATE_KEY'].includes(k.key)), 'only the AI sign-in and your own keys are listed');
-  assert.ok(v.keys.every((k) => ['ai', 'custom'].includes(k.group)));
+  assert.ok(v.keys.every((k) => ['ai', 'custom', 'server'].includes(k.group)));
   assert.equal(key.set, true);
   assert.ok(!v.keys.some((k) => k.key === 'VIT_ADMIN_PASSWORD_HASH'), 'the office login hash is not a key here');
   assert.ok(!JSON.stringify(v).includes(SECRET_VALUE));
@@ -152,7 +152,7 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.equal(extras()[name].access[agent], 'viewer');
   s.setAccess(name, agent, 'none', 'admin');
   assert.equal(extras()[name].access?.[agent], undefined);
-  assert.equal(s.view().keys.find((k) => k.key === 'TESTDESK_API_KEY').for, 'Used by TestDesk');
+  assert.deepEqual(s.view().keys.find((k) => k.key === 'TESTDESK_API_KEY'), { key: 'TESTDESK_API_KEY', set: true, help: '', group: 'server', for: 'TestDesk' });
   const v = s.view().servers.find((x) => x.name === 'test-desk');
   assert.equal(v.removable, true);
   assert.deepEqual(v.keys, [{ key: 'TESTDESK_API_KEY', set: true }]);

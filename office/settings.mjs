@@ -169,7 +169,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     return (key) => {
       if (AI_SECRET.has(key)) return { group: 'ai', for: 'AI for the agents' };
       if (custom[key]) return { group: 'custom', for: custom[key].note || '' };
-      return { group: 'custom', for: use[key] ? `Used by ${[...use[key]].join(', ')}` : '' };
+      return use[key] ? { group: 'server', for: [...use[key]].join(', ') } : { group: 'custom', for: '' };
     };
   }
 

@@ -119,7 +119,8 @@
   }
   const KEY_GROUPS = [
     ['ai', 'AI sign-in', ''],
-    ['custom', 'Your keys', 'Keys you added, and the keys your own MCP servers use.'],
+    ['server', '', ''],
+    ['custom', 'Your keys', 'Keys you added yourself. Use one in an MCP server as ${KEY_NAME}.'],
   ];
   let aiMode = null;
   function renderKeys() {
@@ -136,6 +137,15 @@
     const other = claude && aiMode === 'token' && byKey('ANTHROPIC_API_KEY').set ? ' Note: an Anthropic API key is also saved, and Claude uses that one first. To stop that, switch to Anthropic API key above and press Save key with the box empty to clear it.' : '';
     const aiPick = claude ? `<div class="body" style="padding-bottom:0"><label class="f" for="aiMode">How the agents sign in to Claude</label><select id="aiMode"><option value="token"${aiMode === 'token' ? ' selected' : ''}>Claude subscription token</option><option value="api"${aiMode === 'api' ? ' selected' : ''}>Anthropic API key</option></select></div>` : '';
     $('keyGroups').innerHTML = KEY_GROUPS.map(([g, title, about]) => {
+      // one panel per MCP server you added, made when you add it
+      if (g === 'server') {
+        const keys = S.keys.filter((k) => k.group === 'server');
+        return [...new Set(keys.map((k) => k.for))].sort().map((srv) => {
+          const mine = keys.filter((k) => k.for === srv);
+          return `<div class="panel"><h3>${esc(srv)} <span class="sub" style="font-weight:400">MCP server, ${mine.filter((k) => k.set).length} of ${mine.length} set</span></h3>
+            <div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${mine.map((k) => row({ ...k, for: '', help: '' })).join('')}</tbody></table></div></div>`;
+        }).join('');
+      }
       const list = g === 'ai' ? [{ ...byKey(aiKey), for: '', help: '' }] : S.keys.filter((k) => (k.group || 'custom') === g);
       if (g === 'ai') return `<div class="panel"><h3>${esc(title)} <span class="grow"></span>${list[0].set ? tag('ok', 'Set') : tag('warn', 'Not set')}</h3>${aiPick}
         <div class="body"><p class="note">${esc(aiAbout + other)}</p></div>
