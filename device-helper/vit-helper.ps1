@@ -27,6 +27,9 @@ function Result($cid, $exit, $output, $image = $null) {
   Api '/device/result' $b | Out-Null
 }
 function Screenshot {
+  # with display scaling (e.g. 200%) Windows reports a smaller screen unless the process says it handles scaling
+  if (-not ('VitDpi' -as [type])) { Add-Type -Name VitDpi -Namespace '' -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();' }
+  [VitDpi]::SetProcessDPIAware() | Out-Null
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing
   $v = [System.Windows.Forms.SystemInformation]::VirtualScreen
   $bmp = New-Object System.Drawing.Bitmap $v.Width, $v.Height
