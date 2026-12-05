@@ -39,27 +39,34 @@
   }
 
   const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
-  const led = (id, cls) => { $(id).className = 'led' + (cls ? ' ' + cls : ''); };
+  const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
+  const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
+  const TITLES = { roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', keys: 'Keys' };
   function renderRail() {
-    $('meta-roles').textContent = `${S.agents.length} agents`;
-    led('led-roles', 'ok');
     const vendor = S.servers.filter((s) => !s.builtIn), on = vendor.filter((s) => s.enabled);
     const missing = on.filter((s) => s.keys?.some((k) => !k.set));
-    $('meta-mcp').textContent = `${on.length} of ${vendor.length} vendor servers on`;
-    led('led-mcp', missing.length ? 'warn' : 'ok');
-    led('led-access', 'ok'); led('led-rules', 'ok'); led('led-guards', 'ok');
+    // badges only count things that need attention, like Shadow Manager's menu
+    $('meta-roles').textContent = '';
+    $('meta-mcp').textContent = missing.length || '';
     const a = S.ai;
-    $('meta-ai').textContent = a.provider === 'claude' ? 'Claude' : nice(a.provider);
-    led('led-ai', a.provider === 'claude' ? (a.claudeSignedIn ? 'ok' : 'bad') : a.problem ? 'bad' : 'ok');
+    const aiBad = a.provider === 'claude' ? !a.claudeSignedIn : !!a.problem || !a.keySet;
+    $('meta-ai').textContent = aiBad ? '!' : '';
     const unset = S.keys.filter((k) => !k.set).length;
-    $('meta-keys').textContent = `${S.keys.length - unset} set, ${unset} not set`;
-    led('led-keys', '');
+    $('meta-keys').textContent = '';
+    $('mcpMeta').innerHTML = `${on.length} of ${vendor.length} vendor servers on${missing.length ? `<br>${missing.length} missing a key` : ''}`;
+    $('keysMeta').innerHTML = `${S.keys.length - unset} set<br>${unset} not set`;
+    const busy = S.busy || [];
+    $('teamStatus').textContent = busy.length ? `${busy.map(nice).join(', ')} working` : `${S.agents.length} agents, team idle`;
+    $('teamStatus').classList.toggle('busy', busy.length > 0);
   }
   function renderRoles() {
     const cur = $('roleSel').value || S.agents[0]?.name;
     $('roleSel').innerHTML = S.agents.map((a) => `<option value="${esc(a.name)}"${a.name === cur ? ' selected' : ''}>${esc(nice(a.name))}</option>`).join('');
+    $('agentList').innerHTML = S.agents.map((a) => `<button type="button" data-agent="${esc(a.name)}" aria-pressed="${a.name === cur}">${esc(nice(a.name))}<span>${esc(a.description)}</span></button>`).join('');
     const a = S.agents.find((x) => x.name === $('roleSel').value);
     if (!a) return;
+    $('roleName').textContent = nice(a.name);
+    $('roleModelTag').textContent = [a.model, a.effort].filter(Boolean).join(', ');
     $('roleDesc').value = a.description;
     $('roleModel').innerHTML = opts(S.models, a.model);
     $('roleEffort').innerHTML = opts(['', ...S.efforts], a.effort);
@@ -67,17 +74,15 @@
     $('roleTools').textContent = a.tools || 'none';
     $('roleToolsSum').textContent = `Tools this agent can use (${a.tools ? a.tools.split(',').length : 0})`;
   }
-  const state = (ok, on, off) => `<span class="state"><span class="led ${ok ? 'ok' : 'warn'}"></span>${ok ? on : off}</span>`;
   function renderServers() {
     $('serverList').innerHTML = S.servers.map((s) => `
-      <div class="unit${s.builtIn ? ' builtin' : ''}">
-        <div><span class="name">${esc(s.name)}</span> ${s.builtIn ? '' : state(s.enabled, 'On', 'Off')}</div>
-        <div class="meta">${s.builtIn ? 'Part of the team. Always on.' : esc(s.vendor)}${s.where ? ` <code>${esc(s.where)}</code>` : ''}
-          ${s.keys?.length ? `<br>${s.keys.map((k) => `${esc(k.key)} ${state(k.set, 'set', 'not set')}`).join(' &nbsp; ')}` : ''}
-          ${s.auth ? `<br>${esc(s.auth)}` : ''}</div>
-        ${s.builtIn ? '' : `<div class="btns"><button class="plain" data-toggle="${esc(s.name)}" data-on="${s.enabled ? '0' : '1'}">${s.enabled ? 'Switch off' : 'Switch on'}</button>${s.removable ? `<button class="plain danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</div>`}
-      </div>`).join('');
-    $('addRoles').innerHTML = S.roles.map((r) => `<label><input type="checkbox" value="${esc(r.id)}"> ${esc(r.name)}</label>`).join('');
+      <tr><td><b>${esc(s.name)}</b> ${s.builtIn ? tag('info', 'Built in') : ''}
+          <span class="where">${s.builtIn ? 'Part of the team. Always on.' : esc(s.vendor)}${s.where ? `, ${esc(s.where)}` : ''}${s.auth ? `, ${esc(s.auth)}` : ''}</span></td>
+        <td><div class="keys">${s.keys?.length ? s.keys.map((k) => tag(k.set ? 'ok' : 'warn', `${k.key} ${k.set ? 'set' : 'not set'}`)).join('') : '<span class="sub">None</span>'}</div></td>
+        <td>${s.builtIn ? tag('ok', 'On') : `<label class="switch"><input type="checkbox" data-toggle="${esc(s.name)}"${s.enabled ? ' checked' : ''} aria-label="${esc(s.name)} on"><i></i></label>`}</td>
+        <td class="end">${s.removable ? `<button class="btn danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</td></tr>`).join('');
+    const picked = new Set([...document.querySelectorAll('#addRoles input:checked')].map((x) => x.value));
+    $('addRoles').innerHTML = S.roles.map((r) => `<label><input type="checkbox" value="${esc(r.id)}"${picked.has(r.id) ? ' checked' : ''}> ${esc(r.name)}</label>`).join('');
   }
   const LEVEL = { none: 'None', viewer: 'Viewer', editor: 'Editor', lead: 'Lead' };
   function renderAccess() {
@@ -95,26 +100,26 @@
       const input = r.type === 'bool' ? `<select id="${id}"><option value="false"${r.value === 'true' ? '' : ' selected'}>Off</option><option value="true"${r.value === 'true' ? ' selected' : ''}>On</option></select>`
         : r.type === 'select' ? `<select id="${id}">${opts(r.options, r.value || r.options[0])}</select>`
         : `<input id="${id}" ${r.type === 'number' ? 'inputmode="numeric"' : ''} value="${esc(r.value)}">`;
-      return `<div class="rail-row"><label for="${id}">${esc(r.label)}</label><div class="ctl">${input}</div>
-        <div class="btn"><button class="plain" data-rule="${esc(r.key)}">Save</button></div>
-        <p class="help">${esc(r.help || r.key)}${r.restart ? ' <span class="restart">Needs a restart.</span>' : ''}</p></div>`;
+      return `<div class="rule"><label for="${id}">${esc(r.label)}</label><div>${input}</div>
+        <button class="btn" data-rule="${esc(r.key)}">Save</button>
+        <p class="help">${esc(r.help || r.key)}${r.restart ? ' ' + tag('warn', 'Needs a restart') : ''}</p></div>`;
     };
     const groups = [...new Set(S.rules.map((r) => r.group))];
-    $('ruleList').innerHTML = groups.map((g) => `<div class="bank"><h3>${esc(g)}</h3><div class="rows">${S.rules.filter((r) => r.group === g).map(field).join('')}</div></div>`).join('');
+    $('ruleList').innerHTML = groups.map((g) => `<div class="panel"><h3>${esc(g)}</h3>${S.rules.filter((r) => r.group === g).map(field).join('')}</div>`).join('');
   }
   function renderAi() {
     const a = S.ai;
     $('aiProv').innerHTML = a.providers.map((p) => `<option value="${esc(p)}"${p === a.provider ? ' selected' : ''}>${esc(p === 'claude' ? 'Claude' : nice(p))}</option>`).join('');
     $('aiModel').value = a.model; $('aiFast').value = a.modelFast; $('aiBase').value = a.baseUrl;
     $('aiStatus').innerHTML = a.provider === 'claude'
-      ? state(a.claudeSignedIn, 'Claude is signed in on the server.', 'Claude has no token or API key on the server yet. Add CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY under Keys.')
-      : a.problem ? state(false, '', esc(a.problem)) : state(a.keySet, 'Ready. The API key is set.', 'The API key is not set yet. Add VIT_AI_API_KEY under Keys.');
+      ? dot(a.claudeSignedIn, 'Claude is signed in on the server', 'No Claude token or API key yet: add CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY under Keys')
+      : a.problem ? dot(false, '', esc(a.problem)) : dot(a.keySet, 'Ready: the API key is set', 'The API key is not set yet: add VIT_AI_API_KEY under Keys');
   }
   function renderKeys() {
-    $('keyTable').innerHTML = `<thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th></th></tr></thead><tbody>${S.keys.map((k) => `
-      <tr><td class="k" title="${esc(k.help)}">${esc(k.key)}</td><td>${state(k.set, 'Set', 'Not set')}</td>
+    $('keyTable').innerHTML = `<thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${S.keys.map((k) => `
+      <tr><td><span class="k">${esc(k.key)}</span>${k.help ? `<div class="sub">${esc(k.help)}</div>` : ''}</td><td>${k.set ? tag('ok', 'Set') : tag('warn', 'Not set')}</td>
       <td><input type="password" autocomplete="off" data-keyval="${esc(k.key)}" placeholder="Paste a new value" aria-label="New value for ${esc(k.key)}"></td>
-      <td><button class="plain" data-key="${esc(k.key)}">Save key</button></td></tr>`).join('')}</tbody>`;
+      <td class="end"><button class="btn" data-key="${esc(k.key)}">Save key</button></td></tr>`).join('')}</tbody>`;
   }
 
   async function load(first = true) {
@@ -124,7 +129,8 @@
     S = j;
     $('loadMsg').hidden = true;
     renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderKeys(); renderRail();
-    if (first) $('rulesText').value = S.teamRules;
+    // the address names a section (#keys); the browser would jump to it, under the top bar
+    if (first) { $('rulesText').value = S.teamRules; requestAnimationFrame(() => setTimeout(() => window.scrollTo(0, 0), 30)); }
   }
 
   // tabs, remembered in the address (#mcp, #keys…)
@@ -133,18 +139,27 @@
     if (!tabs.some((b) => b.dataset.tab === id)) id = 'roles';
     for (const b of tabs) { b.classList.toggle('on', b.dataset.tab === id); b.setAttribute('aria-selected', String(b.dataset.tab === id)); }
     for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== id;
+    $('pageTitle').textContent = TITLES[id] || 'Settings';
+    window.scrollTo(0, 0);
   }
   for (const b of tabs) b.addEventListener('click', () => { history.replaceState(null, '', '#' + b.dataset.tab); show(b.dataset.tab); });
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
   show(location.hash.slice(1));
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   window.addEventListener('load', () => window.scrollTo(0, 0));
 
   $('roleSel').addEventListener('change', renderRoles);
+  $('agentList').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-agent]'); if (!b) return;
+    $('roleSel').value = b.dataset.agent; renderRoles();
+  });
+  $('serverList').addEventListener('change', (e) => {
+    const t = e.target.closest('input[data-toggle]'); if (t) post('server-enabled', { name: t.dataset.toggle, enabled: t.checked });
+  });
   $('roleSave').addEventListener('click', () => post('agent', { name: $('roleSel').value, description: $('roleDesc').value, model: $('roleModel').value, effort: $('roleEffort').value || undefined, body: $('roleBody').value }));
   $('rulesSave').addEventListener('click', () => post('rules', { text: $('rulesText').value }));
   $('serverList').addEventListener('click', (e) => {
     const t = e.target.closest('button'); if (!t) return;
-    if (t.dataset.toggle) post('server-enabled', { name: t.dataset.toggle, enabled: t.dataset.on === '1' });
     if (t.dataset.remove && confirmBox(`Remove ${t.dataset.remove}?`, t)) post('server-remove', { name: t.dataset.remove });
   });
   // a second click confirms (the page can't use confirm())
