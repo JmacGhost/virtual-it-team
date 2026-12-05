@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createSettings, settingsAllowed, whoFrom } from './settings.mjs';
 import { createAuth, allowed } from './auth.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
+import { handleDevice } from './remote.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -159,6 +160,9 @@ async function handleSettings(req, res, url) {
   try {
     const out = {
       agent: () => settings.saveAgent(j.name, j, by),
+      'role-add': () => settings.addRole(j, by),
+      chat: () => settings.setChat(j, by),
+      'role-remove': () => settings.removeRole(j.name, by),
       rules: () => settings.saveTeamRules(j.text, by),
       'server-enabled': () => settings.setServerEnabled(j.name, j.enabled, by),
       access: () => settings.setAccess(j.server, j.agent, j.level, by),
@@ -227,6 +231,8 @@ const loopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+  // the remote support helper signs in with its own device key, not an office login (office/devices.mjs)
+  if (url.pathname.startsWith('/device/')) return handleDevice(req, res, url).catch((e) => { res.writeHead(e.code || 500, { 'content-type': 'application/json' }).end(JSON.stringify({ error: e.message })); });
   if (url.pathname === '/login' || url.pathname.startsWith('/auth/')) return handleAuth(req, res, url).catch((e) => { res.writeHead(500).end(String(e.message)); });
   // with sign-in on, every page and API needs a session, and the person's role decides what opens.
   // The team's own status updates (/events, from this machine) don't sign in.

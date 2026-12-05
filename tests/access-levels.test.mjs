@@ -49,12 +49,3 @@ test('npm run access -- set changes a level and moves old servers over to levels
   assert.throws(() => setAccess(extras, 'jira', 'help-desk-tech', 'admin', agents), /Level must be/);
   assert.match(table(extras.servers, agents), /help-desk-lead\s+Lead/);
 });
-
-test('the shipped Jira (Atlassian) server uses levels and only leads can create issues', () => {
-  const s = JSON.parse(fs.readFileSync(path.join(root, 'config/extra-mcp-servers.json'), 'utf8')).servers.atlassian;
-  assert.equal(s.access['help-desk-lead'], 'lead');
-  assert.equal(s.access['help-desk-tech'], 'editor');
-  assert.equal(s.access['security-analyst'], 'viewer');
-  assert.ok(!toolsForLevel(s, 'editor').includes('createJiraIssue'));
-  assert.ok(!toolsForLevel(s, 'viewer').some((t) => /^(add|edit|transition|create)/i.test(t)));
-});

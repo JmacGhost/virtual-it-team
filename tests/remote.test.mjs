@@ -1,0 +1,110 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createDeviceStore } from '../mcp/remote/store.mjs';
+import { installer } from '../office/remote.mjs';
+import { grants } from '../scripts/access-levels.mjs';
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TOKEN = 'enrol-token-1234567890';
+
+function fixture(t0 = Date.parse('2026-12-05T10:00:00Z')) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-remote-'));
+  const logs = [];
+  let now = t0;
+  const store = createDeviceStore({ dataDir: dir, env: { VIT_DEVICE_ENROL_TOKEN: TOKEN }, log: (ticket, body) => logs.push({ ticket, body }), now: () => now });
+  const { id, key } = store.enrol({ token: TOKEN, name: 'MAC-1', user: 'A@co.com', platform: 'mac' });
+  return { dir, store, logs, id, key, tick: (ms) => { now += ms; } };
+}
+
+test('a computer enrols only with the MDM token, then only with its own key, and follows the person\'s sign-in', () => {
+  const { store, id, key } = fixture();
+  assert.throws(() => store.enrol({ token: 'wrong', platform: 'mac' }), /Wrong enrolment token/);
+  assert.throws(() => store.poll(id, 'not-the-key'), /Unknown device/);
+  assert.deepEqual(store.poll(id, key), { session: null });
+  assert.equal(store.list({ user: 'a@co.com' })[0].key_hash, undefined, 'the key hash is never listed');
+  store.poll(id, key, { user: 'a.person@co.com' });
+  assert.equal(store.list({ user: 'a.person@co.com' }).length, 1);
+});
+
+test('enrolment is off without a long enough token', () => {
+  const store = createDeviceStore({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'vit-remote-')), env: { VIT_DEVICE_ENROL_TOKEN: 'short' } });
+  assert.throws(() => store.enrol({ token: 'short', platform: 'mac' }), /Enrolment is off/);
+});
+
+test('the agent asks, the person accepts, the agent runs commands and screenshots, and every step is on the ticket', () => {
+  const { store, logs, id, key, dir } = fixture();
+  assert.throws(() => store.requestSession({ device: id }), /A ticket is needed/);
+  const { session } = store.requestSession({ device: id, ticket: 'HD-7', reason: 'Excel will not open your file', by: 'help-desk-tech' });
+  assert.match(logs[0].body, /help-desk-tech asked to connect \(Excel will not open your file\)/);
+  assert.throws(() => store.queue({ session, command: 'ls' }), /Wait for the person to accept/, 'nothing runs before the person accepts');
+  const { ask } = store.poll(id, key);
+  assert.equal(ask.id, session); assert.equal(ask.ticket, 'HD-7');
+  store.answer(id, key, { session, action: 'accept' });
+  assert.match(logs.at(-1).body, /the person accepted/);
+  const c1 = store.queue({ session, command: 'ls ~/Library/Caches' });
+  const c2 = store.queue({ session, type: 'screenshot' });
+  const { commands } = store.poll(id, key);
+  assert.deepEqual(commands.map((c) => c.type), ['command', 'screenshot']);
+  store.result(id, key, { session, command: c1, exit: 0, output: 'com.microsoft.Excel' });
+  store.result(id, key, { session, command: c2, exit: 0, image: Buffer.from('png').toString('base64') });
+  assert.equal(store.command(session, c1).output, 'com.microsoft.Excel');
+  assert.ok(fs.existsSync(path.join(dir, 'remote-screens', `${session}-${c2}.png`)));
+  assert.ok(logs.some((l) => /ran `ls ~\/Library\/Caches` \(exit 0\)\n\ncom.microsoft.Excel/.test(l.body)));
+  assert.ok(logs.some((l) => /took a screenshot/.test(l.body)));
+  store.endSession(session, { summary: 'Cleared the Excel cache; file opens now.', by: 'help-desk-tech' });
+  assert.match(logs.at(-1).body, /help-desk-tech disconnected\. Cleared the Excel cache/);
+  assert.equal(store.poll(id, key).session, null, 'the computer sees the session is over');
+  assert.throws(() => store.queue({ session, command: 'ls' }), /not open/);
+});
+
+test('declining, ending from the computer, and a pop-up that could not show are all logged, and nothing runs', () => {
+  const { store, logs, id, key } = fixture();
+  let { session } = store.requestSession({ device: id, ticket: 'HD-1' });
+  store.poll(id, key); store.answer(id, key, { session, action: 'decline' });
+  assert.match(logs.at(-1).body, /the person declined, so nothing was done/);
+  ({ session } = store.requestSession({ device: id, ticket: 'HD-2' }));
+  store.poll(id, key); store.answer(id, key, { session, action: 'failed', error: 'no one signed in' });
+  assert.match(logs.at(-1).body, /couldn't be shown .* no one signed in/);
+  ({ session } = store.requestSession({ device: id, ticket: 'HD-3' }));
+  store.poll(id, key); store.answer(id, key, { session, action: 'accept' });
+  store.queue({ session, command: 'echo hi' });
+  store.answer(id, key, { session, action: 'end' });
+  assert.match(logs.at(-1).body, /the person ended the session/);
+  assert.equal(store.session(session).commands[0].status, 'cancelled');
+});
+
+test('one session per computer, requests nobody answers expire, and sessions end after 30 minutes', () => {
+  const { store, logs, id, key, tick } = fixture();
+  const { session } = store.requestSession({ device: id, ticket: 'HD-4' });
+  assert.throws(() => store.requestSession({ device: id, ticket: 'HD-5' }), /already has a remote session/);
+  store.poll(id, key); tick(13 * 60e3);
+  assert.equal(store.session(session).status, 'expired');
+  assert.match(logs.at(-1).body, /no answer to the request/);
+  const s2 = store.requestSession({ device: id, ticket: 'HD-6' }).session;
+  store.poll(id, key); store.answer(id, key, { session: s2, action: 'accept' });
+  tick(31 * 60e3);
+  assert.equal(store.poll(id, key).session, null);
+  assert.match(logs.at(-1).body, /ended after 30 minutes/);
+});
+
+test('installers carry the office address and the helper; the helper asks before connecting', () => {
+  for (const kind of ['sh', 'ps1']) {
+    const s = installer(kind, 'https://it.example.com');
+    assert.ok(s.includes('https://it.example.com') && !s.includes('__VIT_URL__') && !s.includes('__HELPER__'));
+    assert.match(s, /wants to connect to your computer/);
+    assert.match(s, /End session/);
+  }
+});
+
+test('the remote server is in Access: viewers look, editors connect', () => {
+  const extras = JSON.parse(fs.readFileSync(path.join(repo, 'config/extra-mcp-servers.json'), 'utf8')).servers;
+  const g = grants({ remote: { ...extras.remote, enabled: true } }); // shipped off; switched on in Settings > Tools
+  assert.ok(g['help-desk-tech'].includes('mcp__remote__remote_request_session'));
+  assert.ok(g['help-desk-tech'].includes('mcp__remote__remote_run'));
+  assert.ok(g['help-desk-triage'].includes('mcp__remote__remote_devices'));
+  assert.ok(!g['help-desk-triage'].includes('mcp__remote__remote_run'));
+});

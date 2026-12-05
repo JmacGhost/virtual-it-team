@@ -11,7 +11,17 @@ import { agentAccess, toolsForLevel } from './access-levels.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
 fs.mkdirSync('.claude', { recursive: true });
+// a custom role removed in Settings must not linger in the installed copy
+const srcAgents = new Set(fs.readdirSync('claude-config/dot-claude/agents'));
+if (fs.existsSync('.claude/agents')) for (const f of fs.readdirSync('.claude/agents')) if (!srcAgents.has(f) && /^custom:\s*true\s*$/m.test(fs.readFileSync(`.claude/agents/${f}`, 'utf8'))) fs.rmSync(`.claude/agents/${f}`);
 fs.cpSync('claude-config/dot-claude', '.claude', { recursive: true });
+// custom roles (added in Settings > Roles): Triage and the Help Desk Lead learn where to send their work
+const custom = [...srcAgents].map((f) => fs.readFileSync(`claude-config/dot-claude/agents/${f}`, 'utf8')).filter((t) => /^custom:\s*true\s*$/m.test(t.split('\n---')[0]))
+  .map((t) => ({ name: (t.match(/^name:\s*(.+)$/m) || [])[1], description: (t.match(/^description:\s*(.+)$/m) || [])[1] || '' })).filter((a) => a.name);
+if (custom.length) for (const a of ['help-desk-triage', 'help-desk-lead']) {
+  const f = `.claude/agents/${a}.md`;
+  if (fs.existsSync(f)) fs.appendFileSync(f, `\n## Custom roles (added in Settings)\nThese roles were added by your company. Send them work that matches what they do, the same way as the routes above:\n${custom.map((c) => `- \`${c.name}\`: ${c.description} Assign to \`${c.name}\` and hand it over.`).join('\n')}\n`);
+}
 
 const envFile = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : '';
 const provider = (process.env.VIT_IDENTITY_PROVIDER || (envFile.match(/^VIT_IDENTITY_PROVIDER=(.*)$/m) || [])[1] || 'microsoft').replace(/"/g, '').trim().toLowerCase();

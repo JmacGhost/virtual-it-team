@@ -1,264 +1,33 @@
 {
-  "_help": "Vendors' own MCP servers, next to the built-in ones. Set enabled: true, fill in the command (or url for a hosted server) from the vendor's docs and the keys in .env, then run: npm run install-config. 'agents' says which agents get it. 'allow' lists the exact tool names those agents may use (ask Claude to list the server's tools, then copy only the read-only ones: get/list/search/show). Anything not listed is not available to them, so a vendor server can never change anything through the agents. Most of these are switched on for you by: npm run connect. allow: \"*\" gives the agents every tool of that server; only use it where the vendor itself keeps the connection read-only (for example Okta with .read scopes only).",
+  "_help": "Your own MCP servers, next to the built-in ones. Add one in the office under Settings > Tools > Add your own MCP server (or here: command or url, keys as ${KEY_NAME} with the value in .env, then npm run install-config). 'access' (or 'agents' + 'allow') says which agents get which tools; nothing is available until it is listed, so a server can never change anything through the agents by accident.",
   "servers": {
-    "atlassian": {
+    "remote": {
+      "vendor": "Remote support (built in)",
+      "docs": "REMOTE-SUPPORT.md",
       "enabled": false,
-      "vendor": "Atlassian (Jira / Jira Service Management) remote MCP server",
-      "docs": "https://github.com/atlassian/atlassian-mcp-server",
-      "url": "https://mcp.atlassian.com/v2/mcp",
-      "headers": {},
-      "auth": "oauth: after npm run install-config, start claude and run /mcp to sign in once",
+      "command": "node",
+      "args": [
+        "mcp/remote/server.mjs"
+      ],
       "access": {
-        "help-desk-lead": "lead",
-        "help-desk-triage": "editor",
+        "help-desk-triage": "viewer",
         "help-desk-tech": "editor",
-        "help-desk-access-manager": "editor",
-        "incident-manager": "editor",
-        "security-analyst": "viewer",
-        "head-of-security": "viewer"
+        "help-desk-lead": "editor",
+        "endpoint-engineer": "editor"
       },
       "tools": {
         "viewer": [
-          "atlassianUserInfo",
-          "getAccessibleAtlassianResources",
-          "getJiraIssue",
-          "searchJiraIssuesUsingJql",
-          "getVisibleJiraProjects",
-          "getTransitionsForJiraIssue",
-          "getJiraIssueRemoteIssueLinks",
-          "lookupJiraAccountId",
-          "getJiraProjectIssueTypesMetadata"
+          "remote_devices",
+          "remote_session_status"
         ],
         "editor": [
-          "addCommentToJiraIssue",
-          "editJiraIssue",
-          "transitionJiraIssue",
-          "addWorklogToJiraIssue"
+          "remote_request_session",
+          "remote_run",
+          "remote_screenshot",
+          "remote_end_session"
         ],
-        "lead": [
-          "createJiraIssue",
-          "createIssueLink"
-        ]
+        "lead": []
       }
-    },
-    "okta": {
-      "enabled": false,
-      "vendor": "Okta (official MCP server)",
-      "docs": "https://github.com/okta/okta-mcp-server",
-      "command": "uvx",
-      "args": [
-        "okta-mcp-server"
-      ],
-      "env": {
-        "OKTA_ORG_URL": "${OKTA_ORG_URL:-}",
-        "OKTA_CLIENT_ID": "${OKTA_MCP_CLIENT_ID:-}",
-        "OKTA_KEY_ID": "${OKTA_MCP_KEY_ID:-}",
-        "OKTA_PRIVATE_KEY": "${OKTA_MCP_PRIVATE_KEY:-}",
-        "OKTA_SCOPES": "okta.users.read okta.groups.read okta.apps.read okta.policies.read okta.logs.read"
-      },
-      "agents": [
-        "help-desk-tech",
-        "help-desk-access-manager",
-        "help-desk-lead",
-        "security-analyst",
-        "security-engineer"
-      ],
-      "allow": "*"
-    },
-    "google-workspace": {
-      "enabled": false,
-      "vendor": "Google Workspace (workspace-mcp: Gmail, Drive, Calendar, Docs, Sheets, Chat)",
-      "docs": "https://github.com/taylorwilsdon/google_workspace_mcp",
-      "command": "uvx",
-      "args": [
-        "workspace-mcp==2.8.0",
-        "--tool-tier",
-        "core",
-        "--read-only",
-        "--tools",
-        "gmail",
-        "drive",
-        "calendar",
-        "docs",
-        "sheets",
-        "chat"
-      ],
-      "env": {
-        "GOOGLE_OAUTH_CLIENT_ID": "${GOOGLE_OAUTH_CLIENT_ID:-}",
-        "GOOGLE_OAUTH_CLIENT_SECRET": "${GOOGLE_OAUTH_CLIENT_SECRET:-}",
-        "USER_GOOGLE_EMAIL": "${USER_GOOGLE_EMAIL:-}"
-      },
-      "agents": [
-        "help-desk-access-manager",
-        "help-desk-lead",
-        "help-desk-tech",
-        "security-analyst"
-      ],
-      "allow": "*",
-      "_note": "Runs with --read-only (read-only Google scopes), so every tool it offers is safe to give the agents. Changes in Google go to senior IT as a change request."
-    },
-    "bamboohr": {
-      "enabled": false,
-      "vendor": "BambooHR (official, hosted)",
-      "docs": "https://documentation.bamboohr.com/docs/mcp-server",
-      "url": "https://${BAMBOOHR_SUBDOMAIN:-yourcompany}.bamboohr.com/api/mcp",
-      "headers": {},
-      "auth": "oauth: a BambooHR admin turns on Settings > Apps > AI Connectors; then run /mcp in claude to sign in",
-      "agents": [
-        "onboarding-coordinator"
-      ],
-      "allow": []
-    },
-    "hibob": {
-      "enabled": false,
-      "vendor": "HiBob (Bob MCP)",
-      "docs": "https://www.hibob.com/platform/core/ai/mcp",
-      "url": "REPLACE-with-the-Bob-MCP-URL-from-apidocs.hibob.com",
-      "headers": {},
-      "auth": "oauth: a Bob admin turns on Bob MCP; then run /mcp in claude to sign in",
-      "agents": [
-        "onboarding-coordinator"
-      ],
-      "allow": []
-    },
-    "firstbase": {
-      "enabled": false,
-      "vendor": "Firstbase (official MCP server)",
-      "docs": "https://support.firstbase.com/hc/en-us/articles/43369902965783--Firstbase-MCP-Server",
-      "url": "REPLACE-with-the-URL-from-Firstbase-Settings-MCP-Tools",
-      "headers": {},
-      "auth": "company SSO: a Firstbase admin turns on the MCP Server toggle, sets each tool area to read-only, and copies the URL from the mcp_servers snippet; then run /mcp in claude to sign in",
-      "agents": [
-        "it-asset-manager"
-      ],
-      "allow": []
-    },
-    "jamf-pro": {
-      "enabled": false,
-      "vendor": "Jamf Pro (community MCP server, not made by Jamf)",
-      "docs": "https://github.com/dbankscard/jamf-mcp-server",
-      "command": "REPLACE",
-      "args": [],
-      "env": {
-        "JAMF_URL": "${JAMF_URL:-}",
-        "JAMF_CLIENT_ID": "${JAMF_CLIENT_ID:-}",
-        "JAMF_CLIENT_SECRET": "${JAMF_CLIENT_SECRET:-}"
-      },
-      "agents": [
-        "endpoint-engineer"
-      ],
-      "allow": []
-    },
-    "meraki": {
-      "enabled": false,
-      "vendor": "Cisco Meraki",
-      "docs": "https://developer.cisco.com/meraki/api-v1/mcp-server/",
-      "command": "npx",
-      "args": [
-        "-y",
-        "REPLACE-with-the-package-from-the-Meraki-docs"
-      ],
-      "env": {
-        "MERAKI_API_KEY": "${MERAKI_API_KEY:-}"
-      },
-      "allow": [],
-      "agents": [
-        "network-engineer"
-      ]
-    },
-    "mist": {
-      "enabled": false,
-      "vendor": "Juniper Mist",
-      "docs": "https://www.juniper.net/documentation/us/en/software/mist/mist-aiops/topics/concept/juniper-mist-mcp-claude.html",
-      "command": "uvx",
-      "args": [
-        "juniper-mist-mcp"
-      ],
-      "env": {
-        "MIST_API_TOKEN": "${MIST_API_TOKEN:-}",
-        "MIST_HOST": "${MIST_HOST:-api.mist.com}"
-      },
-      "allow": [],
-      "agents": [
-        "network-engineer"
-      ]
-    },
-    "hpe-aruba": {
-      "enabled": false,
-      "vendor": "HPE Aruba / Mist (community)",
-      "docs": "https://github.com/nowireless4u/hpe-networking-mcp",
-      "command": "REPLACE",
-      "args": [],
-      "env": {},
-      "allow": [],
-      "agents": [
-        "network-engineer"
-      ]
-    },
-    "crowdstrike": {
-      "enabled": false,
-      "vendor": "CrowdStrike Falcon",
-      "docs": "https://github.com/CrowdStrike/falcon-mcp",
-      "command": "uvx",
-      "args": [
-        "falcon-mcp"
-      ],
-      "env": {
-        "FALCON_CLIENT_ID": "${FALCON_CLIENT_ID:-}",
-        "FALCON_CLIENT_SECRET": "${FALCON_CLIENT_SECRET:-}",
-        "FALCON_BASE_URL": "${FALCON_BASE_URL:-https://api.crowdstrike.com}"
-      },
-      "agents": [
-        "security-analyst",
-        "security-engineer",
-        "head-of-security"
-      ],
-      "allow": []
-    },
-    "splunk": {
-      "enabled": false,
-      "vendor": "Splunk",
-      "docs": "https://developer.cisco.com/codeexchange/github/repo/CiscoDevNet/Splunk-MCP-Server-official/",
-      "url": "REPLACE-with-your-Splunk-MCP-endpoint",
-      "headers": {
-        "Authorization": "Bearer ${SPLUNK_MCP_TOKEN:-}"
-      },
-      "agents": [
-        "security-analyst",
-        "security-engineer",
-        "head-of-security"
-      ],
-      "allow": []
-    },
-    "datadog": {
-      "enabled": false,
-      "vendor": "Datadog",
-      "docs": "https://docs.datadoghq.com/bits_ai/mcp_server/",
-      "url": "REPLACE-with-the-Datadog-MCP-URL-for-your-site",
-      "headers": {
-        "DD-API-KEY": "${DD_API_KEY:-}",
-        "DD-APPLICATION-KEY": "${DD_APP_KEY:-}"
-      },
-      "agents": [
-        "security-analyst",
-        "security-engineer",
-        "head-of-security"
-      ],
-      "allow": []
-    },
-    "jamf-protect": {
-      "enabled": false,
-      "vendor": "Jamf Protect (if your Jamf account offers an MCP server)",
-      "docs": "https://learn.jamf.com/",
-      "command": "REPLACE",
-      "args": [],
-      "env": {},
-      "agents": [
-        "security-analyst",
-        "security-engineer",
-        "head-of-security"
-      ],
-      "allow": []
     }
   },
   "_access_help": "Access levels per agent (optional, replaces agents + allow for a server). 'access' maps each agent to viewer, editor or lead. 'tools' lists the tools each level adds: editor also gets the viewer tools, lead gets everything below it, and \"*\" means every tool of that server. Agents not in 'access' get nothing from that server. See and change levels with: npm run access. Tool names below are a starting point; check them with npm run connect -- --tools <name>."
