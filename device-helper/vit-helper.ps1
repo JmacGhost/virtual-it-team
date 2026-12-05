@@ -37,9 +37,16 @@ if ($r.ask) {
   if ($a.reason) { $msg += "`nWhy: $($a.reason)`n" }
   $msg += "`nWhile connected (up to 30 minutes), IT support can run commands on your computer as you. You can end it at any time.`n`nAccept?"
   # no answer in 10 minutes counts as decline (6 = Yes). A pop-up that can't be shown is not a decline.
-  try { $ans = (New-Object -ComObject WScript.Shell).Popup($msg, 600, 'IT support', 4 + 32 + 4096) }
-  catch { Answer $a.id 'failed' $_.Exception.Message; exit 0 }
-  if ($ans -ne 6) { Answer $a.id 'decline'; exit 0 }
+  # (a Windows Forms box with its own timer: WScript.Shell's Popup timeout isn't reliable from PowerShell)
+  try {
+    Add-Type -AssemblyName System.Windows.Forms
+    $form = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; Visible = $false; ShowInTaskbar = $false }
+    $timer = New-Object System.Windows.Forms.Timer -Property @{ Interval = 600000 }
+    $timer.Add_Tick({ $timer.Stop(); $form.Close() }); $timer.Start()
+    $ans = [System.Windows.Forms.MessageBox]::Show($form, $msg, 'IT support', 'YesNo', 'Question')
+    $timer.Stop(); $form.Dispose()
+  } catch { Answer $a.id 'failed' $_.Exception.Message; exit 0 }
+  if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { Answer $a.id 'decline'; exit 0 }
   if (-not (Answer $a.id 'accept')) { exit 0 }   # too late: the request expired while the pop-up was open
   $script:Sid = $a.id
 } elseif ($r.session) { $script:Sid = $r.session.id }   # a session already open (the helper restarted)
