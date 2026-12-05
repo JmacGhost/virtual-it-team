@@ -16,7 +16,7 @@ When a person needs hands-on help (they ask for a remote session, or the help de
 | `remote_devices` | Find the person's computer by their email |
 | `remote_request_session` | Ask to connect, for a ticket, with a one-line reason the person sees |
 | `remote_session_status` | Waiting, connected (and until when), declined or ended |
-| `remote_screenshot` | See the person's screen |
+| `remote_screenshot` | See the person's screen (Mac only for now: on Windows, antivirus blocks a script that captures the screen) |
 | `remote_run` | Run a command as the person (zsh on Mac, PowerShell on Windows), up to 2 minutes each |
 | `remote_end_session` | Disconnect, with a one-line summary for the ticket |
 

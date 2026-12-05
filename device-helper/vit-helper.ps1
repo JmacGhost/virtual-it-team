@@ -1,6 +1,6 @@
 # Remote support helper for Windows. Runs as the signed-in person (scheduled task, about every minute).
 # Calls out to the office only; no ports are opened. When a help desk agent requests a remote session,
-# the person is asked first. If they accept, the agent can run commands and see the screen, as this
+# the person is asked first. If they accept, the agent can run commands (screenshots: Mac only for now), as this
 # person (not admin), for up to 30 minutes; an "End session" window stays on screen to disconnect.
 # Installed by install-windows.ps1 (pushed by Intune or another MDM).
 $ErrorActionPreference = 'Stop'
@@ -29,31 +29,13 @@ function Result($cid, $exit, $output, $image = $null) {
   if ($image) { $b.image = $image }
   Api '/device/result' $b | Out-Null
 }
-function Screenshot {
-  # with display scaling (e.g. 200%) Windows reports a smaller screen unless the process says it handles scaling
-  if (-not ('VitDpi' -as [type])) { Add-Type -Name VitDpi -Namespace '' -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();' }
-  [VitDpi]::SetProcessDPIAware() | Out-Null
-  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-  $v = [System.Windows.Forms.SystemInformation]::VirtualScreen
-  $bmp = New-Object System.Drawing.Bitmap $v.Width, $v.Height
-  [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($v.Left, $v.Top, 0, 0, $bmp.Size)
-  # at most 1600 pixels wide, as JPEG: small enough to send quickly, still easy to read
-  $scale = [Math]::Min(1.0, 1600 / $v.Width)
-  $out = New-Object System.Drawing.Bitmap ([int]($v.Width * $scale)), ([int]($v.Height * $scale))
-  $g = [System.Drawing.Graphics]::FromImage($out); $g.InterpolationMode = 'HighQualityBicubic'; $g.DrawImage($bmp, 0, 0, $out.Width, $out.Height)
-  $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
-  $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
-  $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 75L
-  $ms = New-Object IO.MemoryStream; $out.Save($ms, $jpg, $ep)
-  [Convert]::ToBase64String($ms.ToArray())
-}
 
 $r = Poll
 if ($r.ask) {
   $a = $r.ask
   $msg = "IT support ($($a.by)) wants to connect to your computer to help with ticket $($a.ticket).`n"
   if ($a.reason) { $msg += "`nWhy: $($a.reason)`n" }
-  $msg += "`nWhile connected (up to 30 minutes), IT support can see your screen and run commands as you. You can end it at any time.`n`nAccept?"
+  $msg += "`nWhile connected (up to 30 minutes), IT support can run commands on your computer as you. You can end it at any time.`n`nAccept?"
   # no answer in 10 minutes counts as decline (6 = Yes). A pop-up that can't be shown is not a decline.
   try { $ans = (New-Object -ComObject WScript.Shell).Popup($msg, 600, 'IT support', 4 + 32 + 4096) }
   catch { Answer $a.id 'failed' $_.Exception.Message; exit 0 }
@@ -73,7 +55,8 @@ try {
     if (-not $r.session -or $r.session.id -ne $script:Sid) { break }   # the agent disconnected, or the time is up
     foreach ($c in @($r.commands)) {
       if ($c.type -eq 'screenshot') {
-        try { Result $c.id 0 '' (Screenshot) } catch { Result $c.id 1 "Screenshot failed: $($_.Exception.Message)" }
+        # not on Windows yet: a script that captures the screen looks like malware to antivirus (Defender blocks it)
+        Result $c.id 1 'Screenshots are not available on Windows yet. Ask the person to describe what they see, or use commands.'
         continue
       }
       $job = Start-Job -ScriptBlock { param($cmd) Set-Location $env:USERPROFILE; Invoke-Expression $cmd 2>&1 | Out-String -Width 200 } -ArgumentList $c.command

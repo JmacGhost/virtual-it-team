@@ -54,7 +54,7 @@ reg('remote_run', 'Run a command on the person\'s computer in an open session, a
   return `Still running or the computer hasn't picked it up yet (command ${id}). Check with remote_session_status.`;
 });
 
-reg('remote_screenshot', 'See the person\'s screen in an open session. Returns a picture of what they see right now.', { session: z.string() }, async (a) => {
+reg('remote_screenshot', 'See the person\'s screen in an open session (Mac only for now). Returns a picture of what they see right now.', { session: z.string() }, async (a) => {
   const id = store.queue({ session: a.session, type: 'screenshot' });
   const c = await waitFor(a.session, id, 60);
   const file = c?.status === 'done' && c.image;
