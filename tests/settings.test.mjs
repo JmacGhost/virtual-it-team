@@ -30,13 +30,13 @@ test('the view lists agents, servers, rules and keys, and never carries a secret
   const { s } = fixture();
   const v = s.view();
   assert.ok(v.agents.length > 3 && v.agents.every((a) => a.name && typeof a.body === 'string'));
-  assert.ok(v.servers.some((x) => x.builtIn) && v.servers.some((x) => !x.builtIn));
+  assert.ok(v.servers.length && v.servers.every((x) => x.builtIn), 'no ready-made vendor servers: people add their own');
   assert.equal(v.rules.length, RULES.length);
   const key = v.keys.find((k) => k.key === 'OPENAI_API_KEY');
   assert.deepEqual(Object.keys(key).sort(), ['for', 'group', 'help', 'key', 'set']);
   assert.equal(key.group, 'ai');
-  assert.equal(v.keys.find((k) => k.key === 'JIRA_API_TOKEN').group, 'api');
-  assert.equal(v.keys.find((k) => k.key === 'OKTA_MCP_PRIVATE_KEY').group, 'mcp');
+  assert.ok(!v.keys.some((k) => ['JIRA_API_TOKEN', 'AZURE_CLIENT_SECRET', 'OKTA_MCP_PRIVATE_KEY'].includes(k.key)), 'only the AI sign-in and your own keys are listed');
+  assert.ok(v.keys.every((k) => ['ai', 'custom', 'server'].includes(k.group)));
   assert.equal(key.set, true);
   assert.ok(!v.keys.some((k) => k.key === 'VIT_ADMIN_PASSWORD_HASH'), 'the office login hash is not a key here');
   assert.ok(!JSON.stringify(v).includes(SECRET_VALUE));
@@ -79,7 +79,7 @@ test('bad input is refused and changes nothing', () => {
   assert.throws(() => s.setKey('VIT_ADMIN_PASSWORD_HASH', 'x', 'admin'), /can't be set|isn't a key/);
   assert.throws(() => s.setKey('PATH', 'x', 'admin'), /isn't a key/);
   assert.throws(() => s.setKey('OPENAI_API_KEY', 'a\nEVIL=1', 'admin'), /one line/);
-  assert.throws(() => s.removeServer(Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'config/extra-mcp-servers.json'))).servers)[0], 'admin'), /standard servers/);
+  assert.throws(() => s.removeServer('nope', 'admin'));
   assert.equal(backups(root).length, 0);
 });
 
@@ -108,7 +108,7 @@ test('keys are write-only: replaced in .env, never returned, never written to th
   assert.equal(s.view().keys.find((k) => k.key === 'GEMINI_API_KEY').set, true);
 });
 
-test('add your own key: name and note in config, value only in .env, shown under Other keys', () => {
+test('add your own key: name and note in config, value only in .env, shown under Your keys', () => {
   const { root, s, env } = fixture();
   const r = s.addKey({ key: 'freshservice-api-key', value: 'fs-secret-999', note: 'Freshservice' }, 'admin');
   assert.equal(env().FRESHSERVICE_API_KEY, 'fs-secret-999');
@@ -119,7 +119,7 @@ test('add your own key: name and note in config, value only in .env, shown under
   assert.deepEqual(s.view().keys.find((k) => k.key === 'FRESHSERVICE_API_KEY'), { key: 'FRESHSERVICE_API_KEY', set: true, help: '', group: 'custom', for: 'Freshservice' });
   s.setKey('FRESHSERVICE_API_KEY', 'fs-new', 'admin'); // replaced like any other key
   assert.equal(env().FRESHSERVICE_API_KEY, 'fs-new');
-  assert.throws(() => s.addKey({ key: 'JIRA_API_TOKEN', value: 'x' }, 'admin'), /already on the list/);
+  assert.throws(() => s.addKey({ key: 'OPENAI_API_KEY', value: 'x' }, 'admin'), /already on the list/);
   assert.throws(() => s.addKey({ key: 'VIT_SIMULATE', value: 'off' }, 'admin'), /team setting/);
   assert.throws(() => s.addKey({ key: 'VIT_ADMIN_PASSWORD_HASH', value: 'x' }, 'admin'), /capital letters/);
   assert.throws(() => s.addKey({ key: 'NEW_KEY', value: '' }, 'admin'), /value/);
@@ -136,15 +136,6 @@ test('add your own key: name and note in config, value only in .env, shown under
 test('MCP servers: switch off, change an agent\'s level, add your own and remove it', () => {
   const { root, s } = fixture();
   const extras = () => JSON.parse(fs.readFileSync(path.join(root, 'config/extra-mcp-servers.json'), 'utf8')).servers;
-  const [name, server] = Object.entries(extras()).find(([, x]) => x.access);
-  s.setServerEnabled(name, false, 'admin');
-  assert.equal(extras()[name].enabled, false);
-  const agent = s.view().agents.find((a) => a.name !== 'main').name;
-  s.setAccess(name, agent, 'viewer', 'admin');
-  assert.equal(extras()[name].access[agent], 'viewer');
-  s.setAccess(name, agent, 'none', 'admin');
-  assert.equal(extras()[name].access?.[agent], undefined);
-  assert.ok(server);
 
   const role = s.view().roles[0];
   const added = s.addServer({ name: 'Test Desk', vendor: 'TestDesk', command: 'npx -y @testdesk/mcp', roles: [role.id], keys: [{ key: 'TESTDESK_API_KEY', value: 'td-secret-123' }] }, 'admin');
@@ -153,6 +144,15 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.equal(readEnv(fs.readFileSync(path.join(root, '.env'), 'utf8')).TESTDESK_API_KEY, 'td-secret-123');
   assert.ok(!fs.readFileSync(path.join(root, 'config/extra-mcp-servers.json'), 'utf8').includes('td-secret-123'), 'the key stays in .env');
   assert.ok(!fs.readFileSync(path.join(root, 'data/settings-audit.jsonl'), 'utf8').includes('td-secret-123'));
+  const name = 'test-desk';
+  s.setServerEnabled(name, false, 'admin');
+  assert.equal(extras()[name].enabled, false);
+  const agent = s.view().agents.find((a) => a.name !== 'main').name;
+  s.setAccess(name, agent, 'viewer', 'admin');
+  assert.equal(extras()[name].access[agent], 'viewer');
+  s.setAccess(name, agent, 'none', 'admin');
+  assert.equal(extras()[name].access?.[agent], undefined);
+  assert.deepEqual(s.view().keys.find((k) => k.key === 'TESTDESK_API_KEY'), { key: 'TESTDESK_API_KEY', set: true, help: '', group: 'server', for: 'TestDesk' });
   const v = s.view().servers.find((x) => x.name === 'test-desk');
   assert.equal(v.removable, true);
   assert.deepEqual(v.keys, [{ key: 'TESTDESK_API_KEY', set: true }]);
@@ -182,4 +182,34 @@ test('a .env mounted on its own (Docker) is rewritten in place when it cannot be
   fs.renameSync = () => { const e = new Error('busy'); e.code = 'EBUSY'; throw e; };
   try { s.setRule('VIT_SIMULATE', 'on', 'admin'); } finally { fs.renameSync = rename; }
   assert.equal(env().VIT_SIMULATE, 'on');
+});
+
+test('custom roles: add one with its own job and instructions, standard roles cannot be removed', () => {
+  const { root, s } = fixture();
+  const body = 'You are the Facilities Coordinator. Work desk moves and access cards; ask senior IT before anything costs money.';
+  assert.throws(() => s.addRole({ name: 'help-desk-tech', description: 'Something long enough', body }, 'admin'), /already a role/);
+  assert.throws(() => s.addRole({ name: 'facilities', description: 'short', body }, 'admin'), /one line|Say in a line/);
+  s.addRole({ name: 'Facilities Coordinator', title: 'Facilities Coordinator', description: 'Desk moves, building access cards and meeting room AV.', model: 'haiku', effort: 'low', body }, 'admin');
+  const f = path.join(root, 'claude-config/dot-claude/agents/facilities-coordinator.md');
+  assert.match(fs.readFileSync(f, 'utf8'), /^---\nname: facilities-coordinator\n[\s\S]*tools: Read, Grep, Glob, mcp__servicedesk__\*\n[\s\S]*custom: true\n---/);
+  const a = s.view().agents.find((x) => x.name === 'facilities-coordinator');
+  assert.deepEqual([a.custom, a.title, a.model, a.effort], [true, 'Facilities Coordinator', 'haiku', 'low']);
+  assert.throws(() => s.removeRole('help-desk-tech', 'admin'), /standard roles/);
+  s.removeRole('facilities-coordinator', 'admin');
+  assert.ok(!fs.existsSync(f));
+});
+
+test('chat: Slack, Teams and webhooks saved to .env, tokens never returned, a new webhook secret shown once', () => {
+  const { root, s, env } = fixture();
+  assert.throws(() => s.setChat({ slackBot: 'nope' }, 'admin'), /xoxb-/);
+  assert.throws(() => s.setChat({ channels: 'general' }, 'admin'), /channel id/);
+  s.setChat({ slackBot: 'xoxb-111-secret', slackApp: 'xapp-222-secret', channels: 'C0123ABCD, C0456EFGH', staff: 'alex@acme.com' }, 'admin');
+  assert.deepEqual([env().SLACK_BOT_TOKEN, env().ASK_IT_SLACK_CHANNELS, env().ASK_IT_STAFF], ['xoxb-111-secret', 'C0123ABCD,C0456EFGH', 'alex@acme.com']);
+  const v = s.view().chat;
+  assert.equal(v.slack.connected, true);
+  assert.ok(!JSON.stringify(s.view()).includes('xoxb-111-secret'));
+  const r = s.setChat({ newWebhookSecret: true }, 'admin');
+  assert.equal(r.secret, env().WEBHOOK_SECRET);
+  assert.ok(!fs.readFileSync(path.join(root, 'data/settings-audit.jsonl'), 'utf8').includes(r.secret), 'the secret is not logged');
+  assert.equal(s.view().chat.webhooks.connected, true);
 });

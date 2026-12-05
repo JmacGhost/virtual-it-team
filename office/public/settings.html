@@ -39,6 +39,9 @@ nav.rail button.on{background:var(--sel)}
 nav.rail button.on::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--blue)}
 nav.rail button.on svg{color:var(--ink)}
 nav.rail .lbl{flex:1}
+nav.rail .num{width:22px;height:22px;flex:none;border-radius:999px;display:grid;place-items:center;font:600 12px var(--sans);color:var(--muted);border:1.5px solid var(--line2)}
+nav.rail .num.ok{background:#1f9d63;border-color:#1f9d63;color:#fff}
+nav.rail .num.opt{border-style:dashed}
 .count{min-width:20px;height:20px;padding:0 6px;border-radius:999px;display:inline-grid;place-items:center;font:600 11.5px var(--sans);color:#fff;background:var(--blue)}
 .count.bad{background:#e5486f}
 .count:empty{display:none}
@@ -159,12 +162,13 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
 .rule .help{grid-column:1/-1;margin:0;color:var(--muted);font-size:13.5px;max-width:100ch}
 
 /* Sign-in */
-.sso-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:18px}
-.sso-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 12px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
+.sso-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:18px;align-items:stretch}
+.sso-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 14px 14px;display:grid;grid-template-rows:48px 22px 24px 1fr;justify-items:center;align-items:center;gap:8px;text-align:center;min-height:178px}
 .sso-card.sel{border-color:var(--blue)}
-.sso-card .ico{width:42px;height:42px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:17px;background:var(--soft);border:1px solid var(--line2)}
-.sso-card b{font-size:14.5px}
-.sso-card .btn{width:100%}
+.sso-card .ico{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;background:#0b1020;border:1px solid var(--line2)}
+.sso-card b{font-size:14.5px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.sso-card .btn{width:100%;align-self:end}
+.chat-ico{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#0b1020;border:1px solid var(--line2);margin-right:10px;vertical-align:middle}
 .callback{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}
 
 /* restart banner, loading, toast */
@@ -183,7 +187,7 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
   nav.rail{flex-direction:row;overflow-x:auto;gap:6px;scrollbar-width:none}
   nav.rail button{width:auto;flex:none;border:1px solid var(--line2);padding:7px 12px}
   nav.rail button.on{border-color:var(--blue)}
-  nav.rail button.on::before,nav.rail button svg,.side .foot,.top .status{display:none}
+  nav.rail button.on::before,.side .foot,.top .status{display:none}
   .top{padding:0 16px;height:54px}
   main{padding:18px 16px 70px}
   .head{flex-direction:column;align-items:flex-start;gap:6px}
@@ -204,15 +208,17 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
 <div class="app">
   <aside class="side">
     <div class="brand"><span class="logo" aria-hidden="true">VIT</span>Virtual IT Team</div>
-    <nav class="rail" role="tablist" aria-label="Settings">
-      <button role="tab" data-tab="roles"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/></svg><span class="lbl">Roles</span><span class="count" id="meta-roles"></span></button>
-      <button role="tab" data-tab="access"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg><span class="lbl">Access</span></button>
-      <button role="tab" data-tab="mcp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5l3 3 5.8-5.8a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg><span class="lbl">Tools</span><span class="count bad" id="meta-mcp"></span></button>
-      <button role="tab" data-tab="guards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.1 8.2-7.5 9.5-4.4-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></svg><span class="lbl">Guard rails</span></button>
-      <button role="tab" data-tab="rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14.5 3v4.5H19M9 12h7M9 16h7"/></svg><span class="lbl">Team rules</span></button>
-      <button role="tab" data-tab="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span class="lbl">AI engine</span><span class="count bad" id="meta-ai"></span></button>
-      <button role="tab" data-tab="signin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4M18 12H9"/></svg><span class="lbl">Sign-in</span><span class="count bad" id="meta-signin"></span></button>
-      <button role="tab" data-tab="keys"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4.5"/><path d="M11.3 11.7L20 3M16.5 6.5l3 3M14 9l2 2"/></svg><span class="lbl">Keys</span><span class="count bad" id="meta-keys"></span></button>
+    <nav class="rail" role="tablist" aria-label="Settings, in setup order">
+      <button role="tab" data-tab="ai"><span class="num" id="step-ai" aria-hidden="true">1</span><span class="lbl">AI engine</span><span class="count bad" id="meta-ai"></span></button>
+      <button role="tab" data-tab="keys"><span class="num" id="step-keys" aria-hidden="true">2</span><span class="lbl">Keys</span><span class="count bad" id="meta-keys"></span></button>
+      <button role="tab" data-tab="guards"><span class="num" id="step-guards" aria-hidden="true">3</span><span class="lbl">Guard rails</span></button>
+      <button role="tab" data-tab="mcp"><span class="num" id="step-mcp" aria-hidden="true">4</span><span class="lbl">Tools</span><span class="count bad" id="meta-mcp"></span></button>
+      <button role="tab" data-tab="access"><span class="num" id="step-access" aria-hidden="true">5</span><span class="lbl">Access</span></button>
+      <button role="tab" data-tab="chat"><span class="num" id="step-chat" aria-hidden="true">6</span><span class="lbl">Chat</span></button>
+      <button role="tab" data-tab="roles"><span class="num" id="step-roles" aria-hidden="true">7</span><span class="lbl">Roles</span><span class="count" id="meta-roles"></span></button>
+      <button role="tab" data-tab="rules"><span class="num" id="step-rules" aria-hidden="true">8</span><span class="lbl">Team rules</span></button>
+      <button role="tab" data-tab="signin"><span class="num" id="step-signin" aria-hidden="true">9</span><span class="lbl">Sign-in</span><span class="count bad" id="meta-signin"></span></button>
+      <button role="tab" data-tab="restart"><span class="num" id="step-restart" aria-hidden="true">10</span><span class="lbl">Restart</span></button>
     </nav>
     <div class="foot"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><a href="/">Back to the office</a></div>
   </aside>
@@ -232,6 +238,45 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
       </div>
       <p id="loadMsg">Loading settings…</p>
 
+      <section id="chat" role="tabpanel" hidden>
+        <div class="head"><div><h2>Chat</h2><p>Where people ask IT for help. Each new post in your IT channel becomes a ticket, and the team answers in the same thread. Saved tokens are never shown again. Changes apply after a restart.</p></div></div>
+        <div class="panel">
+          <h3><span class="ico chat-ico" id="icoSlack"></span>Slack<span class="grow"></span><span id="slackState"></span></h3>
+          <div class="body">
+            <p class="note">Create a Slack app (api.slack.com/apps) with Socket Mode on, so no public address is needed. Bot scopes: chat:write, im:history, users:read, users:read.email, channels:history (groups:history for a private channel). Events: message.im, message.channels. Then /invite the app to your channel. Full steps: chat/ASK-IT-CHANNEL.md.</p>
+            <div class="grid2">
+              <div><label class="f" for="slackBot">Bot token (xoxb-…) <span id="slackBotSet"></span></label><input id="slackBot" type="password" autocomplete="off" placeholder="Leave empty to keep it" /></div>
+              <div><label class="f" for="slackApp">App-level token (xapp-…) <span id="slackAppSet"></span></label><input id="slackApp" type="password" autocomplete="off" placeholder="Leave empty to keep it" /></div>
+            </div>
+            <label class="f" for="slackChannels">IT channel id(s), comma-separated: channel name &gt; About, at the bottom (starts with C)</label><input id="slackChannels" placeholder="C0123ABCD" spellcheck="false" />
+            <div class="actions"><span class="left">People can also message the app directly.</span><button class="btn primary" id="slackSave">Save Slack</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3><span class="ico chat-ico" id="icoTeams"></span>Microsoft Teams<span class="grow"></span><span id="teamsState"></span></h3>
+          <div class="body">
+            <p class="note">Two small Teams Workflows: one posts new channel messages to this team's webhook, one posts the team's answers back into the thread. The office must be reachable from the internet. Full steps: chat/ASK-IT-CHANNEL.md.</p>
+            <label class="f" for="teamsHook">Reply Workflow address ("When an HTTP request is received") <span id="teamsHookSet"></span></label><input id="teamsHook" type="password" autocomplete="off" placeholder="Leave empty to keep it" />
+            <div class="actions"><div class="left checks"><label><input type="checkbox" id="teamsRead" /> Read replies in the thread (needs the Microsoft 365 app with ChannelMessage.Read.All)</label></div><button class="btn primary" id="teamsSave">Save Teams</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3><span class="ico chat-ico" id="icoHook"></span>Webhooks: any other tool<span class="grow"></span><span id="hookState"></span></h3>
+          <div class="body">
+            <p class="note">For a ticketing system, chat app or monitoring tool that isn't listed. In: it posts JSON {"from","text","ticket_id"} to the address below, with the secret in the x-vit-secret header. Out: every new ticket and team reply is sent to the addresses you list.</p>
+            <label class="f">Incoming address</label><p class="callback" id="hookUrl"></p>
+            <div class="actions" style="margin-top:0"><span class="left" id="hookSecretOut"></span><button class="btn" id="hookSecret">Make a new secret</button></div>
+            <label class="f" for="hookOut">Outgoing webhook addresses (comma-separated https://)</label><input id="hookOut" placeholder="https://hooks.slack.com/…, https://…" spellcheck="false" />
+            <div class="actions"><button class="btn primary" id="hookSave">Save webhooks</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>IT staff</h3>
+          <div class="body"><label class="f" for="chatStaff">IT staff emails, comma-separated. Their posts don't open tickets, and their thread replies become internal notes.</label><input id="chatStaff" placeholder="alex@yourcompany.com, sam@yourcompany.com" />
+            <div class="actions"><button class="btn primary" id="staffSave">Save IT staff</button></div></div>
+        </div>
+      </section>
+
       <section id="roles" role="tabpanel" hidden>
         <div class="head"><div><h2>Roles</h2><p>Each agent's job, model and instructions. Saving keeps a copy of the old version; work already running finishes on the old role.</p></div></div>
         <div class="roles">
@@ -249,8 +294,27 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
               <label class="f" for="roleBody">Instructions</label>
               <textarea id="roleBody" spellcheck="false"></textarea>
               <details class="tools"><summary id="roleToolsSum">Tools this agent can use</summary><p id="roleTools"></p></details>
-              <div class="actions"><span class="left">Vendor tools come from Access.</span><button class="btn primary" id="roleSave">Save role</button></div>
+              <div class="actions"><span class="left">Vendor tools come from Access.</span><button class="btn danger" id="roleRemove" hidden>Remove role</button> <button class="btn primary" id="roleSave">Save role</button></div>
             </div>
+          </div>
+        </div>
+        <div class="panel accent">
+          <h3>Add a custom role</h3>
+          <div class="body">
+            <p class="note">A new member of the team with its own job and instructions. Triage and the Help Desk Lead send it work that matches what it does. It starts with the service desk only: give it tools under Access.</p>
+            <div class="grid2">
+              <div><label class="f" for="newRoleName">Short name</label><input id="newRoleName" placeholder="facilities-coordinator" autocomplete="off" spellcheck="false" /></div>
+              <div><label class="f" for="newRoleTitle">Position (job title)</label><input id="newRoleTitle" placeholder="Facilities Coordinator" /></div>
+            </div>
+            <label class="f" for="newRoleDesc">What it does, in one line. Triage reads this to decide what to send it.</label>
+            <input id="newRoleDesc" placeholder="Desk moves, building access cards, meeting room AV and office supplies." />
+            <div class="grid2">
+              <div><label class="f" for="newRoleModel">Model</label><select id="newRoleModel"></select></div>
+              <div><label class="f" for="newRoleEffort">Effort</label><select id="newRoleEffort"></select></div>
+            </div>
+            <label class="f" for="newRoleBody">Instructions: how it works a ticket, what it may and may not do, when it asks a human</label>
+            <textarea id="newRoleBody" spellcheck="false" style="min-height:220px"></textarea>
+            <div class="actions"><span class="left">It follows the team rules and uses the team brain like every agent.</span><button class="btn primary" id="addRole">Add role</button></div>
           </div>
         </div>
       </section>
@@ -261,13 +325,13 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
           <h3>Levels<span class="grow"></span><span class="tag">None</span><span class="tag info">Viewer: reads</span><span class="tag warn">Editor: reads and updates</span><span class="tag lead">Lead: every listed tool</span></h3>
           <div class="wrap"><table class="access" id="accessTable"></table></div>
         </div>
-        <p class="note">Built-in tools follow each role's own list. Servers that are switched off are faded.</p>
+        <p class="note">Each MCP server you add under Tools shows here. Servers that are switched off are faded.</p>
       </section>
 
       <section id="mcp" role="tabpanel" hidden>
-        <div class="head"><div><h2>Tools</h2><p>The vendor MCP servers the agents can reach. Switching one off takes its tools away from every agent.</p></div><div class="meta" id="mcpMeta"></div></div>
+        <div class="head"><div><h2>Tools</h2><p>The MCP servers you add for the agents. After adding one, set who can use it under Access. Switching one off takes its tools away from every agent.</p></div><div class="meta" id="mcpMeta"></div></div>
         <div class="panel">
-          <h3>MCP servers</h3>
+          <h3>Your MCP servers</h3>
           <div class="wrap"><table class="srv"><thead><tr><th>Server</th><th>Keys</th><th>On</th><th><span class="sr">Remove</span></th></tr></thead><tbody id="serverList"></tbody></table></div>
         </div>
         <div class="panel accent">
@@ -353,13 +417,19 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
         </div>
       </section>
 
+      <section id="restart" role="tabpanel" hidden>
+        <div class="head"><div><h2>Restart</h2><p>The last step. Some changes (the AI engine, keys, a few guard rails) only take effect after the team restarts. Work that is running finishes first if you wait for the team to be idle.</p></div></div>
+        <div class="panel accent"><h3>Restart the team<span class="grow"></span><span id="restartState"></span></h3>
+          <div class="body"><p class="note" id="restartNote"></p><div class="actions"><button class="btn primary" id="restartBtn2">Restart the team</button></div></div></div>
+      </section>
+
       <section id="keys" role="tabpanel" hidden>
         <div class="head"><div><h2>Keys</h2><p>API keys and tokens. A saved key is never shown or sent back to this page: you can see whether it's set, and replace it.</p></div><div class="meta" id="keysMeta"></div></div>
         <div id="keyGroups"></div>
         <div class="panel accent">
-          <h3>Add another key</h3>
+          <h3>Add a key</h3>
           <div class="body">
-            <p class="note">For a service that isn't listed above. The name and note are saved in config/custom-keys.json, and the value only in .env. It shows under Other keys.</p>
+            <p class="note">Any key a tool of yours needs. The name and note are saved in config/custom-keys.json, and the value only in .env. Use it in an MCP server as ${KEY_NAME}.</p>
             <div class="grid2">
               <div><label class="f" for="newKeyName">Key name</label><input id="newKeyName" placeholder="FRESHSERVICE_API_KEY" autocomplete="off" spellcheck="false" /></div>
               <div><label class="f" for="newKeyNote">What it's for</label><input id="newKeyNote" placeholder="Freshservice service desk" /></div>

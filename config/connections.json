@@ -356,71 +356,6 @@
           ]
         },
         {
-          "id": "okta-mcp",
-          "name": "Okta MCP server (read-only)",
-          "kind": "mcp",
-          "mcp": "okta",
-          "optional": true,
-          "when": {
-            "VIT_IDENTITY_PROVIDER": "okta"
-          },
-          "for": "Lets the Help Desk and Security look up users, groups, apps, policies and sign-in logs in Okta directly. Only .read scopes, so it cannot change anything.",
-          "vars": [
-            {
-              "key": "OKTA_MCP_CLIENT_ID",
-              "label": "Client ID of the Okta API service app"
-            },
-            {
-              "key": "OKTA_MCP_KEY_ID",
-              "label": "Key ID (kid) of its public key",
-              "optional": true
-            },
-            {
-              "key": "OKTA_MCP_PRIVATE_KEY",
-              "label": "Private key (PEM, one line); empty = browser sign-in",
-              "secret": true,
-              "optional": true
-            }
-          ],
-          "getIt": [
-            "Okta Admin > Applications > Create App Integration > API Services, client auth Public key / Private key.",
-            "Okta API Scopes: grant okta.users.read, okta.groups.read, okta.apps.read, okta.policies.read, okta.logs.read only.",
-            "Needs uv installed on this machine (brew install uv)."
-          ]
-        },
-        {
-          "id": "google-workspace-mcp",
-          "name": "Google Workspace MCP server (Gmail, Drive, Calendar, Docs, Sheets, Chat and more)",
-          "kind": "mcp",
-          "mcp": "google-workspace",
-          "optional": true,
-          "when": {
-            "VIT_IDENTITY_PROVIDER": "okta"
-          },
-          "for": "Lets the Access Manager, Help Desk and Security Analyst look things up across Google: a mailbox's messages, who a Drive folder is shared with, calendars, shared drives. Runs with --read-only; anything that changes Google (sharing, delegation, mail settings) goes to senior IT as a change request.",
-          "vars": [
-            {
-              "key": "GOOGLE_OAUTH_CLIENT_ID",
-              "label": "OAuth client ID (Desktop app) from Google Cloud"
-            },
-            {
-              "key": "GOOGLE_OAUTH_CLIENT_SECRET",
-              "label": "OAuth client secret",
-              "secret": true
-            },
-            {
-              "key": "USER_GOOGLE_EMAIL",
-              "label": "The IT admin account it signs in as"
-            }
-          ],
-          "getIt": [
-            "Google Cloud > APIs & Services: enable the Gmail, Drive, Calendar, Docs, Sheets and Chat APIs (the ones you want).",
-            "Credentials > Create credentials > OAuth client ID > Desktop app. Copy the client ID and secret.",
-            "Needs uv installed on this machine (brew install uv). The first time it runs it opens a browser to sign in as USER_GOOGLE_EMAIL.",
-            "Docs: https://github.com/taylorwilsdon/google_workspace_mcp"
-          ]
-        },
-        {
           "id": "sso",
           "name": "SSO app setup (Access Manager)",
           "kind": "setting",
@@ -490,19 +425,6 @@
             "Email: any mailbox or distribution list your docs team watches, or a Confluence/SharePoint/Notion email-in address. It's sent through the identity provider's mailbox, so email must be live there (until then it's saved to data/outbox/).",
             "Payload sent to the URL: {title, file, markdown, ticket, source}."
           ]
-        },
-        {
-          "id": "atlassian-mcp",
-          "name": "Atlassian remote MCP server (Jira)",
-          "kind": "mcp",
-          "mcp": "atlassian",
-          "optional": true,
-          "for": "Extra Jira and Confluence search for the Help Desk. The built-in Jira connection above already covers tickets.",
-          "vars": [],
-          "getIt": [
-            "Nothing to paste: run /mcp in claude once and sign in with Atlassian.",
-            "Then ask Claude to list the atlassian tools and copy the read-only ones (search, get) into allow in config/extra-mcp-servers.json."
-          ]
         }
       ]
     },
@@ -514,39 +436,6 @@
       ],
       "summary": "Runs joiners and leavers and looks after how the HR platform is set up and used.",
       "connections": [
-        {
-          "id": "bamboohr",
-          "name": "BambooHR MCP server (hosted by BambooHR)",
-          "kind": "mcp",
-          "mcp": "bamboohr",
-          "optional": true,
-          "for": "Read employees, start dates, managers and leavers straight from BambooHR.",
-          "vars": [
-            {
-              "key": "BAMBOOHR_SUBDOMAIN",
-              "label": "The part of your BambooHR address before .bamboohr.com"
-            }
-          ],
-          "getIt": [
-            "A BambooHR admin turns on Settings > Apps > AI Connectors for your access level.",
-            "Then run /mcp in claude and sign in with BambooHR (OAuth, nothing to paste).",
-            "Ask Claude to list the bamboohr tools and copy the read-only ones into allow."
-          ]
-        },
-        {
-          "id": "hibob",
-          "name": "HiBob (Bob MCP)",
-          "kind": "mcp",
-          "mcp": "hibob",
-          "optional": true,
-          "for": "Read people data from Bob, with the signed-in person's own Bob permissions.",
-          "vars": [],
-          "url": true,
-          "getIt": [
-            "A Bob admin turns on Bob MCP. Copy the MCP URL from apidocs.hibob.com; the script asks for it.",
-            "Run /mcp in claude and sign in with Bob."
-          ]
-        },
         {
           "id": "email-templates",
           "name": "Onboarding emails",
@@ -587,20 +476,6 @@
           "getIt": [
             "Firstbase > Settings > API > create a key.",
             "Map departments to packages in config/firstbase-packages.json."
-          ]
-        },
-        {
-          "id": "firstbase-mcp",
-          "name": "Firstbase MCP server (official)",
-          "kind": "mcp",
-          "mcp": "firstbase",
-          "optional": true,
-          "url": true,
-          "for": "Look up orders, inventory and people in Firstbase directly.",
-          "vars": [],
-          "getIt": [
-            "A Firstbase admin turns on the MCP Server toggle, sets each tool area (Orders, Inventory, People) to read only, and copies the URL from the mcp_servers snippet. The script asks for it.",
-            "Run /mcp in claude and sign in with your company SSO."
           ]
         },
         {
@@ -660,19 +535,6 @@
             "Jamf Pro > Settings > API roles and clients.",
             "Role: Read Computers, Read Mobile Devices, Read macOS Configuration Profiles, Read iOS Configuration Profiles.",
             "API client with that role > Generate client secret."
-          ]
-        },
-        {
-          "id": "jamf-mcp",
-          "name": "Jamf Pro MCP server (community)",
-          "kind": "mcp",
-          "mcp": "jamf-pro",
-          "optional": true,
-          "command": true,
-          "for": "Extra Jamf Pro look-ups. Made by the community, not Jamf, so check it before you turn it on. Reuses the Jamf keys above.",
-          "vars": [],
-          "getIt": [
-            "Follow its README (github.com/dbankscard/jamf-mcp-server) for the start command; the script asks for it."
           ]
         },
         {
@@ -814,31 +676,6 @@
           ]
         },
         {
-          "id": "meraki-mcp",
-          "name": "Cisco Meraki MCP server",
-          "kind": "mcp",
-          "mcp": "meraki",
-          "optional": true,
-          "command": true,
-          "for": "Meraki's own MCP server. Reuses MERAKI_API_KEY.",
-          "vars": [],
-          "getIt": [
-            "Start command from developer.cisco.com/meraki/api-v1/mcp-server/; the script asks for it."
-          ]
-        },
-        {
-          "id": "mist-mcp",
-          "name": "Juniper Mist MCP server",
-          "kind": "mcp",
-          "mcp": "mist",
-          "optional": true,
-          "for": "Mist's own MCP server. Reuses MIST_API_TOKEN. Needs uv.",
-          "vars": [],
-          "getIt": [
-            "Nothing more to paste."
-          ]
-        },
-        {
           "id": "review",
           "name": "Weekly network review",
           "kind": "setting",
@@ -902,89 +739,6 @@
           "getIt": [
             "Slack: api.slack.com/apps > Incoming Webhooks > add to your security channel.",
             "Teams: channel > Workflows > 'Post to a channel when a webhook request is received'."
-          ]
-        },
-        {
-          "id": "crowdstrike-mcp",
-          "name": "CrowdStrike Falcon MCP server",
-          "kind": "mcp",
-          "mcp": "crowdstrike",
-          "optional": true,
-          "for": "Detections, incidents and hosts in Falcon. Needs uv.",
-          "vars": [
-            {
-              "key": "FALCON_CLIENT_ID",
-              "label": "Falcon API client ID"
-            },
-            {
-              "key": "FALCON_CLIENT_SECRET",
-              "label": "Falcon API client secret",
-              "secret": true
-            },
-            {
-              "key": "FALCON_BASE_URL",
-              "label": "API base URL for your cloud",
-              "optional": true
-            }
-          ],
-          "getIt": [
-            "Falcon > Support and resources > API clients and keys > Add new API client, Read scopes only (Alerts, Hosts, Incidents, Detections)."
-          ]
-        },
-        {
-          "id": "splunk-mcp",
-          "name": "Splunk MCP server",
-          "kind": "mcp",
-          "mcp": "splunk",
-          "optional": true,
-          "url": true,
-          "for": "Search your Splunk logs.",
-          "vars": [
-            {
-              "key": "SPLUNK_MCP_TOKEN",
-              "label": "Splunk token for a read-only user",
-              "secret": true
-            }
-          ],
-          "getIt": [
-            "Install the Splunk MCP Server app, create a token for a user that can only search; the script asks for its URL."
-          ]
-        },
-        {
-          "id": "datadog-mcp",
-          "name": "Datadog MCP server",
-          "kind": "mcp",
-          "mcp": "datadog",
-          "optional": true,
-          "url": true,
-          "for": "Logs, monitors and security signals in Datadog.",
-          "vars": [
-            {
-              "key": "DD_API_KEY",
-              "label": "Datadog API key",
-              "secret": true
-            },
-            {
-              "key": "DD_APP_KEY",
-              "label": "Datadog application key with read scopes",
-              "secret": true
-            }
-          ],
-          "getIt": [
-            "Datadog > Organization settings > API keys and Application keys (scope it to read). The script asks for the MCP URL for your Datadog site."
-          ]
-        },
-        {
-          "id": "jamf-protect-mcp",
-          "name": "Jamf Protect MCP server",
-          "kind": "mcp",
-          "mcp": "jamf-protect",
-          "optional": true,
-          "command": true,
-          "for": "Mac threat alerts in Jamf Protect, if your Jamf account offers an MCP server.",
-          "vars": [],
-          "getIt": [
-            "The script asks for its start command."
           ]
         },
         {

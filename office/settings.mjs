@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import { readEnv, updateEnv, addServer, loadConnections } from '../scripts/connect.mjs';
 import { agentAccess, setAccess, LEVELS } from '../scripts/access-levels.mjs';
 import { PROVIDERS, providerConfig, parseAgent } from '../scripts/agent-runner.mjs';
@@ -149,33 +150,27 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     for (let j = i - 1; j >= 0 && /^#/.test(lines[j]) && !/^# ----/.test(lines[j]); j--) out.unshift(lines[j].replace(/^#\s?/, ''));
     return i < 0 ? '' : out.join(' ').slice(0, 400);
   }
-  function keyNames() {
-    const names = new Set();
-    for (const l of read(files.envExample).split('\n')) { const m = l.match(/^#?\s*([A-Z][A-Z0-9_]*)=/); if (m && SECRET.test(m[1])) names.add(m[1]); }
-    for (const k of Object.keys(env())) if (SECRET.test(k)) names.add(k);
-    for (const s of Object.values(readJson(files.extras).servers || {}))
+  // the Keys page lists only what you need: the AI sign-in, the keys your own MCP servers use, and keys you added
+  function serverKeys() {
+    const use = {};
+    for (const [name, s] of Object.entries(readJson(files.extras).servers || {}))
       for (const v of [...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''])
-        for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) names.add(m[1]);
-    for (const k of Object.keys(customKeys())) names.add(k);
+        for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) (use[m[1]] ||= new Set()).add(s.vendor || name);
+    return use;
+  }
+  function keyNames() {
+    const names = new Set([...AI_SECRET, ...Object.keys(serverKeys()), ...Object.keys(customKeys())]);
     for (const n of NEVER) names.delete(n);
     return [...names].sort();
   }
-  // keys you added yourself: name and a note only, the value lives in .env
   function customKeys() { return readJson(files.customKeys, { keys: {} }).keys || {}; }
   // which group a key belongs to on the Keys page, and what uses it
   function keyInfo() {
-    const mcpUse = {}, connUse = {};
-    for (const [name, s] of Object.entries(readJson(files.extras).servers || {}))
-      for (const v of [...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''])
-        for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) (mcpUse[m[1]] ||= new Set()).add(s.vendor ? String(s.vendor).split(/[(:]/)[0].trim() : name);
-    for (const r of readJson(files.connections).roles || [])
-      for (const c of r.connections || []) for (const v of c.vars || []) connUse[v.key] ||= String(c.name || '').replace(/\s*\(.*$/, '');
-    const custom = customKeys();
+    const use = serverKeys(), custom = customKeys();
     return (key) => {
+      if (AI_SECRET.has(key)) return { group: 'ai', for: 'AI for the agents' };
       if (custom[key]) return { group: 'custom', for: custom[key].note || '' };
-      if (AI_SECRET.has(key)) return { group: 'ai', for: connUse[key] || 'AI for the agents' };
-      if (mcpUse[key]) return { group: 'mcp', for: [...mcpUse[key]].join(', ') };
-      return { group: 'api', for: connUse[key] || '' };
+      return use[key] ? { group: 'server', for: [...use[key]].join(', ') } : { group: 'custom', for: '' };
     };
   }
 
@@ -187,7 +182,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const builtIn = Object.keys(readJson(files.mcp).mcpServers || {});
       const agents = agentNames().map((name) => {
         const { meta, body } = parseAgent(read(path.join(files.agents, `${name}.md`)));
-        return { name, description: meta.description || '', model: meta.model || 'inherit', effort: meta.effort || '', tools: meta.tools || '', body };
+        return { name, description: meta.description || '', model: meta.model || 'inherit', effort: meta.effort || '', tools: meta.tools || '', body, custom: String(meta.custom) === 'true', title: meta.title || '' };
       });
       const servers = [
         ...builtIn.map((name) => ({ name, vendor: 'Built in', builtIn: true, enabled: true, access: {} })),
@@ -207,7 +202,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const info = keyInfo();
       const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
-      return { agents, servers, rules, ai, keys, roles, teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView() };
+      return { agents, servers, rules, ai, keys, roles, teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
     },
 
     saveAgent(name, { description, model, effort, body }, by) {
@@ -225,6 +220,29 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (effort) setLine('effort', effort);
       write(f, `---\n${head}\n---\n\n${body.replace(/^\s+/, '').replace(/\s*$/, '\n')}`);
       return done(by, 'role', `updated the ${name} role`);
+    },
+
+    // a role of your own: a new agent file (custom: true). Triage learns about it at install, Access gives it tools.
+    addRole({ name, title, description, model = 'sonnet', effort = 'medium', body } = {}, by) {
+      name = String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+      if (!NAME.test(name)) throw new Error('Give the role a short name, like facilities-coordinator');
+      if (agentNames().includes(name) || name === 'main') throw new Error(`There is already a role called ${name}`);
+      const desc = String(description || '').replace(/\s*\n\s*/g, ' ').trim();
+      if (desc.length < 10) throw new Error('Say in a line what this role does: Triage uses it to send it work');
+      if (!MODELS.includes(model)) throw new Error('Model must be ' + MODELS.join(', '));
+      if (effort && !EFFORTS.includes(effort)) throw new Error('Effort must be ' + EFFORTS.join(', '));
+      if (typeof body !== 'string' || body.trim().length < 20) throw new Error('Write the role\'s instructions: how it works a ticket, what it may and may not do');
+      const t = String(title || '').replace(/[\n\r:]/g, ' ').trim().slice(0, 80);
+      const head = [`name: ${name}`, `description: ${desc}`, ...(t ? [`title: ${t}`] : []), 'tools: Read, Grep, Glob, mcp__servicedesk__*', `model: ${model}`, ...(effort ? [`effort: ${effort}`] : []), 'custom: true'].join('\n');
+      write(path.join(files.agents, `${name}.md`), `---\n${head}\n---\n\n${body.replace(/^\s+/, '').replace(/\s*$/, '\n')}`);
+      return done(by, 'role', `added the custom role ${name}${t ? ` (${t})` : ''}`);
+    },
+    removeRole(name, by) {
+      const f = agentFile(name);
+      if (!/^custom:\s*true\s*$/m.test(read(f).split('\n---')[0])) throw new Error(`${name} is one of the standard roles, so it can't be removed. You can edit it.`);
+      backup(f);
+      fs.rmSync(f);
+      return done(by, 'role', `removed the custom role ${name}`);
     },
 
     saveTeamRules(text, by) {
@@ -358,6 +376,35 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       c.local = { ...(c.local || {}), accounts: (c.local?.accounts || []).filter((a) => a.user !== String(user || '').toLowerCase()) };
       saveSso(c);
       return done(by, 'sign-in', `Local account ${user} removed`, { installAgents: false });
+    },
+
+    // ── Chat: Slack and Teams (the Ask IT channel) and webhooks for any other tool. All in .env; secrets write-only.
+    chatView() {
+      const e = env();
+      return {
+        slack: { bot: !!e.SLACK_BOT_TOKEN, app: !!e.SLACK_APP_TOKEN, channels: e.ASK_IT_SLACK_CHANNELS || '', connected: !!(e.SLACK_BOT_TOKEN && e.SLACK_APP_TOKEN) },
+        teams: { webhook: !!e.TEAMS_REPLY_WEBHOOK, readReplies: (e.TEAMS_READ_REPLIES || 'on') !== 'off', connected: !!e.TEAMS_REPLY_WEBHOOK },
+        webhooks: { secret: !!e.WEBHOOK_SECRET, outgoing: (e.OUTGOING_WEBHOOKS || '').split(',').map((x) => x.trim()).filter(Boolean).length, connected: !!e.WEBHOOK_SECRET },
+        staff: e.ASK_IT_STAFF || '',
+      };
+    },
+    setChat(input = {}, by) {
+      const up = {}, said = [];
+      const secret = (k, v, re, msg) => { v = String(v ?? ''); if (!v) return; if (v.length > 4000 || /[\n\r]/.test(v) || (re && !re.test(v))) throw new Error(msg); up[k] = v; said.push(`${k} replaced`); };
+      const list = (k, v, re, msg) => { if (v === undefined) return; const items = String(v).split(/[\s,]+/).filter(Boolean); for (const x of items) if (!re.test(x)) throw new Error(`${msg}: ${x}`); up[k] = items.join(','); said.push(`${k} = ${up[k] || '(none)'}`); };
+      secret('SLACK_BOT_TOKEN', input.slackBot, /^xoxb-/, 'The Slack bot token starts with xoxb-');
+      secret('SLACK_APP_TOKEN', input.slackApp, /^xapp-/, 'The Slack app-level token starts with xapp-');
+      secret('TEAMS_REPLY_WEBHOOK', input.teamsWebhook, /^https:\/\//, 'The Teams Workflow address starts with https://');
+      list('ASK_IT_SLACK_CHANNELS', input.channels, /^[CG][A-Z0-9]{6,}$/, 'A Slack channel id starts with C (or G) followed by letters and numbers');
+      list('ASK_IT_STAFF', input.staff, /^[^@\s,]+@[^@\s,]+\.[^@\s,]+$/, 'Not an email address');
+      if (input.outgoing !== undefined) { list('OUTGOING_WEBHOOKS', input.outgoing, /^https:\/\/\S+$/, 'Each outgoing webhook is an https:// address'); said[said.length - 1] = `OUTGOING_WEBHOOKS: ${up.OUTGOING_WEBHOOKS ? up.OUTGOING_WEBHOOKS.split(',').length : 0} address(es)`; }
+      if (input.readReplies !== undefined) { up.TEAMS_READ_REPLIES = input.readReplies ? 'on' : 'off'; said.push(`TEAMS_READ_REPLIES = ${up.TEAMS_READ_REPLIES}`); }
+      let newSecret = null;
+      if (input.newWebhookSecret) { newSecret = crypto.randomBytes(24).toString('hex'); up.WEBHOOK_SECRET = newSecret; said.push('new webhook secret made'); }
+      if (!said.length) throw new Error('Nothing to save');
+      writeEnv(up);
+      // the secret is shown once so it can be pasted into the other tool; it is never logged
+      return { ...done(by, 'chat', `chat: ${said.join(', ')}`, { installAgents: false, restart: true }), ...(newSecret ? { secret: newSecret } : {}) };
     },
 
     // write-only: the value is saved, never returned or logged

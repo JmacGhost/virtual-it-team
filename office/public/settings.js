@@ -36,12 +36,13 @@
     if (!S?.canRestart || !restartWhy.size) return;
     $('restartWhy').textContent = [...restartWhy].join('; ');
     $('restartBanner').hidden = false;
+    renderRail();
   }
 
   const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
-  const TITLES = { roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'Keys' };
+  const TITLES = { chat: 'Chat', restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'Keys' };
   function renderRail() {
     const vendor = S.servers.filter((s) => !s.builtIn), on = vendor.filter((s) => s.enabled);
     const missing = on.filter((s) => s.keys?.some((k) => !k.set));
@@ -51,10 +52,37 @@
     const a = S.ai;
     const aiBad = a.provider === 'claude' ? !a.claudeSignedIn : !!a.problem || !a.keySet;
     $('meta-ai').textContent = aiBad ? '!' : '';
-    const unset = S.keys.filter((k) => !k.set).length;
+    // count only what the Keys page shows: the one AI key for the engine, plus server and your own keys
+    const aiShown = S.ai.provider !== 'claude' ? 'VIT_AI_API_KEY' : null;
+    const shown = S.keys.filter((k) => k.group !== 'ai' || (aiShown ? k.key === aiShown : ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'].includes(k.key)));
+    const claudeBoth = !aiShown ? shown.filter((k) => k.group === 'ai') : [];
+    const list = claudeBoth.length ? [...shown.filter((k) => k.group !== 'ai'), { set: claudeBoth.some((k) => k.set) }] : shown;
+    const unset = list.filter((k) => !k.set).length;
     $('meta-keys').textContent = '';
-    $('mcpMeta').innerHTML = `${on.length} of ${vendor.length} vendor servers on${missing.length ? `<br>${missing.length} missing a key` : ''}`;
-    $('keysMeta').innerHTML = `${S.keys.length - unset} set<br>${unset} not set`;
+    $('mcpMeta').innerHTML = `${on.length} of ${vendor.length} on${missing.length ? `<br>${missing.length} missing a key` : ''}`;
+    $('keysMeta').innerHTML = `${list.length - unset} set<br>${unset} not set`;
+    // setup checklist: each step goes green once it is set up properly (Roles and Team rules are optional)
+    const r = (k) => (S.rules.find((x) => x.key === k) || {}).value || '';
+    const aiKeySet = a.provider === 'claude' ? a.claudeSignedIn : a.keySet && !a.problem;
+    const keysOk = aiKeySet && S.keys.filter((k) => k.group === 'server').every((k) => k.set);
+    const ok = {
+      ai: !aiBad, keys: keysOk,
+      guards: !!r('VIT_COMPANY_DOMAIN') && r('VIT_COMPANY_DOMAIN') !== 'yourcompany.com' && !!r('SENIOR_IT_EMAIL'),
+      mcp: vendor.length > 0 && !missing.length,
+      access: vendor.length > 0 && vendor.every((s) => Object.keys(s.access || {}).length > 0),
+      chat: S.chat && (S.chat.slack.connected || S.chat.teams.connected || S.chat.webhooks.connected) ? true : null, roles: null, rules: null,
+      signin: !!S.sso?.active,
+      restart: !restartWhy.size,
+    };
+    for (const [t, v] of Object.entries(ok)) {
+      const el = $('step-' + t); if (!el) continue;
+      el.textContent = v ? '✓' : String([...document.querySelectorAll('nav.rail button')].findIndex((b) => b.dataset.tab === t) + 1);
+      el.className = 'num' + (v ? ' ok' : v === null ? ' opt' : '');
+      el.parentElement.title = v ? 'Set up' : v === null ? 'Optional' : 'Not set up yet';
+    }
+    $('restartState').innerHTML = restartWhy.size ? tag('warn', 'Restart needed') : tag('ok', 'Up to date');
+    $('restartNote').textContent = restartWhy.size ? `Waiting to apply: ${[...restartWhy].join('; ')}.` : (S.canRestart ? 'Nothing waiting. You can still restart if the team seems stuck.' : 'Restart it yourself here: stop and start npm run office and npm run listen.');
+    $('restartBtn2').hidden = !S.canRestart;
     const busy = S.busy || [];
     $('teamStatus').textContent = busy.length ? `${busy.map(nice).join(', ')} working` : `${S.agents.length} agents, team idle`;
     $('teamStatus').classList.toggle('busy', busy.length > 0);
@@ -62,10 +90,12 @@
   function renderRoles() {
     const cur = $('roleSel').value || S.agents[0]?.name;
     $('roleSel').innerHTML = S.agents.map((a) => `<option value="${esc(a.name)}"${a.name === cur ? ' selected' : ''}>${esc(nice(a.name))}</option>`).join('');
-    $('agentList').innerHTML = S.agents.map((a) => `<button type="button" data-agent="${esc(a.name)}" aria-pressed="${a.name === cur}">${esc(nice(a.name))}<span>${esc(a.description)}</span></button>`).join('');
+    $('agentList').innerHTML = S.agents.map((a) => `<button type="button" data-agent="${esc(a.name)}" aria-pressed="${a.name === cur}">${esc(a.title || nice(a.name))}${a.custom ? ' ' + tag('info', 'Custom') : ''}<span>${esc(a.description)}</span></button>`).join('');
+    if (!$('newRoleModel').options.length) { $('newRoleModel').innerHTML = opts(S.models.filter((m) => m !== 'inherit'), 'sonnet'); $('newRoleEffort').innerHTML = opts(S.efforts, 'medium'); }
     const a = S.agents.find((x) => x.name === $('roleSel').value);
     if (!a) return;
-    $('roleName').textContent = nice(a.name);
+    $('roleName').textContent = a.title || nice(a.name);
+    $('roleRemove').hidden = !a.custom;
     $('roleModelTag').textContent = [a.model, a.effort].filter(Boolean).join(', ');
     $('roleDesc').value = a.description;
     $('roleModel').innerHTML = opts(S.models, a.model);
@@ -75,7 +105,8 @@
     $('roleToolsSum').textContent = `Tools this agent can use (${a.tools ? a.tools.split(',').length : 0})`;
   }
   function renderServers() {
-    $('serverList').innerHTML = S.servers.map((s) => `
+    const mine = S.servers.filter((s) => !s.builtIn);
+    $('serverList').innerHTML = !mine.length ? '<tr><td colspan="4" class="sub">No MCP servers yet. Add your own below.</td></tr>' : mine.map((s) => `
       <tr><td><b>${esc(s.name)}</b> ${s.builtIn ? tag('info', 'Built in') : ''}
           <span class="where">${s.builtIn ? 'Part of the team. Always on.' : esc(s.vendor)}${s.where ? `, ${esc(s.where)}` : ''}${s.auth ? `, ${esc(s.auth)}` : ''}</span></td>
         <td><div class="keys">${s.keys?.length ? s.keys.map((k) => tag(k.set ? 'ok' : 'warn', `${k.key} ${k.set ? 'set' : 'not set'}`)).join('') : '<span class="sub">None</span>'}</div></td>
@@ -87,6 +118,7 @@
   const LEVEL = { none: 'None', viewer: 'Viewer', editor: 'Editor', lead: 'Lead' };
   function renderAccess() {
     const servers = S.servers.filter((s) => !s.builtIn);
+    if (!servers.length) { $('accessTable').innerHTML = '<tbody><tr><td class="sub" style="text-align:left">No MCP servers yet. Add one under Tools and it shows here, so you can give each agent None, Viewer, Editor or Lead.</td></tr></tbody>'; return; }
     const head = `<tr><th scope="col"><span class="sr">Agent</span></th>${servers.map((s) => `<th scope="col" class="${s.enabled ? '' : 'off'}">${esc(s.name)}</th>`).join('')}</tr>`;
     const rows = S.agents.map((a) => `<tr><th scope="row">${esc(nice(a.name))}</th>${servers.map((s) => {
       const lvl = s.access[a.name] || 'none';
@@ -116,23 +148,41 @@
       : a.problem ? dot(false, '', esc(a.problem)) : dot(a.keySet, 'Ready: the API key is set', 'The API key is not set yet: add VIT_AI_API_KEY under Keys');
   }
   const KEY_GROUPS = [
-    ['ai', 'AI sign-in', 'Lets the agents use Claude, OpenAI, Gemini or Azure OpenAI.'],
-    ['mcp', 'MCP server keys', 'Used by the vendor MCP servers under Tools.'],
-    ['api', 'Connections and API keys', 'Service desk, identity, chat, email and the other systems the team connects to.'],
-    ['custom', 'Other keys', 'Keys you added yourself.'],
+    ['ai', 'AI sign-in', ''],
+    ['server', '', ''],
+    ['custom', 'Your keys', 'Keys you added yourself. Use one in an MCP server as ${KEY_NAME}.'],
   ];
+  let aiMode = null;
   function renderKeys() {
     const row = (k) => `<tr><td><span class="k">${esc(k.key)}</span>${k.for ? `<div class="sub">${esc(k.for)}</div>` : ''}${k.help ? `<div class="sub" title="${esc(k.help)}">${esc(k.help.length > 140 ? k.help.slice(0, 137) + '…' : k.help)}</div>` : ''}</td><td>${k.set ? tag('ok', 'Set') : tag('warn', 'Not set')}</td>
       <td><input type="password" autocomplete="off" data-keyval="${esc(k.key)}" placeholder="Paste a new value" aria-label="New value for ${esc(k.key)}"></td>
       <td class="end"><button class="btn" data-key="${esc(k.key)}">Save key</button>${k.group === 'custom' ? ` <button class="btn danger" data-keyremove="${esc(k.key)}">Remove</button>` : ''}</td></tr>`;
+    // AI sign-in: only the one key the chosen AI engine needs (Claude: subscription token or API key)
+    const byKey = (k) => S.keys.find((x) => x.key === k) || { key: k, set: false, group: 'ai' };
+    const claude = S.ai.provider === 'claude';
+    if (claude && !aiMode) aiMode = byKey('CLAUDE_CODE_OAUTH_TOKEN').set ? 'token' : byKey('ANTHROPIC_API_KEY').set ? 'api' : 'token';
+    const aiKey = !claude ? 'VIT_AI_API_KEY' : aiMode === 'api' ? 'ANTHROPIC_API_KEY' : 'CLAUDE_CODE_OAUTH_TOKEN';
+    const aiAbout = !claude ? `Your ${nice(S.ai.provider)} API key. Change the engine under AI engine.`
+      : aiMode === 'api' ? 'An Anthropic API key from console.anthropic.com: billed per use.' : 'A token from your Claude Pro or Max subscription: run claude setup-token and paste what it prints.';
+    const other = claude && aiMode === 'token' && byKey('ANTHROPIC_API_KEY').set ? ' Note: an Anthropic API key is also saved, and Claude uses that one first. To stop that, switch to Anthropic API key above and press Save key with the box empty to clear it.' : '';
+    const aiPick = claude ? `<div class="body" style="padding-bottom:0"><label class="f" for="aiMode">How the agents sign in to Claude</label><select id="aiMode"><option value="token"${aiMode === 'token' ? ' selected' : ''}>Claude subscription token</option><option value="api"${aiMode === 'api' ? ' selected' : ''}>Anthropic API key</option></select></div>` : '';
     $('keyGroups').innerHTML = KEY_GROUPS.map(([g, title, about]) => {
-      const list = S.keys.filter((k) => (k.group || 'api') === g);
+      // one panel per MCP server you added, made when you add it
+      if (g === 'server') {
+        const keys = S.keys.filter((k) => k.group === 'server');
+        return [...new Set(keys.map((k) => k.for))].sort().map((srv) => {
+          const mine = keys.filter((k) => k.for === srv);
+          return `<div class="panel"><h3>${esc(srv)} <span class="sub" style="font-weight:400">MCP server, ${mine.filter((k) => k.set).length} of ${mine.length} set</span></h3>
+            <div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${mine.map((k) => row({ ...k, for: '', help: '' })).join('')}</tbody></table></div></div>`;
+        }).join('');
+      }
+      const list = g === 'ai' ? [{ ...byKey(aiKey), for: '', help: '' }] : S.keys.filter((k) => (k.group || 'custom') === g);
+      if (g === 'ai') return `<div class="panel"><h3>${esc(title)} <span class="grow"></span>${list[0].set ? tag('ok', 'Set') : tag('warn', 'Not set')}</h3>${aiPick}
+        <div class="body"><p class="note">${esc(aiAbout + other)}</p></div>
+        <div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${row(list[0])}</tbody></table></div></div>`;
       if (!list.length && g !== 'custom') return '';
       const set = list.filter((k) => k.set).length;
-      // MCP keys are many: group them under each vendor, without the repeated help text
-      const rows = g === 'mcp'
-        ? [...new Set(list.map((k) => k.for))].sort().map((v) => `<tr class="grp"><th colspan="4" scope="rowgroup">${esc(v)}</th></tr>${list.filter((k) => k.for === v).map((k) => row({ ...k, for: '', help: '' })).join('')}`).join('')
-        : list.map(row).join('');
+      const rows = list.map(row).join('');
       return `<div class="panel"><h3>${esc(title)} <span class="sub" style="font-weight:400">${set} of ${list.length} set</span></h3>
         <div class="body"><p class="note">${esc(about)}</p></div>
         ${list.length ? `<div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${rows}</tbody></table></div>`
@@ -142,7 +192,17 @@
 
   // ── Sign-in: provider cards (like an identity provider page), one editor at a time, and groups → roles
   const ROLE_NAME = { 'senior-it': 'Senior IT: office and Settings', it: 'IT: the office', user: 'User: Ask IT portal', none: 'No access' };
-  const ICON = { google: 'G', github: 'GH', okta: 'O', auth0: 'A0', jumpcloud: 'JC', entra: 'E', oidc: 'ID', local: 'L' };
+  // provider logos (Google, GitHub, Okta, Auth0, OpenID: Simple Icons, CC0; Microsoft four squares; JumpCloud and Local drawn here)
+  const LOGO = {
+    "google": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#4285F4\" d=\"M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z\"/></svg>",
+    "github": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#ffffff\" d=\"M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12\"/></svg>",
+    "okta": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#2f8fd8\" d=\"M12 0C5.389 0 0 5.35 0 12s5.35 12 12 12 12-5.35 12-12S18.611 0 12 0zm0 18c-3.325 0-6-2.675-6-6s2.675-6 6-6 6 2.675 6 6-2.675 6-6 6z\"/></svg>",
+    "auth0": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#EB5424\" d=\"M21.98 7.448L19.62 0H4.347L2.02 7.448c-1.352 4.312.03 9.206 3.815 12.015L12.007 24l6.157-4.552c3.755-2.81 5.182-7.688 3.815-12.015l-6.16 4.58 2.343 7.45-6.157-4.597-6.158 4.58 2.358-7.433-6.188-4.55 7.63-.045L12.008 0l2.356 7.404 7.615.044z\"/></svg>",
+    "jumpcloud": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#2fc5b0\" d=\"M18.5 10.2A6.5 6.5 0 0 0 6.1 8.4 5 5 0 0 0 6.5 18.4h11.8a4.1 4.1 0 0 0 .2-8.2z\"/></svg>",
+    "entra": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#F25022\" d=\"M2 2h9.5v9.5H2z\"/><path fill=\"#7FBA00\" d=\"M12.5 2H22v9.5h-9.5z\"/><path fill=\"#00A4EF\" d=\"M2 12.5h9.5V22H2z\"/><path fill=\"#FFB900\" d=\"M12.5 12.5H22V22h-9.5z\"/></svg>",
+    "oidc": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path fill=\"#F78C40\" d=\"M14.54.889l-3.63 1.773v18.17c-4.15-.52-7.27-2.78-7.27-5.5 0-2.58 2.8-4.75 6.63-5.41v-2.31C4.42 8.322 0 11.502 0 15.332c0 3.96 4.74 7.24 10.91 7.78l3.63-1.71V.888m.64 6.724v2.31c1.43.25 2.71.7 3.76 1.31l-1.97 1.11 7.03 1.53-.5-5.21-1.87 1.06c-1.74-1.06-3.96-1.81-6.45-2.11z\"/></svg>",
+    "local": "<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><g fill=\"none\" stroke=\"#9fb0ff\" stroke-width=\"1.8\" stroke-linecap=\"round\"><circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c1-4.5 4.2-7 8-7s7 2.5 8 7\"/></g></svg>"
+    };
   let ssoOpen = null, roleRows = null;
   function renderSso() {
     const o = S.sso; if (!o) return;
@@ -152,7 +212,7 @@
     const on = o.providers.filter((p) => p.enabled);
     $('ssoMeta').innerHTML = `${on.length} provider${on.length === 1 ? '' : 's'} on<br>${o.local.accounts.length} Local account${o.local.accounts.length === 1 ? '' : 's'}`;
     $('meta-signin').textContent = '';
-    const card = (id, name, ok, enabled) => `<div class="sso-card${ssoOpen === id ? ' sel' : ''}"><span class="ico" aria-hidden="true">${esc(ICON[id] || '?')}</span><b>${esc(name)}</b>
+    const card = (id, name, ok, enabled) => `<div class="sso-card${ssoOpen === id ? ' sel' : ''}"><span class="ico">${LOGO[id] || ''}</span><b>${esc(name)}</b>
       ${ok ? tag(enabled ? 'ok' : 'info', enabled ? 'On' : 'Configured, off') : tag('warn', 'Not configured')}
       <button class="btn" data-sso="${esc(id)}">${ok ? 'Modify' : 'Configure'}</button></div>`;
     $('ssoCards').innerHTML = o.providers.map((p) => card(p.id, p.name, p.configured, p.enabled)).join('') + card('local', 'Local', o.local.accounts.length > 0, o.local.enabled);
@@ -188,13 +248,34 @@
       <div class="actions"><div class="left checks"><label><input type="checkbox" id="ssoEnabled"${p.enabled ? ' checked' : ''}> Switched on (shows on the sign-in page)</label></div><button class="btn primary" id="ssoProvSave">Save ${esc(p.name)}</button></div></div>`;
   }
 
+  // Chat: Slack, Teams and webhooks
+  const CHAT_LOGO = {
+    slack: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g stroke-width="2.6" stroke-linecap="round"><path stroke="#36C5F0" d="M9 3v8"/><path stroke="#2EB67D" d="M21 9h-8"/><path stroke="#ECB22E" d="M15 21v-8"/><path stroke="#E01E5A" d="M3 15h8"/></g></svg>',
+    teams: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2" fill="#5B5FC7"/><path d="M6.5 9h6M9.5 9v7" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="19" cy="8" r="2.2" fill="#7B83EB"/><rect x="16.5" y="11" width="5" height="7" rx="2" fill="#7B83EB"/></svg>',
+    hook: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="#9fb0ff" stroke-width="1.8" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  };
+  function renderChat() {
+    const c = S.chat; if (!c) return;
+    $('icoSlack').innerHTML = CHAT_LOGO.slack; $('icoTeams').innerHTML = CHAT_LOGO.teams; $('icoHook').innerHTML = CHAT_LOGO.hook;
+    const st = (ok) => ok ? tag('ok', 'Connected') : tag('warn', 'Not set up');
+    $('slackState').innerHTML = st(c.slack.connected); $('teamsState').innerHTML = st(c.teams.connected); $('hookState').innerHTML = st(c.webhooks.connected);
+    const set = (ok) => ok ? tag('ok', 'Set') : tag('warn', 'Not set');
+    $('slackBotSet').innerHTML = set(c.slack.bot); $('slackAppSet').innerHTML = set(c.slack.app); $('teamsHookSet').innerHTML = set(c.teams.webhook);
+    if (document.activeElement?.id !== 'slackChannels') $('slackChannels').value = c.slack.channels;
+    $('teamsRead').checked = c.teams.readReplies;
+    $('hookUrl').textContent = `${(S.sso?.publicUrl || location.origin).replace(/\/+$/, '').replace(/:4317$/, ':4318')}/webhook/inbound`;
+    if (!$('hookSecretOut').dataset.shown) $('hookSecretOut').innerHTML = c.webhooks.secret ? 'Secret ' + tag('ok', 'Set') : 'Secret ' + tag('warn', 'Not set');
+    $('hookOut').placeholder = c.webhooks.outgoing ? `${c.webhooks.outgoing} address(es) saved. Type to replace them.` : 'https://hooks.slack.com/…, https://…';
+    if (document.activeElement?.id !== 'chatStaff') $('chatStaff').value = c.staff;
+  }
+
   async function load(first = true) {
     const r = await fetch('/api/settings', { cache: 'no-store' });
     const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
     if (!r.ok || j.error) { $('loadMsg').textContent = j.error || `Could not load settings (HTTP ${r.status}).`; return; }
     S = j;
     $('loadMsg').hidden = true;
-    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderSso(); renderKeys(); renderRail();
+    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderSso(); renderChat(); renderKeys(); renderRail();
     // the address names a section (#keys); the browser would jump to it, under the top bar
     if (first) { $('rulesText').value = S.teamRules; requestAnimationFrame(() => setTimeout(() => window.scrollTo(0, 0), 30)); }
   }
@@ -202,7 +283,7 @@
   // tabs, remembered in the address (#mcp, #keys…)
   const tabs = [...document.querySelectorAll('nav.rail button')];
   function show(id) {
-    if (!tabs.some((b) => b.dataset.tab === id)) id = 'roles';
+    if (!tabs.some((b) => b.dataset.tab === id)) id = 'ai';
     for (const b of tabs) { b.classList.toggle('on', b.dataset.tab === id); b.setAttribute('aria-selected', String(b.dataset.tab === id)); }
     for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== id;
     $('pageTitle').textContent = TITLES[id] || 'Settings';
@@ -223,6 +304,11 @@
     const t = e.target.closest('input[data-toggle]'); if (t) post('server-enabled', { name: t.dataset.toggle, enabled: t.checked });
   });
   $('roleSave').addEventListener('click', () => post('agent', { name: $('roleSel').value, description: $('roleDesc').value, model: $('roleModel').value, effort: $('roleEffort').value || undefined, body: $('roleBody').value }));
+  $('addRole').addEventListener('click', async () => {
+    const j = await post('role-add', { name: $('newRoleName').value, title: $('newRoleTitle').value, description: $('newRoleDesc').value, model: $('newRoleModel').value, effort: $('newRoleEffort').value, body: $('newRoleBody').value });
+    if (j) { const n = $('newRoleName').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); for (const id of ['newRoleName', 'newRoleTitle', 'newRoleDesc', 'newRoleBody']) $(id).value = ''; $('roleSel').value = n; renderRoles(); }
+  });
+  $('roleRemove').addEventListener('click', (e) => { if (confirmBox(`Remove the ${$('roleSel').value} role?`, e.target)) post('role-remove', { name: $('roleSel').value }); });
   $('rulesSave').addEventListener('click', () => post('rules', { text: $('rulesText').value }));
   $('serverList').addEventListener('click', (e) => {
     const t = e.target.closest('button'); if (!t) return;
@@ -231,7 +317,7 @@
   // a second click confirms (the page can't use confirm())
   function confirmBox(msg, btn) {
     if (btn.dataset.armed) return true;
-    btn.dataset.armed = '1'; const old = btn.textContent; btn.textContent = 'Click again to remove';
+    btn.dataset.armed = '1'; const old = btn.textContent; btn.textContent = 'Click again to confirm';
     setTimeout(() => { delete btn.dataset.armed; btn.textContent = old; }, 4000);
     toast(msg + ' Click again to confirm.');
     return false;
@@ -256,11 +342,14 @@
     if (rm) { if (confirmBox(`Remove ${rm.dataset.keyremove} and its value?`, rm)) post('key-remove', { key: rm.dataset.keyremove }); return; }
     const b = e.target.closest('button[data-key]'); if (!b) return;
     const input = document.querySelector(`input[data-keyval="${CSS.escape(b.dataset.key)}"]`);
-    if (!input.value) { toast('Paste the new value first.', true); return; }
+    const clearable = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'].includes(b.dataset.key);
+    if (!input.value && !clearable) { toast('Paste the new value first.', true); return; }
+    if (!input.value && !confirmBox(`Clear ${b.dataset.key}?`, b)) return;
     const j = await post('key', { key: b.dataset.key, value: input.value });
     input.value = '';
     if (j) { restartWhy.add(`${b.dataset.key} replaced`); showRestart(); }
   });
+  $('keyGroups').addEventListener('change', (e) => { if (e.target.id === 'aiMode') { aiMode = e.target.value; renderKeys(); } });
   $('addKey').addEventListener('click', async () => {
     const j = await post('key-add', { key: $('newKeyName').value, note: $('newKeyNote').value, value: $('newKeyVal').value });
     $('newKeyVal').value = '';
@@ -285,6 +374,16 @@
   $('ssoRoleAdd').addEventListener('click', () => { roleRows.push({ group: '', role: 'it' }); renderSso(); });
   $('ssoRolesSave').addEventListener('click', async () => { const j = await post('sso-roles', { roleMap: roleRows, defaultRole: $('ssoDefault').value }); if (j) { roleRows = null; renderSso(); } });
 
+  $('slackSave').addEventListener('click', async () => { const j = await post('chat', { slackBot: $('slackBot').value, slackApp: $('slackApp').value, channels: $('slackChannels').value }); if (j) { $('slackBot').value = ''; $('slackApp').value = ''; restartWhy.add('Slack changed'); showRestart(); } });
+  $('teamsSave').addEventListener('click', async () => { const j = await post('chat', { teamsWebhook: $('teamsHook').value, readReplies: $('teamsRead').checked }); if (j) { $('teamsHook').value = ''; restartWhy.add('Teams changed'); showRestart(); } });
+  $('staffSave').addEventListener('click', () => post('chat', { staff: $('chatStaff').value }));
+  $('hookSave').addEventListener('click', async () => { if (!$('hookOut').value.trim()) { toast('Type the addresses first.', true); return; } const j = await post('chat', { outgoing: $('hookOut').value }); if (j) { $('hookOut').value = ''; restartWhy.add('webhooks changed'); showRestart(); } });
+  $('hookSecret').addEventListener('click', async (e) => {
+    if (!confirmBox('Make a new webhook secret? Tools using the old one stop working.', e.target)) return;
+    const j = await post('chat', { newWebhookSecret: true });
+    if (j?.secret) { const o = $('hookSecretOut'); o.dataset.shown = '1'; o.innerHTML = `New secret (shown once, copy it now): <code style="user-select:all">${esc(j.secret)}</code>`; restartWhy.add('webhook secret changed'); showRestart(); }
+  });
+  $('restartBtn2').addEventListener('click', () => $('restartBtn').click());
   $('restartBtn').addEventListener('click', async () => {
     const j = await post('restart', {});
     if (j?.ok) { $('restartBanner').hidden = true; restartWhy = new Set(); setTimeout(() => location.reload(), 30000); }

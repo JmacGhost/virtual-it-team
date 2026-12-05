@@ -19,7 +19,7 @@ esac
 
 mkdir -p data
 node scripts/install-claude-config.mjs
-[ "${VIT_SEED_DEMO:-true}" = "false" ] || node scripts/seed.mjs
+[ "${VIT_SEED_DEMO:-false}" != "true" ] || node scripts/seed.mjs
 
 node office/server.mjs &
 OFFICE=$!
