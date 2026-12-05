@@ -12,7 +12,9 @@ function Api($path, $body) { Invoke-RestMethod -Method Post -Uri ($Conf.url + $p
 # first run for this person: enrol with the MDM token, keep the device's own key
 $DevFile = Join-Path $State 'device.json'
 if (-not (Test-Path $DevFile)) {
-  $user = if ($Conf.domain) { "$env:USERNAME@$($Conf.domain)" } else { $env:USERNAME }
+  # the person's real sign-in (UPN) when Windows has one; USERNAME is cut to 20 characters
+  $upn = try { (whoami /upn 2>$null) } catch { $null }
+  $user = if ($upn -match '@') { $upn.Trim() } elseif ($Conf.domain) { "$env:USERNAME@$($Conf.domain)" } else { $env:USERNAME }
   $r = Api '/device/enrol' @{ token = $Conf.token; name = $env:COMPUTERNAME; user = $user; platform = 'windows'; version = $Version }
   @{ id = $r.id; key = $r.key } | ConvertTo-Json | Set-Content -Path $DevFile -Encoding UTF8
 }
