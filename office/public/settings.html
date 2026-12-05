@@ -168,6 +168,7 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
 .sso-card .ico{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;background:#0b1020;border:1px solid var(--line2)}
 .sso-card b{font-size:14.5px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .sso-card .btn{width:100%;align-self:end}
+.chat-ico{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#0b1020;border:1px solid var(--line2);margin-right:10px;vertical-align:middle}
 .callback{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}
 
 /* restart banner, loading, toast */
@@ -213,10 +214,11 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
       <button role="tab" data-tab="guards"><span class="num" id="step-guards" aria-hidden="true">3</span><span class="lbl">Guard rails</span></button>
       <button role="tab" data-tab="mcp"><span class="num" id="step-mcp" aria-hidden="true">4</span><span class="lbl">Tools</span><span class="count bad" id="meta-mcp"></span></button>
       <button role="tab" data-tab="access"><span class="num" id="step-access" aria-hidden="true">5</span><span class="lbl">Access</span></button>
-      <button role="tab" data-tab="roles"><span class="num" id="step-roles" aria-hidden="true">6</span><span class="lbl">Roles</span><span class="count" id="meta-roles"></span></button>
-      <button role="tab" data-tab="rules"><span class="num" id="step-rules" aria-hidden="true">7</span><span class="lbl">Team rules</span></button>
-      <button role="tab" data-tab="signin"><span class="num" id="step-signin" aria-hidden="true">8</span><span class="lbl">Sign-in</span><span class="count bad" id="meta-signin"></span></button>
-      <button role="tab" data-tab="restart"><span class="num" id="step-restart" aria-hidden="true">9</span><span class="lbl">Restart</span></button>
+      <button role="tab" data-tab="chat"><span class="num" id="step-chat" aria-hidden="true">6</span><span class="lbl">Chat</span></button>
+      <button role="tab" data-tab="roles"><span class="num" id="step-roles" aria-hidden="true">7</span><span class="lbl">Roles</span><span class="count" id="meta-roles"></span></button>
+      <button role="tab" data-tab="rules"><span class="num" id="step-rules" aria-hidden="true">8</span><span class="lbl">Team rules</span></button>
+      <button role="tab" data-tab="signin"><span class="num" id="step-signin" aria-hidden="true">9</span><span class="lbl">Sign-in</span><span class="count bad" id="meta-signin"></span></button>
+      <button role="tab" data-tab="restart"><span class="num" id="step-restart" aria-hidden="true">10</span><span class="lbl">Restart</span></button>
     </nav>
     <div class="foot"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><a href="/">Back to the office</a></div>
   </aside>
@@ -235,6 +237,45 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
         <button class="btn primary" id="restartBtn">Restart the team</button>
       </div>
       <p id="loadMsg">Loading settings…</p>
+
+      <section id="chat" role="tabpanel" hidden>
+        <div class="head"><div><h2>Chat</h2><p>Where people ask IT for help. Each new post in your IT channel becomes a ticket, and the team answers in the same thread. Saved tokens are never shown again. Changes apply after a restart.</p></div></div>
+        <div class="panel">
+          <h3><span class="ico chat-ico" id="icoSlack"></span>Slack<span class="grow"></span><span id="slackState"></span></h3>
+          <div class="body">
+            <p class="note">Create a Slack app (api.slack.com/apps) with Socket Mode on, so no public address is needed. Bot scopes: chat:write, im:history, users:read, users:read.email, channels:history (groups:history for a private channel). Events: message.im, message.channels. Then /invite the app to your channel. Full steps: chat/ASK-IT-CHANNEL.md.</p>
+            <div class="grid2">
+              <div><label class="f" for="slackBot">Bot token (xoxb-…) <span id="slackBotSet"></span></label><input id="slackBot" type="password" autocomplete="off" placeholder="Leave empty to keep it" /></div>
+              <div><label class="f" for="slackApp">App-level token (xapp-…) <span id="slackAppSet"></span></label><input id="slackApp" type="password" autocomplete="off" placeholder="Leave empty to keep it" /></div>
+            </div>
+            <label class="f" for="slackChannels">IT channel id(s), comma-separated: channel name &gt; About, at the bottom (starts with C)</label><input id="slackChannels" placeholder="C0123ABCD" spellcheck="false" />
+            <div class="actions"><span class="left">People can also message the app directly.</span><button class="btn primary" id="slackSave">Save Slack</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3><span class="ico chat-ico" id="icoTeams"></span>Microsoft Teams<span class="grow"></span><span id="teamsState"></span></h3>
+          <div class="body">
+            <p class="note">Two small Teams Workflows: one posts new channel messages to this team's webhook, one posts the team's answers back into the thread. The office must be reachable from the internet. Full steps: chat/ASK-IT-CHANNEL.md.</p>
+            <label class="f" for="teamsHook">Reply Workflow address ("When an HTTP request is received") <span id="teamsHookSet"></span></label><input id="teamsHook" type="password" autocomplete="off" placeholder="Leave empty to keep it" />
+            <div class="actions"><div class="left checks"><label><input type="checkbox" id="teamsRead" /> Read replies in the thread (needs the Microsoft 365 app with ChannelMessage.Read.All)</label></div><button class="btn primary" id="teamsSave">Save Teams</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3><span class="ico chat-ico" id="icoHook"></span>Webhooks: any other tool<span class="grow"></span><span id="hookState"></span></h3>
+          <div class="body">
+            <p class="note">For a ticketing system, chat app or monitoring tool that isn't listed. In: it posts JSON {"from","text","ticket_id"} to the address below, with the secret in the x-vit-secret header. Out: every new ticket and team reply is sent to the addresses you list.</p>
+            <label class="f">Incoming address</label><p class="callback" id="hookUrl"></p>
+            <div class="actions" style="margin-top:0"><span class="left" id="hookSecretOut"></span><button class="btn" id="hookSecret">Make a new secret</button></div>
+            <label class="f" for="hookOut">Outgoing webhook addresses (comma-separated https://)</label><input id="hookOut" placeholder="https://hooks.slack.com/…, https://…" spellcheck="false" />
+            <div class="actions"><button class="btn primary" id="hookSave">Save webhooks</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>IT staff</h3>
+          <div class="body"><label class="f" for="chatStaff">IT staff emails, comma-separated. Their posts don't open tickets, and their thread replies become internal notes.</label><input id="chatStaff" placeholder="alex@yourcompany.com, sam@yourcompany.com" />
+            <div class="actions"><button class="btn primary" id="staffSave">Save IT staff</button></div></div>
+        </div>
+      </section>
 
       <section id="roles" role="tabpanel" hidden>
         <div class="head"><div><h2>Roles</h2><p>Each agent's job, model and instructions. Saving keeps a copy of the old version; work already running finishes on the old role.</p></div></div>

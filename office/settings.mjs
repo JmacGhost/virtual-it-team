@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import { readEnv, updateEnv, addServer, loadConnections } from '../scripts/connect.mjs';
 import { agentAccess, setAccess, LEVELS } from '../scripts/access-levels.mjs';
 import { PROVIDERS, providerConfig, parseAgent } from '../scripts/agent-runner.mjs';
@@ -201,7 +202,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const info = keyInfo();
       const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
-      return { agents, servers, rules, ai, keys, roles, teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView() };
+      return { agents, servers, rules, ai, keys, roles, teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
     },
 
     saveAgent(name, { description, model, effort, body }, by) {
@@ -375,6 +376,35 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       c.local = { ...(c.local || {}), accounts: (c.local?.accounts || []).filter((a) => a.user !== String(user || '').toLowerCase()) };
       saveSso(c);
       return done(by, 'sign-in', `Local account ${user} removed`, { installAgents: false });
+    },
+
+    // ── Chat: Slack and Teams (the Ask IT channel) and webhooks for any other tool. All in .env; secrets write-only.
+    chatView() {
+      const e = env();
+      return {
+        slack: { bot: !!e.SLACK_BOT_TOKEN, app: !!e.SLACK_APP_TOKEN, channels: e.ASK_IT_SLACK_CHANNELS || '', connected: !!(e.SLACK_BOT_TOKEN && e.SLACK_APP_TOKEN) },
+        teams: { webhook: !!e.TEAMS_REPLY_WEBHOOK, readReplies: (e.TEAMS_READ_REPLIES || 'on') !== 'off', connected: !!e.TEAMS_REPLY_WEBHOOK },
+        webhooks: { secret: !!e.WEBHOOK_SECRET, outgoing: (e.OUTGOING_WEBHOOKS || '').split(',').map((x) => x.trim()).filter(Boolean).length, connected: !!e.WEBHOOK_SECRET },
+        staff: e.ASK_IT_STAFF || '',
+      };
+    },
+    setChat(input = {}, by) {
+      const up = {}, said = [];
+      const secret = (k, v, re, msg) => { v = String(v ?? ''); if (!v) return; if (v.length > 4000 || /[\n\r]/.test(v) || (re && !re.test(v))) throw new Error(msg); up[k] = v; said.push(`${k} replaced`); };
+      const list = (k, v, re, msg) => { if (v === undefined) return; const items = String(v).split(/[\s,]+/).filter(Boolean); for (const x of items) if (!re.test(x)) throw new Error(`${msg}: ${x}`); up[k] = items.join(','); said.push(`${k} = ${up[k] || '(none)'}`); };
+      secret('SLACK_BOT_TOKEN', input.slackBot, /^xoxb-/, 'The Slack bot token starts with xoxb-');
+      secret('SLACK_APP_TOKEN', input.slackApp, /^xapp-/, 'The Slack app-level token starts with xapp-');
+      secret('TEAMS_REPLY_WEBHOOK', input.teamsWebhook, /^https:\/\//, 'The Teams Workflow address starts with https://');
+      list('ASK_IT_SLACK_CHANNELS', input.channels, /^[CG][A-Z0-9]{6,}$/, 'A Slack channel id starts with C (or G) followed by letters and numbers');
+      list('ASK_IT_STAFF', input.staff, /^[^@\s,]+@[^@\s,]+\.[^@\s,]+$/, 'Not an email address');
+      if (input.outgoing !== undefined) { list('OUTGOING_WEBHOOKS', input.outgoing, /^https:\/\/\S+$/, 'Each outgoing webhook is an https:// address'); said[said.length - 1] = `OUTGOING_WEBHOOKS: ${up.OUTGOING_WEBHOOKS ? up.OUTGOING_WEBHOOKS.split(',').length : 0} address(es)`; }
+      if (input.readReplies !== undefined) { up.TEAMS_READ_REPLIES = input.readReplies ? 'on' : 'off'; said.push(`TEAMS_READ_REPLIES = ${up.TEAMS_READ_REPLIES}`); }
+      let newSecret = null;
+      if (input.newWebhookSecret) { newSecret = crypto.randomBytes(24).toString('hex'); up.WEBHOOK_SECRET = newSecret; said.push('new webhook secret made'); }
+      if (!said.length) throw new Error('Nothing to save');
+      writeEnv(up);
+      // the secret is shown once so it can be pasted into the other tool; it is never logged
+      return { ...done(by, 'chat', `chat: ${said.join(', ')}`, { installAgents: false, restart: true }), ...(newSecret ? { secret: newSecret } : {}) };
     },
 
     // write-only: the value is saved, never returned or logged
