@@ -36,12 +36,13 @@
     if (!S?.canRestart || !restartWhy.size) return;
     $('restartWhy').textContent = [...restartWhy].join('; ');
     $('restartBanner').hidden = false;
+    renderRail();
   }
 
   const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
-  const TITLES = { roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'Keys' };
+  const TITLES = { restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'Keys' };
   function renderRail() {
     const vendor = S.servers.filter((s) => !s.builtIn), on = vendor.filter((s) => s.enabled);
     const missing = on.filter((s) => s.keys?.some((k) => !k.set));
@@ -60,6 +61,28 @@
     $('meta-keys').textContent = '';
     $('mcpMeta').innerHTML = `${on.length} of ${vendor.length} on${missing.length ? `<br>${missing.length} missing a key` : ''}`;
     $('keysMeta').innerHTML = `${list.length - unset} set<br>${unset} not set`;
+    // setup checklist: each step goes green once it is set up properly (Roles and Team rules are optional)
+    const r = (k) => (S.rules.find((x) => x.key === k) || {}).value || '';
+    const aiKeySet = a.provider === 'claude' ? a.claudeSignedIn : a.keySet && !a.problem;
+    const keysOk = aiKeySet && S.keys.filter((k) => k.group === 'server').every((k) => k.set);
+    const ok = {
+      ai: !aiBad, keys: keysOk,
+      guards: !!r('VIT_COMPANY_DOMAIN') && r('VIT_COMPANY_DOMAIN') !== 'yourcompany.com' && !!r('SENIOR_IT_EMAIL'),
+      mcp: vendor.length > 0 && !missing.length,
+      access: vendor.length > 0 && vendor.every((s) => Object.keys(s.access || {}).length > 0),
+      roles: null, rules: null,
+      signin: !!S.sso?.active,
+      restart: !restartWhy.size,
+    };
+    for (const [t, v] of Object.entries(ok)) {
+      const el = $('step-' + t); if (!el) continue;
+      el.textContent = v ? '✓' : String([...document.querySelectorAll('nav.rail button')].findIndex((b) => b.dataset.tab === t) + 1);
+      el.className = 'num' + (v ? ' ok' : v === null ? ' opt' : '');
+      el.parentElement.title = v ? 'Set up' : v === null ? 'Optional' : 'Not set up yet';
+    }
+    $('restartState').innerHTML = restartWhy.size ? tag('warn', 'Restart needed') : tag('ok', 'Up to date');
+    $('restartNote').textContent = restartWhy.size ? `Waiting to apply: ${[...restartWhy].join('; ')}.` : (S.canRestart ? 'Nothing waiting. You can still restart if the team seems stuck.' : 'Restart it yourself here: stop and start npm run office and npm run listen.');
+    $('restartBtn2').hidden = !S.canRestart;
     const busy = S.busy || [];
     $('teamStatus').textContent = busy.length ? `${busy.map(nice).join(', ')} working` : `${S.agents.length} agents, team idle`;
     $('teamStatus').classList.toggle('busy', busy.length > 0);
@@ -227,7 +250,7 @@
   // tabs, remembered in the address (#mcp, #keys…)
   const tabs = [...document.querySelectorAll('nav.rail button')];
   function show(id) {
-    if (!tabs.some((b) => b.dataset.tab === id)) id = 'roles';
+    if (!tabs.some((b) => b.dataset.tab === id)) id = 'ai';
     for (const b of tabs) { b.classList.toggle('on', b.dataset.tab === id); b.setAttribute('aria-selected', String(b.dataset.tab === id)); }
     for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== id;
     $('pageTitle').textContent = TITLES[id] || 'Settings';
@@ -313,6 +336,7 @@
   $('ssoRoleAdd').addEventListener('click', () => { roleRows.push({ group: '', role: 'it' }); renderSso(); });
   $('ssoRolesSave').addEventListener('click', async () => { const j = await post('sso-roles', { roleMap: roleRows, defaultRole: $('ssoDefault').value }); if (j) { roleRows = null; renderSso(); } });
 
+  $('restartBtn2').addEventListener('click', () => $('restartBtn').click());
   $('restartBtn').addEventListener('click', async () => {
     const j = await post('restart', {});
     if (j?.ok) { $('restartBanner').hidden = true; restartWhy = new Set(); setTimeout(() => location.reload(), 30000); }
