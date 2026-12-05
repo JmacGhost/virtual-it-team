@@ -46,7 +46,8 @@ function Run-Fix($fix) {
       $os = Get-CimInstance Win32_OperatingSystem
       "$($os.Caption) $($os.Version)"
       "Free disk C: {0:N1} GB" -f ((Get-PSDrive C).Free / 1GB)
-      "Office: " + (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue).VersionToReport
+      $office = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue).VersionToReport
+      "Office: " + $(if ($office) { $office } else { 'not installed' })
       $od = OneDriveExe; "OneDrive: " + $(if ($od) { (Get-Item $od).VersionInfo.ProductVersion } else { 'not installed' })
       "Teams: " + (Get-AppxPackage -Name MSTeams -ErrorAction SilentlyContinue).Version
     }

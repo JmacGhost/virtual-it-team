@@ -15,7 +15,9 @@ icacls $Dir /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'Administrators:(OI)(CI)F
 # runs as whoever is signed in, every minute (one at a time)
 $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 $act = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Dir\vit-helper.ps1`""
-$trg = New-ScheduledTaskTrigger -AtLogOn; $trg.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)).Repetition
+# two triggers: every minute from now on (people already signed in when it's installed), and at each sign-in
+$every = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)
+$trg = @($every, (New-ScheduledTaskTrigger -AtLogOn)); $trg[1].Repetition = $every.Repetition
 $set = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName 'VIT Helper' -Action $act -Trigger $trg -Settings $set -Principal (New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited) -Force | Out-Null
 
