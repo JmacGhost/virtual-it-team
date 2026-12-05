@@ -10,16 +10,16 @@ New-Item -ItemType Directory -Force -Path $State | Out-Null
 function Api($path, $body) { Invoke-RestMethod -Method Post -Uri ($Conf.url + $path) -Body ($body | ConvertTo-Json -Compress) -ContentType 'application/json' -TimeoutSec 30 -UseBasicParsing }
 
 # first run for this person: enrol with the MDM token, keep the device's own key
+# the person's real sign-in (UPN) when Windows has one (work account); a local account only has USERNAME, cut to 20 characters
+$upn = try { (whoami /upn 2>$null) } catch { $null }
+$user = if ($upn -match '@') { $upn.Trim() } elseif ($Conf.domain) { "$env:USERNAME@$($Conf.domain)" } else { $env:USERNAME }
 $DevFile = Join-Path $State 'device.json'
 if (-not (Test-Path $DevFile)) {
-  # the person's real sign-in (UPN) when Windows has one; USERNAME is cut to 20 characters
-  $upn = try { (whoami /upn 2>$null) } catch { $null }
-  $user = if ($upn -match '@') { $upn.Trim() } elseif ($Conf.domain) { "$env:USERNAME@$($Conf.domain)" } else { $env:USERNAME }
   $r = Api '/device/enrol' @{ token = $Conf.token; name = $env:COMPUTERNAME; user = $user; platform = 'windows'; version = $Version }
   @{ id = $r.id; key = $r.key } | ConvertTo-Json | Set-Content -Path $DevFile -Encoding UTF8
 }
 $Dev = Get-Content $DevFile -Raw | ConvertFrom-Json
-$r = Api '/device/poll' @{ id = $Dev.id; key = $Dev.key; version = $Version }
+$r = Api '/device/poll' @{ id = $Dev.id; key = $Dev.key; version = $Version; user = $user }
 if (-not $r.job) { exit 0 }
 $Job = $r.job
 function Report($status, $output) { Api '/device/result' @{ id = $Dev.id; key = $Dev.key; job = $Job.id; status = $status; output = [string]$output } | Out-Null }

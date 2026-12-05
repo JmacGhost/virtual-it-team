@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Upload to Jamf (Configuration Profiles > Upload) or any MDM, scoped to the same Macs as the helper.
+     It marks the device helper as a managed login item: macOS stops showing the "'bash' can run in the background"
+     notice, and people can't switch the helper off in System Settings > Login Items. -->
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>PayloadType</key><string>com.apple.servicemanagement</string>
+      <key>PayloadIdentifier</key><string>com.virtualitteam.helper.loginitem.rules</string>
+      <key>PayloadUUID</key><string>6E1B4F2A-3C5D-4E7F-9A1B-2C3D4E5F6A7B</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>PayloadDisplayName</key><string>IT support helper</string>
+      <key>Rules</key>
+      <array>
+        <dict>
+          <key>RuleType</key><string>Label</string>
+          <key>RuleValue</key><string>com.virtualitteam.helper</string>
+          <key>Comment</key><string>Virtual IT Team device helper (IT support)</string>
+        </dict>
+      </array>
+    </dict>
+  </array>
+  <key>PayloadDisplayName</key><string>IT support helper (login item)</string>
+  <key>PayloadIdentifier</key><string>com.virtualitteam.helper.loginitem</string>
+  <key>PayloadOrganization</key><string>IT support</string>
+  <key>PayloadScope</key><string>System</string>
+  <key>PayloadType</key><string>Configuration</string>
+  <key>PayloadUUID</key><string>8F2C5A1B-4D6E-4F80-8B2C-3D4E5F6A7B8C</string>
+  <key>PayloadVersion</key><integer>1</integer>
+</dict>
+</plist>

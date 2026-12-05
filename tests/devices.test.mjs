@@ -29,6 +29,8 @@ test('a device enrols only with the MDM token, and then only with its own key', 
   assert.deepEqual(store.poll(id, key), { job: null });
   const [d] = store.list({ user: 'a@co.com' });
   assert.equal(d.name, 'MAC-1');
+  store.poll(id, key, { user: 'a.person@co.com' }); // the sign-in changed: the device follows it
+  assert.equal(store.list({ user: 'a.person@co.com' }).length, 1);
   assert.equal(d.key_hash, undefined, 'the key hash is never listed');
 });
 

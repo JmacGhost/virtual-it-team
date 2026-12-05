@@ -69,11 +69,12 @@ export function createDeviceStore({ dataDir, configDir, env = process.env, log =
     },
 
     /** helper checks in: gets the next job for it (marked sent), or nothing */
-    poll(id, key, { version } = {}) {
+    poll(id, key, { version, user } = {}) {
       this.device(id, key);
       const db = load();
       const d = db.devices[id];
       d.last_seen = iso(); if (version) d.helper_version = clean(version, 20);
+      if (user && clean(user).includes('@')) d.user = clean(user).toLowerCase(); // keeps the email right if the person's sign-in changes
       expire(db);
       const j = db.jobs.find((x) => x.device === id && x.status === 'queued');
       if (j) { j.status = 'sent'; j.sent_at = iso(); }

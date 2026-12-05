@@ -35,10 +35,14 @@ curl -fsSL https://it.example.com/device/install.sh | bash -s -- <enrolment toke
 ```
 If your MDM's script runner doesn't like a pipe, download first: `curl -fsSL https://it.example.com/device/install.sh -o /tmp/vit-install.sh && bash /tmp/vit-install.sh <token> <domain>`.
 
+Also upload `device-helper/mdm/macos-login-item.mobileconfig` as a configuration profile for the same Macs. Without it, macOS shows people a notice that "bash" can run in the background; with it, the helper is a managed login item, so there's no notice and it can't be switched off.
+
 **Windows (Intune platform script or Win32 app, run as SYSTEM, 64-bit PowerShell):**
 ```powershell
 $t='<enrolment token>'; $d='<email domain>'; iex ((iwr -UseBasicParsing 'https://it.example.com/device/install.ps1').Content)
 ```
+
+Devices are listed under the person's work sign-in (on Windows, the account's UPN), checked again at every check-in, so a device follows the person if their sign-in changes. A Windows PC with only a local account has no work sign-in, so it uses the Windows user name plus the domain you gave the installer, and Windows cuts that name to 20 characters.
 
 The helper runs as the signed-in person (a LaunchAgent on Mac, a scheduled task on Windows) and enrols itself the first time, so the device shows up for agents with `devices_list` under the person's email. On Windows, Office repair needs admin rights, so the installer adds one system task that runs only the Office quick repair, which the helper can start.
 

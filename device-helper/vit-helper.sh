@@ -15,16 +15,16 @@ mkdir -p "$STATE" && chmod 700 "$STATE"
 api() { curl -fsS --max-time 30 "$@"; }
 jget() { plutil -extract "$1" raw -o - - 2>/dev/null; }
 
+USER_ID="$(id -un)"; [ -n "$DOMAIN" ] && USER_ID="$USER_ID@$DOMAIN"
 # first run for this person: enrol with the MDM token, keep the device's own key
 if [ ! -s "$STATE/device" ]; then
-  USER_ID="$(id -un)"; [ -n "$DOMAIN" ] && USER_ID="$USER_ID@$DOMAIN"
   R="$(api -X POST "$VIT_URL/device/enrol" --data-urlencode "token=$TOKEN" --data-urlencode "name=$(scutil --get ComputerName 2>/dev/null || hostname)" \
     --data-urlencode "user=$USER_ID" --data-urlencode "platform=mac" --data-urlencode "version=$VERSION")" || exit 0
   ( umask 077; printf 'id=%s\nkey=%s\n' "$(echo "$R" | jget id)" "$(echo "$R" | jget key)" > "$STATE/device" )
 fi
 ID="$(sed -n 's/^id=//p' "$STATE/device")"; KEY="$(sed -n 's/^key=//p' "$STATE/device")"
 
-R="$(api -X POST "$VIT_URL/device/poll" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "version=$VERSION")" || exit 0
+R="$(api -X POST "$VIT_URL/device/poll" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "version=$VERSION" --data-urlencode "user=$USER_ID")" || exit 0
 JOB="$(echo "$R" | jget job.id)"; [ -n "$JOB" ] || exit 0
 FIX="$(echo "$R" | jget job.fix)"; NAME="$(echo "$R" | jget job.name)"; WHAT="$(echo "$R" | jget job.what)"
 TICKET="$(echo "$R" | jget job.ticket)"; REASON="$(echo "$R" | jget job.reason)"
