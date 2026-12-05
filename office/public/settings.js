@@ -51,10 +51,15 @@
     const a = S.ai;
     const aiBad = a.provider === 'claude' ? !a.claudeSignedIn : !!a.problem || !a.keySet;
     $('meta-ai').textContent = aiBad ? '!' : '';
-    const unset = S.keys.filter((k) => !k.set).length;
+    // count only what the Keys page shows: the one AI key for the engine, plus server and your own keys
+    const aiShown = S.ai.provider !== 'claude' ? 'VIT_AI_API_KEY' : null;
+    const shown = S.keys.filter((k) => k.group !== 'ai' || (aiShown ? k.key === aiShown : ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'].includes(k.key)));
+    const claudeBoth = !aiShown ? shown.filter((k) => k.group === 'ai') : [];
+    const list = claudeBoth.length ? [...shown.filter((k) => k.group !== 'ai'), { set: claudeBoth.some((k) => k.set) }] : shown;
+    const unset = list.filter((k) => !k.set).length;
     $('meta-keys').textContent = '';
     $('mcpMeta').innerHTML = `${on.length} of ${vendor.length} on${missing.length ? `<br>${missing.length} missing a key` : ''}`;
-    $('keysMeta').innerHTML = `${S.keys.length - unset} set<br>${unset} not set`;
+    $('keysMeta').innerHTML = `${list.length - unset} set<br>${unset} not set`;
     const busy = S.busy || [];
     $('teamStatus').textContent = busy.length ? `${busy.map(nice).join(', ')} working` : `${S.agents.length} agents, team idle`;
     $('teamStatus').classList.toggle('busy', busy.length > 0);
