@@ -124,6 +124,13 @@ test('add your own key: name and note in config, value only in .env, shown under
   assert.throws(() => s.addKey({ key: 'VIT_ADMIN_PASSWORD_HASH', value: 'x' }, 'admin'), /capital letters/);
   assert.throws(() => s.addKey({ key: 'NEW_KEY', value: '' }, 'admin'), /value/);
   assert.throws(() => s.addKey({ key: 'bad name!', value: 'x' }, 'admin'), /capital letters/);
+  for (const sys of ['PATH', 'NODE_OPTIONS', 'LD_PRELOAD', 'WEBHOOK_SECRET', 'TS_AUTHKEY']) assert.throws(() => s.addKey({ key: sys, value: 'x' }, 'admin'), /system runs|already on the list/, sys);
+  assert.throws(() => s.removeKey('OPENAI_API_KEY', 'admin'), /wasn't added here/);
+  s.removeKey('FRESHSERVICE_API_KEY', 'admin');
+  assert.equal(env().FRESHSERVICE_API_KEY, undefined);
+  assert.ok(!s.view().keys.some((k) => k.key === 'FRESHSERVICE_API_KEY'));
+  assert.equal(env().OPENAI_API_KEY, SECRET_VALUE, 'other keys are untouched');
+  assert.ok(!fs.readFileSync(path.join(root, 'data/settings-audit.jsonl'), 'utf8').includes('fs-new'), 'removal is logged without the value');
 });
 
 test('MCP servers: switch off, change an agent\'s level, add your own and remove it', () => {

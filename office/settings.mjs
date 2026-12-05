@@ -43,6 +43,8 @@ const EFFORTS = ['low', 'medium', 'high'];
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const ENV_KEY = /^[A-Z][A-Z0-9_]{1,80}$/;
 // keys that sign the agents' AI in, shown in their own group
+// names a key you add may not take: they change how the system or the containers run, not what a tool signs in with
+const SYSTEM_NAME = /^(NODE_|NPM_|LD_|DYLD_|TS_|OFFICE_|CHAT_|(PATH|HOME|USER|SHELL|PWD|TZ|LANG|TERM|HOSTNAME|TMPDIR|WEBHOOK_SECRET)$)/;
 const AI_SECRET = new Set(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'VIT_AI_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'AZURE_OPENAI_API_KEY']);
 
 export function createSettings({ root, sd = null, now = () => new Date(), install = null } = {}) {
@@ -300,6 +302,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (!ENV_KEY.test(key) || NEVER.has(key)) throw new Error('Use capital letters, numbers and underscores for the name, like FRESHSERVICE_API_KEY');
       if (keyNames().includes(key) && !customKeys()[key]) throw new Error(`${key} is already on the list. Replace it there instead.`);
       if (key.startsWith('VIT_') || RULE_KEYS.has(key) || AI_KEYS.includes(key)) throw new Error(`${key} is a team setting, not a key`);
+      if (SYSTEM_NAME.test(key)) throw new Error(`${key} changes how the system runs, so it can't be added here`);
       const v = String(value ?? '');
       if (!v) throw new Error('Paste the key value too');
       if (v.length > 8000 || /[\n\r]/.test(v)) throw new Error('Paste the key on one line');
@@ -309,6 +312,17 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       fs.writeFileSync(files.customKeys, JSON.stringify(all, null, 2) + '\n');
       writeEnv({ [key]: v });
       return done(by, 'key', `added the key ${key}${all.keys[key].note ? ` (${all.keys[key].note})` : ''}`, { installAgents: false });
+    },
+
+    // only a key added on this page can be removed: its name goes from config/custom-keys.json and its line from .env
+    removeKey(key, by) {
+      key = String(key || '').toUpperCase();
+      const all = readJson(files.customKeys);
+      if (!all.keys?.[key]) throw new Error(`${key} wasn't added here, so it can't be removed. You can replace its value.`);
+      delete all.keys[key];
+      fs.writeFileSync(files.customKeys, JSON.stringify(all, null, 2) + '\n');
+      write(files.env, read(files.env).split('\n').filter((l) => !l.match(/^\s*([A-Z][A-Z0-9_]*)=/) || l.match(/^\s*([A-Z][A-Z0-9_]*)=/)[1] !== key).join('\n'));
+      return done(by, 'key', `removed the key ${key}`, { installAgents: false });
     },
   };
 }

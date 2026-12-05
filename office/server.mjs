@@ -160,6 +160,7 @@ async function handleSettings(req, res, url) {
       ai: () => settings.setAi(j, by),
       key: () => settings.setKey(j.key, j.value, by),
       'key-add': () => settings.addKey(j, by),
+      'key-remove': () => settings.removeKey(j.key, by),
       restart: () => {
         if (!(fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on')) return { ok: false, detail: 'Restart it yourself here: stop and start npm run office and npm run listen.' };
         const busy = busyAgents();

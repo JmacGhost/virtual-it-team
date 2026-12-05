@@ -124,7 +124,7 @@
   function renderKeys() {
     const row = (k) => `<tr><td><span class="k">${esc(k.key)}</span>${k.for ? `<div class="sub">${esc(k.for)}</div>` : ''}${k.help ? `<div class="sub" title="${esc(k.help)}">${esc(k.help.length > 140 ? k.help.slice(0, 137) + '…' : k.help)}</div>` : ''}</td><td>${k.set ? tag('ok', 'Set') : tag('warn', 'Not set')}</td>
       <td><input type="password" autocomplete="off" data-keyval="${esc(k.key)}" placeholder="Paste a new value" aria-label="New value for ${esc(k.key)}"></td>
-      <td class="end"><button class="btn" data-key="${esc(k.key)}">Save key</button></td></tr>`;
+      <td class="end"><button class="btn" data-key="${esc(k.key)}">Save key</button>${k.group === 'custom' ? ` <button class="btn danger" data-keyremove="${esc(k.key)}">Remove</button>` : ''}</td></tr>`;
     $('keyGroups').innerHTML = KEY_GROUPS.map(([g, title, about]) => {
       const list = S.keys.filter((k) => (k.group || 'api') === g);
       if (!list.length && g !== 'custom') return '';
@@ -204,6 +204,8 @@
   });
   $('aiSave').addEventListener('click', () => post('ai', { provider: $('aiProv').value, model: $('aiModel').value, modelFast: $('aiFast').value, baseUrl: $('aiBase').value }));
   $('keyGroups').addEventListener('click', async (e) => {
+    const rm = e.target.closest('button[data-keyremove]');
+    if (rm) { if (confirmBox(`Remove ${rm.dataset.keyremove} and its value?`, rm)) post('key-remove', { key: rm.dataset.keyremove }); return; }
     const b = e.target.closest('button[data-key]'); if (!b) return;
     const input = document.querySelector(`input[data-keyval="${CSS.escape(b.dataset.key)}"]`);
     if (!input.value) { toast('Paste the new value first.', true); return; }
