@@ -14,7 +14,8 @@ icacls $Dir /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'Administrators:(OI)(CI)F
 
 # runs as whoever is signed in, every minute (one at a time)
 $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
-$act = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Dir\vit-helper.ps1`""
+# started through a headless console host, so no window flashes on screen every minute
+$act = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\conhost.exe" -Argument "--headless `"$ps`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$Dir\vit-helper.ps1`""
 # two triggers: every minute from now on (people already signed in when it's installed), and at each sign-in
 $every = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)
 $trg = @($every, (New-ScheduledTaskTrigger -AtLogOn)); $trg[1].Repetition = $every.Repetition
