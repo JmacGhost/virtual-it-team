@@ -42,6 +42,8 @@ const MODELS = ['inherit', 'haiku', 'sonnet', 'opus'];
 const EFFORTS = ['low', 'medium', 'high'];
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const ENV_KEY = /^[A-Z][A-Z0-9_]{1,80}$/;
+// keys that sign the agents' AI in, shown in their own group
+const AI_SECRET = new Set(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'VIT_AI_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'AZURE_OPENAI_API_KEY']);
 
 export function createSettings({ root, sd = null, now = () => new Date(), install = null } = {}) {
   const p = (...x) => path.join(root, ...x);
@@ -56,6 +58,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     backups: p('data/settings-backups'),
     audit: p('data/settings-audit.jsonl'),
     state: p('data/settings-state.json'),
+    customKeys: p('config/custom-keys.json'),
   };
   const read = (f, d = '') => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : d);
   const readJson = (f) => JSON.parse(read(f, '{}'));
@@ -140,8 +143,27 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     for (const s of Object.values(readJson(files.extras).servers || {}))
       for (const v of [...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''])
         for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) names.add(m[1]);
+    for (const k of Object.keys(customKeys())) names.add(k);
     for (const n of NEVER) names.delete(n);
     return [...names].sort();
+  }
+  // keys you added yourself: name and a note only, the value lives in .env
+  function customKeys() { return readJson(files.customKeys, { keys: {} }).keys || {}; }
+  // which group a key belongs to on the Keys page, and what uses it
+  function keyInfo() {
+    const mcpUse = {}, connUse = {};
+    for (const [name, s] of Object.entries(readJson(files.extras).servers || {}))
+      for (const v of [...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''])
+        for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) (mcpUse[m[1]] ||= new Set()).add(s.vendor ? String(s.vendor).split(/[(:]/)[0].trim() : name);
+    for (const r of readJson(files.connections).roles || [])
+      for (const c of r.connections || []) for (const v of c.vars || []) connUse[v.key] ||= String(c.name || '').replace(/\s*\(.*$/, '');
+    const custom = customKeys();
+    return (key) => {
+      if (custom[key]) return { group: 'custom', for: custom[key].note || '' };
+      if (AI_SECRET.has(key)) return { group: 'ai', for: connUse[key] || 'AI for the agents' };
+      if (mcpUse[key]) return { group: 'mcp', for: [...mcpUse[key]].join(', ') };
+      return { group: 'api', for: connUse[key] || '' };
+    };
   }
 
   return {
@@ -169,7 +191,8 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       let aiProblem = '';
       try { providerConfig(e); } catch (err) { aiProblem = err.message; }
       const ai = { provider: e.VIT_AI_PROVIDER || 'claude', model: e.VIT_AI_MODEL || '', modelFast: e.VIT_AI_MODEL_FAST || '', baseUrl: e.VIT_AI_BASE_URL || '', keySet: !!e.VIT_AI_API_KEY, claudeSignedIn: !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1'), providers: ['claude', ...Object.keys(PROVIDERS)], problem: aiProblem };
-      const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key) }));
+      const info = keyInfo();
+      const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
       return { agents, servers, rules, ai, keys, roles, teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS };
     },
@@ -269,6 +292,23 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (v.length > 8000 || /[\n\r]/.test(v)) throw new Error('Paste the key on one line');
       writeEnv({ [key]: v });
       return done(by, 'key', `${v ? 'replaced' : 'cleared'} ${key}`, { installAgents: false });
+    },
+
+    // a key of your own, for something the list doesn't know yet: name and note in config/custom-keys.json, value in .env
+    addKey({ key, value, note } = {}, by) {
+      key = String(key || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+      if (!ENV_KEY.test(key) || NEVER.has(key)) throw new Error('Use capital letters, numbers and underscores for the name, like FRESHSERVICE_API_KEY');
+      if (keyNames().includes(key) && !customKeys()[key]) throw new Error(`${key} is already on the list. Replace it there instead.`);
+      if (key.startsWith('VIT_') || RULE_KEYS.has(key) || AI_KEYS.includes(key)) throw new Error(`${key} is a team setting, not a key`);
+      const v = String(value ?? '');
+      if (!v) throw new Error('Paste the key value too');
+      if (v.length > 8000 || /[\n\r]/.test(v)) throw new Error('Paste the key on one line');
+      const all = readJson(files.customKeys, { keys: {} });
+      all.keys = { ...(all.keys || {}), [key]: { note: String(note || '').replace(/[\n\r]/g, ' ').slice(0, 200), added: now().toISOString(), by } };
+      fs.mkdirSync(path.dirname(files.customKeys), { recursive: true });
+      fs.writeFileSync(files.customKeys, JSON.stringify(all, null, 2) + '\n');
+      writeEnv({ [key]: v });
+      return done(by, 'key', `added the key ${key}${all.keys[key].note ? ` (${all.keys[key].note})` : ''}`, { installAgents: false });
     },
   };
 }

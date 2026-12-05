@@ -33,7 +33,10 @@ test('the view lists agents, servers, rules and keys, and never carries a secret
   assert.ok(v.servers.some((x) => x.builtIn) && v.servers.some((x) => !x.builtIn));
   assert.equal(v.rules.length, RULES.length);
   const key = v.keys.find((k) => k.key === 'OPENAI_API_KEY');
-  assert.deepEqual(Object.keys(key).sort(), ['help', 'key', 'set']);
+  assert.deepEqual(Object.keys(key).sort(), ['for', 'group', 'help', 'key', 'set']);
+  assert.equal(key.group, 'ai');
+  assert.equal(v.keys.find((k) => k.key === 'JIRA_API_TOKEN').group, 'api');
+  assert.equal(v.keys.find((k) => k.key === 'OKTA_MCP_PRIVATE_KEY').group, 'mcp');
   assert.equal(key.set, true);
   assert.ok(!v.keys.some((k) => k.key === 'VIT_ADMIN_PASSWORD_HASH'), 'the office login hash is not a key here');
   assert.ok(!JSON.stringify(v).includes(SECRET_VALUE));
@@ -103,6 +106,24 @@ test('keys are write-only: replaced in .env, never returned, never written to th
   assert.ok(!fs.readFileSync(path.join(root, 'data/settings-audit.jsonl'), 'utf8').includes('AIza'));
   assert.ok(!JSON.stringify(sd.getTicket(r.ticket)).includes('AIza'));
   assert.equal(s.view().keys.find((k) => k.key === 'GEMINI_API_KEY').set, true);
+});
+
+test('add your own key: name and note in config, value only in .env, shown under Other keys', () => {
+  const { root, s, env } = fixture();
+  const r = s.addKey({ key: 'freshservice-api-key', value: 'fs-secret-999', note: 'Freshservice' }, 'admin');
+  assert.equal(env().FRESHSERVICE_API_KEY, 'fs-secret-999');
+  assert.ok(!JSON.stringify(r).includes('fs-secret-999'));
+  const cfg = fs.readFileSync(path.join(root, 'config/custom-keys.json'), 'utf8');
+  assert.ok(cfg.includes('FRESHSERVICE_API_KEY') && !cfg.includes('fs-secret-999'));
+  assert.ok(!fs.readFileSync(path.join(root, 'data/settings-audit.jsonl'), 'utf8').includes('fs-secret-999'));
+  assert.deepEqual(s.view().keys.find((k) => k.key === 'FRESHSERVICE_API_KEY'), { key: 'FRESHSERVICE_API_KEY', set: true, help: '', group: 'custom', for: 'Freshservice' });
+  s.setKey('FRESHSERVICE_API_KEY', 'fs-new', 'admin'); // replaced like any other key
+  assert.equal(env().FRESHSERVICE_API_KEY, 'fs-new');
+  assert.throws(() => s.addKey({ key: 'JIRA_API_TOKEN', value: 'x' }, 'admin'), /already on the list/);
+  assert.throws(() => s.addKey({ key: 'VIT_SIMULATE', value: 'off' }, 'admin'), /team setting/);
+  assert.throws(() => s.addKey({ key: 'VIT_ADMIN_PASSWORD_HASH', value: 'x' }, 'admin'), /capital letters/);
+  assert.throws(() => s.addKey({ key: 'NEW_KEY', value: '' }, 'admin'), /value/);
+  assert.throws(() => s.addKey({ key: 'bad name!', value: 'x' }, 'admin'), /capital letters/);
 });
 
 test('MCP servers: switch off, change an agent\'s level, add your own and remove it', () => {

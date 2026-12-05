@@ -115,11 +115,29 @@
       ? dot(a.claudeSignedIn, 'Claude is signed in on the server', 'No Claude token or API key yet: add CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY under Keys')
       : a.problem ? dot(false, '', esc(a.problem)) : dot(a.keySet, 'Ready: the API key is set', 'The API key is not set yet: add VIT_AI_API_KEY under Keys');
   }
+  const KEY_GROUPS = [
+    ['ai', 'AI sign-in', 'Lets the agents use Claude, OpenAI, Gemini or Azure OpenAI.'],
+    ['mcp', 'MCP server keys', 'Used by the vendor MCP servers under Tools.'],
+    ['api', 'Connections and API keys', 'Service desk, identity, chat, email and the other systems the team connects to.'],
+    ['custom', 'Other keys', 'Keys you added yourself.'],
+  ];
   function renderKeys() {
-    $('keyTable').innerHTML = `<thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${S.keys.map((k) => `
-      <tr><td><span class="k">${esc(k.key)}</span>${k.help ? `<div class="sub">${esc(k.help)}</div>` : ''}</td><td>${k.set ? tag('ok', 'Set') : tag('warn', 'Not set')}</td>
+    const row = (k) => `<tr><td><span class="k">${esc(k.key)}</span>${k.for ? `<div class="sub">${esc(k.for)}</div>` : ''}${k.help ? `<div class="sub" title="${esc(k.help)}">${esc(k.help.length > 140 ? k.help.slice(0, 137) + '…' : k.help)}</div>` : ''}</td><td>${k.set ? tag('ok', 'Set') : tag('warn', 'Not set')}</td>
       <td><input type="password" autocomplete="off" data-keyval="${esc(k.key)}" placeholder="Paste a new value" aria-label="New value for ${esc(k.key)}"></td>
-      <td class="end"><button class="btn" data-key="${esc(k.key)}">Save key</button></td></tr>`).join('')}</tbody>`;
+      <td class="end"><button class="btn" data-key="${esc(k.key)}">Save key</button></td></tr>`;
+    $('keyGroups').innerHTML = KEY_GROUPS.map(([g, title, about]) => {
+      const list = S.keys.filter((k) => (k.group || 'api') === g);
+      if (!list.length && g !== 'custom') return '';
+      const set = list.filter((k) => k.set).length;
+      // MCP keys are many: group them under each vendor, without the repeated help text
+      const rows = g === 'mcp'
+        ? [...new Set(list.map((k) => k.for))].sort().map((v) => `<tr class="grp"><th colspan="4" scope="rowgroup">${esc(v)}</th></tr>${list.filter((k) => k.for === v).map((k) => row({ ...k, for: '', help: '' })).join('')}`).join('')
+        : list.map(row).join('');
+      return `<div class="panel"><h3>${esc(title)} <span class="sub" style="font-weight:400">${set} of ${list.length} set</span></h3>
+        <div class="body"><p class="note">${esc(about)}</p></div>
+        ${list.length ? `<div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${rows}</tbody></table></div>`
+          : '<div class="body"><p class="note">None yet. Add one below.</p></div>'}</div>`;
+    }).join('');
   }
 
   async function load(first = true) {
@@ -185,13 +203,18 @@
     const b = e.target.closest('button[data-rule]'); if (b) post('rule', { key: b.dataset.rule, value: $('rule-' + b.dataset.rule).value });
   });
   $('aiSave').addEventListener('click', () => post('ai', { provider: $('aiProv').value, model: $('aiModel').value, modelFast: $('aiFast').value, baseUrl: $('aiBase').value }));
-  $('keyTable').addEventListener('click', async (e) => {
+  $('keyGroups').addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-key]'); if (!b) return;
     const input = document.querySelector(`input[data-keyval="${CSS.escape(b.dataset.key)}"]`);
     if (!input.value) { toast('Paste the new value first.', true); return; }
     const j = await post('key', { key: b.dataset.key, value: input.value });
     input.value = '';
     if (j) { restartWhy.add(`${b.dataset.key} replaced`); showRestart(); }
+  });
+  $('addKey').addEventListener('click', async () => {
+    const j = await post('key-add', { key: $('newKeyName').value, note: $('newKeyNote').value, value: $('newKeyVal').value });
+    $('newKeyVal').value = '';
+    if (j) { $('newKeyName').value = ''; $('newKeyNote').value = ''; restartWhy.add('new key added'); showRestart(); }
   });
   $('restartBtn').addEventListener('click', async () => {
     const j = await post('restart', {});

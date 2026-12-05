@@ -109,8 +109,9 @@ tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}
 .k{font:13px var(--mono);color:var(--ink)}
 .sub{color:var(--muted);font-size:13px}
 td.end{text-align:right;white-space:nowrap}
-#keyTable input{min-width:240px}
-#keyTable .sub{max-width:62ch}
+.keyTable input{min-width:240px}
+.keyTable .sub{max-width:62ch}
+.keyTable tr.grp th{padding-top:1.1rem;font-weight:600;color:var(--text,#e6edf6);border-bottom:0}
 
 /* Roles: agent list on the left, the role on the right */
 .roles{display:grid;grid-template-columns:250px 1fr;gap:18px;align-items:start}
@@ -311,7 +312,20 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
 
       <section id="keys" role="tabpanel" hidden>
         <div class="head"><div><h2>Keys</h2><p>API keys and tokens. A saved key is never shown or sent back to this page: you can see whether it's set, and replace it.</p></div><div class="meta" id="keysMeta"></div></div>
-        <div class="panel"><div class="wrap"><table id="keyTable"></table></div></div>
+        <div id="keyGroups"></div>
+        <div class="panel accent">
+          <h3>Add another key</h3>
+          <div class="body">
+            <p class="note">For a service that isn't listed above. The name and note are saved in config/custom-keys.json, and the value only in .env. It shows under Other keys.</p>
+            <div class="grid2">
+              <div><label class="f" for="newKeyName">Key name</label><input id="newKeyName" placeholder="FRESHSERVICE_API_KEY" autocomplete="off" spellcheck="false" /></div>
+              <div><label class="f" for="newKeyNote">What it's for</label><input id="newKeyNote" placeholder="Freshservice service desk" /></div>
+            </div>
+            <label class="f" for="newKeyVal">Value. Saved, never shown again.</label>
+            <input id="newKeyVal" type="password" autocomplete="off" />
+            <div class="actions"><span class="left">Capital letters, numbers and underscores.</span><button class="btn primary" id="addKey">Add key</button></div>
+          </div>
+        </div>
       </section>
     </main>
   </div>
