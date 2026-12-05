@@ -16,7 +16,7 @@ fs.cpSync('claude-config/dot-claude', '.claude', { recursive: true });
 const envFile = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : '';
 const provider = (process.env.VIT_IDENTITY_PROVIDER || (envFile.match(/^VIT_IDENTITY_PROVIDER=(.*)$/m) || [])[1] || 'microsoft').replace(/"/g, '').trim().toLowerCase();
 const mcp = JSON.parse(fs.readFileSync('claude-config/mcp.json', 'utf8'));
-if (provider === 'okta') delete mcp.mcpServers.ms365;
+if (provider !== 'microsoft') delete mcp.mcpServers.ms365; // Okta + Google, or other: no Microsoft 365 server
 
 const extras = Object.entries(JSON.parse(fs.readFileSync('config/extra-mcp-servers.json', 'utf8')).servers || {}).filter(([, s]) => s.enabled);
 const settings = JSON.parse(fs.readFileSync('.claude/settings.json', 'utf8'));
@@ -39,4 +39,4 @@ for (const [agent, tools] of Object.entries(toolsFor)) {
   const f = `.claude/agents/${agent}.md`;
   if (fs.existsSync(f)) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^tools: (.*)$/m, (m, t) => `tools: ${t}, ${tools.join(', ')}`));
 }
-console.log(`Installed .claude/ (agents, skills, settings) and .mcp.json for ${provider === 'okta' ? 'Okta + Google Workspace' : 'Microsoft 365'}`);
+console.log(`Installed .claude/ (agents, skills, settings) and .mcp.json for ${provider === 'okta' ? 'Okta + Google Workspace' : provider === 'other' ? 'another identity provider (through your own MCP servers)' : 'Microsoft 365'}`);
