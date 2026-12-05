@@ -31,7 +31,7 @@ The help desk's `remote-support` skill says when to offer a session and how to w
 ```sh
 curl -fsSL https://it.example.com/device/install.sh -o /tmp/vit-install.sh && bash /tmp/vit-install.sh <enrolment token> <email domain>
 ```
-Also upload `device-helper/mdm/macos-login-item.mobileconfig` (Settings has a download link; set its TeamIdentifier to your Team ID) so the helper shows as "IT Support Helper" and can't be switched off. To let the agent see the screen, macOS needs **Screen Recording** allowed for IT Support Helper: the person is asked the first time, or allow it with a Privacy Preferences (PPPC) profile in Jamf.
+Also upload `device-helper/mdm/macos-login-item.mobileconfig` (Settings has a download link; set its TeamIdentifier to your Team ID) so the helper shows as "IT Support Helper" and can't be switched off. To let the agent see the screen, macOS needs **Screen Recording** allowed for IT Support Helper: the person is asked the first time (Jamf can let standard users approve it with a Privacy Preferences profile). The login item profile also turns off macOS 15's monthly "bypass the private window picker" alert on managed Macs.
 
 **Signed Mac app (recommended):** on a Mac with your "Developer ID Application" certificate, save a notarisation login once (`xcrun notarytool store-credentials vit-notary --apple-id <email> --team-id <TEAM ID>`), then run `sh device-helper/mac-app/build.sh <TEAM ID>`. Put the resulting `device-helper/dist/IT-Support-Helper.zip` in the same place on the office server; the Mac installer uses it automatically. Without it, Macs run the helper script directly and macOS calls it "bash".
 
