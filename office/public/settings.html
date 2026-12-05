@@ -3,140 +3,257 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Virtual IT Team — Settings</title>
+<title>Settings · Virtual IT Team</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Barlow+Semi+Condensed:wght@500;700&display=swap" rel="stylesheet" />
 <style>
-/* Settings for senior IT, in the office's own colours (dark navy glass, blue→violet logo). */
-:root{--bg:#0b1220;--panel:rgba(255,255,255,.04);--line:rgba(255,255,255,.09);--text:#eef2f7;--muted:#a3afbf;--accent:#4cc3ff;--violet:#a78bfa;--ok:#3fcf8e;--warn:#f5b942;--bad:#ff5c5c}
+/* Settings for senior IT, drawn as the comms room: cold-aisle steel, label-maker tape for headings,
+   and the access grid as a patch panel where cable colour = access level. */
+:root{
+  --aisle:#dde2e6;      /* cold aisle background */
+  --face:#f5f7f8;       /* rack panel face */
+  --ink:#1a2026;        /* printed text */
+  --steel:#56626c;      /* secondary text */
+  --rule:#c3cbd1;       /* panel edges */
+  --socket:#2a3138;     /* empty port */
+  --viewer:#2b6cb0;     /* blue patch lead */
+  --editor:#b97a0b;     /* amber patch lead */
+  --lead:#2f8f5b;       /* green patch lead */
+  --danger:#b4372b;
+  --focus:#2b6cb0;
+  --tape:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --code:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px max(4vw,14px);background:rgba(11,18,32,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-.logo{background:linear-gradient(135deg,#4cc3ff,#a78bfa);color:#0b1220;font-weight:800;border-radius:6px;padding:2px 6px;font-size:12px}
-header h1{font-size:17px;margin:0 auto 0 0}
-a.back{color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
-nav.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:12px max(4vw,14px) 0}
-nav.tabs button{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:40px}
-nav.tabs button.on{color:#0b1220;background:var(--accent);border-color:var(--accent);font-weight:600}
-main{padding:16px max(4vw,14px) 60px;max-width:1240px}
+html{background:var(--aisle)}
+body{margin:0;color:var(--ink);font:16px/1.55 var(--body)}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+
+/* label-maker tape: the one typographic signature */
+.tape{display:inline-block;font:700 1.05rem/1 var(--tape);letter-spacing:.02em;background:#fff;color:var(--ink);
+  padding:.45rem .7rem .4rem;border-radius:2px;box-shadow:0 1px 0 var(--rule),inset 0 0 0 1px rgba(26,32,38,.06)}
+h2.tape{font-size:1.35rem;margin:0 0 .75rem}
+
+.top{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem clamp(1rem,3vw,2rem)}
+.top .tape{font-size:1.2rem}
+.top .who{color:var(--steel);font-size:.95rem;margin-right:auto}
+.back{font-size:.95rem;text-decoration:none;border:1px solid var(--rule);background:var(--face);border-radius:4px;padding:.45rem .8rem}
+.back:hover{border-color:var(--steel)}
+
+.frame{display:grid;grid-template-columns:15rem 1fr;gap:clamp(1rem,2vw,1.5rem);padding:0 clamp(1rem,3vw,2rem) 4rem;max-width:84rem}
+
+/* the rack rail: one unit per area, with a status LED that means something */
+nav.rail{display:flex;flex-direction:column;gap:.35rem;align-self:start;position:sticky;top:1rem}
+nav.rail button{display:grid;grid-template-columns:.7rem 1fr;align-items:center;column-gap:.6rem;text-align:left;width:100%;
+  font:500 1rem/1.2 var(--body);color:var(--ink);background:var(--face);border:1px solid var(--rule);border-left-width:4px;
+  border-radius:3px;padding:.6rem .75rem;cursor:pointer;min-height:3.1rem}
+nav.rail button small{grid-column:2;color:var(--steel);font-size:.8rem;margin-top:.15rem}
+nav.rail button:hover{border-color:var(--steel)}
+nav.rail button.on{border-left-color:var(--ink);background:#fff;font-weight:700}
+.led{width:.6rem;height:.6rem;border-radius:50%;background:#9aa5ae;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.led.ok{background:var(--lead)}.led.warn{background:var(--editor)}.led.bad{background:var(--danger)}
+
+main{min-width:0}
 section[hidden]{display:none}
-h2{font-size:22px;margin:4px 0 6px}
-p.lead{color:var(--muted);margin:0 0 16px;max-width:75ch}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
-.card h3{margin:0 0 4px;font-size:16px}
-.muted{color:var(--muted)}.small{font-size:13px}
-label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
-input,select,textarea{width:100%;background:#0f1a2e;color:var(--text);border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:9px 10px;font:inherit;font-size:16px}
-textarea{min-height:260px;font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
-input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-button.go{background:var(--accent);color:#0b1220;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer;min-height:44px}
-button.plain{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer;min-height:40px}
-button.danger{border-color:rgba(255,92,92,.5);color:#ffb3b3}
-.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.pill{display:inline-block;font-size:12px;border-radius:99px;padding:2px 9px;background:rgba(255,255,255,.08);color:var(--muted);white-space:nowrap}
-.pill.ok{color:var(--ok)}.pill.off{color:var(--warn)}
+p.lead{color:var(--steel);margin:0 0 1.25rem;max-width:68ch}
+.panel{background:var(--face);border:1px solid var(--rule);border-radius:4px;padding:1.1rem 1.2rem;margin-bottom:1rem}
+.panel h3{font:700 1.1rem/1.3 var(--body);margin:0}
+.muted{color:var(--steel)}.small{font-size:.875rem}
+label{display:block;font-size:.875rem;font-weight:700;margin:.9rem 0 .3rem}
+input,select,textarea{width:100%;background:#fff;color:var(--ink);border:1px solid var(--rule);border-radius:3px;padding:.55rem .65rem;font:inherit;font-size:1rem}
+input:hover,select:hover,textarea:hover{border-color:var(--steel)}
+textarea{min-height:22rem;font:.9rem/1.6 var(--code);resize:vertical}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:0 1rem}
+.actions{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:1rem}
+button.go{background:var(--ink);color:#fff;border:0;border-radius:3px;padding:.65rem 1.1rem;font:700 1rem var(--body);cursor:pointer;min-height:2.75rem}
+button.go:hover{background:#000}
+button.plain{background:#fff;color:var(--ink);border:1px solid var(--rule);border-radius:3px;padding:.45rem .85rem;font:inherit;font-size:.95rem;cursor:pointer;min-height:2.5rem}
+button.plain:hover{border-color:var(--steel)}
+button.danger{color:var(--danger);border-color:#e2b4ae}
+code{font:.85em var(--code);background:#e9edf0;padding:.1em .35em;border-radius:3px;overflow-wrap:anywhere}
+.state{display:inline-flex;align-items:center;gap:.35rem;font-size:.85rem;color:var(--steel);white-space:nowrap}
+.state .led{width:.5rem;height:.5rem}
+
+/* MCP servers: a list of rack units, not a card wall */
+.units{border:1px solid var(--rule);border-radius:4px;background:var(--face);margin-bottom:1rem}
+.unit{display:grid;grid-template-columns:1fr auto;gap:.4rem 1rem;align-items:center;padding:.85rem 1.1rem;border-top:1px solid var(--rule)}
+.unit:first-child{border-top:0}
+.unit .name{font-weight:700}
+.unit .meta{grid-column:1;color:var(--steel);font-size:.875rem}
+.unit .btns{grid-row:1/span 2;grid-column:2;display:flex;gap:.5rem;flex-wrap:wrap;justify-content:flex-end}
+details.panel summary{cursor:pointer;font-weight:700}
+.roles-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.3rem 1rem}
+.roles-pick label{font-weight:400;margin:0;display:flex;gap:.5rem;align-items:flex-start}
+.roles-pick input{width:auto;margin-top:.3rem}
+
+/* Access levels: the patch panel (the page's one loud moment) */
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.4rem;margin:0 0 1rem;font-size:.95rem}
+.legend span{display:inline-flex;align-items:center;gap:.45rem}
+.swatch{width:1.1rem;height:.7rem;border-radius:2px;display:inline-block}
+.patch{background:#262d33;border-radius:6px;padding:1rem;overflow-x:auto;color:#e8edf1}
+.patch table{border-collapse:separate;border-spacing:.3rem .35rem;font-size:.9rem}
+.patch th{font:500 .85rem/1.1 var(--tape);color:#c9d2d9;text-align:left;vertical-align:bottom;padding:0 .1rem .35rem}
+.patch thead th:not(:first-child){writing-mode:vertical-rl;transform:rotate(180deg);height:8.5rem;white-space:nowrap}
+.patch thead th.off{color:#7d8893}
+.patch tbody th{position:sticky;left:0;background:#262d33;padding:0 .8rem 0 0;font:500 .95rem var(--body);white-space:nowrap;color:#fff}
+.patch td{padding:0}
+.port{appearance:none;-webkit-appearance:none;width:4.9rem;height:2.1rem;padding:0 .5rem;border-radius:3px;cursor:pointer;
+  font:700 .8rem var(--body);text-align:center;text-align-last:center;color:#fff;border:2px solid transparent}
+.port.none{background:var(--socket);color:#6d7a85;border-color:#3d464e;box-shadow:inset 0 2px 4px rgba(0,0,0,.6)}
+.port.viewer{background:var(--viewer)}.port.editor{background:var(--editor)}.port.lead{background:var(--lead)}
+.port:hover{border-color:#fff}
+.port:focus-visible{outline:3px solid #fff;outline-offset:1px}
+.patch .gone{opacity:.45}
+.note{font-size:.875rem;color:var(--steel);margin-top:.75rem;max-width:68ch}
+
+/* Guard rails: grouped rows on one panel, like a switch bank */
+.bank{margin-bottom:1.5rem}
+.bank h3{font:700 1rem var(--tape);color:var(--steel);margin:0 0 .5rem}
+.bank .rows{background:var(--face);border:1px solid var(--rule);border-radius:4px}
+.rail-row{display:grid;grid-template-columns:minmax(0,1fr) 15rem auto;gap:.4rem 1.25rem;align-items:center;padding:.9rem 1.1rem;border-top:1px solid var(--rule)}
+.rail-row:first-child{border-top:0}
+.rail-row label{margin:0;font-size:1rem}
+.rail-row .help{grid-column:1;color:var(--steel);font-size:.875rem;margin:.15rem 0 0;max-width:62ch}
+.rail-row .ctl{grid-column:2;grid-row:1/span 2}
+.rail-row .btn{grid-column:3;grid-row:1/span 2}
+.rail-row .restart{color:var(--editor);font-weight:700}
+@media (max-width:40rem){.rail-row{grid-template-columns:1fr auto}.rail-row .ctl{grid-column:1;grid-row:auto}.rail-row .btn{grid-column:2;grid-row:auto}}
+
+/* Keys */
+.keys{width:100%;border-collapse:collapse;background:var(--face);border:1px solid var(--rule)}
+.keys th,.keys td{padding:.6rem .8rem;border-top:1px solid var(--rule);text-align:left;vertical-align:middle}
+.keys thead th{font:700 .9rem var(--tape);color:var(--steel);border-top:0}
+.keys td.k{font:.9rem var(--code)}
+.keys input{min-width:14rem}
 .scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:14px}
-th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
-th{color:var(--muted);font-weight:500;font-size:12.5px}
-td select{min-width:104px;padding:6px;font-size:14px}
-th.sticky,td.sticky{position:sticky;left:0;background:#0d1628}
-details summary{cursor:pointer;color:var(--accent);margin-top:8px}
-#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#14213a;border:1px solid var(--line);border-radius:10px;padding:10px 14px;max-width:min(680px,92vw);z-index:9;box-shadow:0 10px 30px rgba(0,0,0,.4);white-space:pre-wrap}
-#toast.bad{border-color:var(--bad)}#toast[hidden]{display:none}
-.switch{display:flex;align-items:center;gap:10px;justify-content:space-between}
-.rulegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
-.banner{border:1px solid rgba(245,185,66,.4);background:rgba(245,185,66,.08);border-radius:10px;padding:10px 12px;margin-bottom:14px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.banner{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;background:#fff4dc;border:1px solid #e7c98a;border-left:4px solid var(--editor);border-radius:3px;padding:.75rem 1rem;margin-bottom:1rem}
 .banner[hidden]{display:none}
-@media(max-width:600px){header h1{font-size:15px}textarea{min-height:200px}}
-@media(prefers-reduced-motion:no-preference){#toast{transition:opacity .2s}}
+#toast{position:fixed;right:1.25rem;bottom:1.25rem;background:var(--ink);color:#fff;border-left:4px solid var(--lead);border-radius:3px;padding:.8rem 1rem;max-width:min(36rem,calc(100vw - 2.5rem));z-index:9;white-space:pre-wrap;font-size:.95rem}
+#toast.bad{border-left-color:#ff8a7a}
+#toast[hidden]{display:none}
+@media (prefers-reduced-motion:no-preference){#toast:not([hidden]){animation:slot .22s ease-out}@keyframes slot{from{transform:translateY(.6rem);opacity:0}}}
+
+@media (max-width:52rem){
+  .frame{grid-template-columns:1fr}
+  nav.rail{position:static;flex-direction:row;overflow-x:auto;padding-bottom:.25rem}
+  nav.rail button{flex:0 0 auto;width:auto;min-width:9.5rem}
+  textarea{min-height:16rem}
+}
 </style>
 </head>
 <body>
-<header><span class="logo">VIT</span><h1>⚙️ Settings <span class="muted small">for senior IT</span></h1><a class="back" href="/">← Back to the office</a></header>
-<nav class="tabs" role="tablist">
-  <button data-tab="roles" class="on" role="tab">Roles</button>
-  <button data-tab="rules" role="tab">Team rules</button>
-  <button data-tab="mcp" role="tab">MCP servers</button>
-  <button data-tab="access" role="tab">Access levels</button>
-  <button data-tab="guards" role="tab">Guard rails</button>
-  <button data-tab="ai" role="tab">AI engine</button>
-  <button data-tab="keys" role="tab">Keys</button>
-</nav>
-<main>
-  <div id="restartBanner" class="banner" hidden><b>Some changes need a restart.</b> <span id="restartWhy"></span> <button class="plain" id="restartBtn">Restart the team when idle</button></div>
-  <p id="loadMsg" class="muted">Loading settings…</p>
+<header class="top">
+  <span class="tape">Virtual IT Team settings</span>
+  <span class="who">For senior IT. Every change is backed up and logged.</span>
+  <a class="back" href="/">Back to the office</a>
+</header>
 
-  <section id="roles" role="tabpanel">
-    <h2>Roles</h2>
-    <p class="lead">Each agent's job, model and instructions. Saving backs up the old version and reinstalls the agents; work already running finishes on the old role.</p>
-    <label for="roleSel">Agent</label><select id="roleSel"></select>
-    <div class="card" style="margin-top:12px">
-      <label for="roleDesc">What this agent does (one line, used to route work to it)</label><input id="roleDesc">
-      <div class="row"><div><label for="roleModel">Model</label><select id="roleModel"></select></div><div><label for="roleEffort">Effort</label><select id="roleEffort"></select></div></div>
-      <label for="roleBody">Instructions</label><textarea id="roleBody" spellcheck="false"></textarea>
-      <p class="small muted">Tools: <span id="roleTools"></span>. Tools come from Access levels, so they aren't edited here.</p>
-      <button class="go" id="roleSave">Save role</button>
-    </div>
-  </section>
+<div class="frame">
+  <nav class="rail" role="tablist" aria-label="Settings areas">
+    <button data-tab="roles" class="on" role="tab"><span class="led" id="led-roles"></span>Roles<small id="meta-roles"></small></button>
+    <button data-tab="rules" role="tab"><span class="led" id="led-rules"></span>Team rules<small>Rules every agent follows</small></button>
+    <button data-tab="mcp" role="tab"><span class="led" id="led-mcp"></span>Connections<small id="meta-mcp"></small></button>
+    <button data-tab="access" role="tab"><span class="led" id="led-access"></span>Access levels<small>Who can use which tools</small></button>
+    <button data-tab="guards" role="tab"><span class="led" id="led-guards"></span>Guard rails<small>Approvals and safety switches</small></button>
+    <button data-tab="ai" role="tab"><span class="led" id="led-ai"></span>AI engine<small id="meta-ai"></small></button>
+    <button data-tab="keys" role="tab"><span class="led" id="led-keys"></span>Keys<small id="meta-keys"></small></button>
+  </nav>
 
-  <section id="rules" role="tabpanel" hidden>
-    <h2>Team rules</h2>
-    <p class="lead">The rules every agent follows (CLAUDE.md): how work flows, what needs senior IT, what agents may never do.</p>
-    <textarea id="rulesText" spellcheck="false" style="min-height:420px"></textarea>
-    <p><button class="go" id="rulesSave">Save team rules</button></p>
-  </section>
+  <main>
+    <div id="restartBanner" class="banner" role="status" hidden><b>Some changes need a restart.</b> <span id="restartWhy"></span> <button class="plain" id="restartBtn">Restart the team when it's idle</button></div>
+    <p id="loadMsg" class="muted">Loading settings…</p>
 
-  <section id="mcp" role="tabpanel" hidden>
-    <h2>MCP servers</h2>
-    <p class="lead">The tools the agents can reach. Switch vendors' servers on or off, or add your own. Who gets which tools is under Access levels.</p>
-    <div id="serverList"></div>
-    <details class="card"><summary>➕ Add your own MCP server</summary>
-      <div class="row">
-        <div><label for="addName">Short name</label><input id="addName" placeholder="e.g. freshservice"></div>
-        <div><label for="addVendor">Vendor / product</label><input id="addVendor" placeholder="e.g. Freshservice"></div>
+    <section id="roles" role="tabpanel">
+      <h2 class="tape">Roles</h2>
+      <p class="lead">Each agent's job, model and instructions. Saving keeps a backup of the old version. Agents already working on a ticket finish on the old role.</p>
+      <div class="panel">
+        <label for="roleSel" style="margin-top:0">Agent</label><select id="roleSel"></select>
+        <label for="roleDesc">What this agent does</label><input id="roleDesc">
+        <p class="small muted" style="margin:.3rem 0 0">One line. The team uses it to decide who gets each piece of work.</p>
+        <div class="grid2"><div><label for="roleModel">Model</label><select id="roleModel"></select></div><div><label for="roleEffort">Effort</label><select id="roleEffort"></select></div></div>
+        <label for="roleBody">Instructions</label><textarea id="roleBody" spellcheck="false"></textarea>
+        <details class="small muted" style="margin-top:.8rem"><summary id="roleToolsSum">Tools this agent can use</summary><p style="overflow-wrap:anywhere"><span id="roleTools"></span>. Vendor tools are changed under Access levels.</p></details>
+        <div class="actions"><button class="go" id="roleSave">Save role</button></div>
       </div>
-      <label for="addWhere">Command that starts it, or its https URL</label><input id="addWhere" placeholder="npx -y @vendor/mcp-server   or   https://mcp.vendor.com/mcp">
-      <label>Which roles get it</label><div id="addRoles" class="row small"></div>
-      <label for="addKeyName">Key it needs (optional)</label>
-      <div class="row"><input id="addKeyName" placeholder="VENDOR_API_KEY"><input id="addKeyVal" type="password" placeholder="paste the key (saved, never shown)" autocomplete="off"></div>
-      <label class="small"><input type="checkbox" id="addOauth" style="width:auto"> Signs in through the browser (OAuth)</label>
-      <p><button class="go" id="addServer">Add server</button></p>
-      <p class="small muted">New servers give their agents no tools until the read-only ones are listed, so nothing can change through them by accident.</p>
-    </details>
-  </section>
+    </section>
 
-  <section id="access" role="tabpanel" hidden>
-    <h2>Access levels</h2>
-    <p class="lead">Each agent's level on each vendor server: <b>Viewer</b> reads, <b>Editor</b> reads and updates, <b>Lead</b> gets every tool listed for the server, <b>none</b> = no access. Built-in servers follow each role's own tool list.</p>
-    <div class="scroll"><table id="accessTable"></table></div>
-  </section>
-
-  <section id="guards" role="tabpanel" hidden>
-    <h2>Guard rails</h2>
-    <p class="lead">Switches in .env that limit what agents may do and who approves. They apply from the next check; a few need a restart (marked).</p>
-    <div id="ruleList" class="rulegrid"></div>
-  </section>
-
-  <section id="ai" role="tabpanel" hidden>
-    <h2>AI engine</h2>
-    <p class="lead">Which AI runs the agents. Claude uses Claude Code; the others need an API key (set under Keys as VIT_AI_API_KEY).</p>
-    <div class="card">
-      <div class="row">
-        <div><label for="aiProv">Provider</label><select id="aiProv"></select></div>
-        <div><label for="aiModel">Model (Azure: deployment name)</label><input id="aiModel"></div>
-        <div><label for="aiFast">Cheaper model for triage (optional)</label><input id="aiFast"></div>
-        <div><label for="aiBase">Base URL (Azure or a self-hosted server)</label><input id="aiBase" placeholder="https://…"></div>
+    <section id="rules" role="tabpanel" hidden>
+      <h2 class="tape">Team rules</h2>
+      <p class="lead">How work flows, what needs senior IT, and what agents may never do. Every agent reads these before it starts.</p>
+      <div class="panel">
+        <label for="rulesText" style="margin-top:0">Rules (CLAUDE.md)</label>
+        <textarea id="rulesText" spellcheck="false" style="min-height:30rem"></textarea>
+        <div class="actions"><button class="go" id="rulesSave">Save team rules</button></div>
       </div>
-      <p id="aiStatus" class="small"></p>
-      <button class="go" id="aiSave">Save AI engine</button>
-    </div>
-  </section>
+    </section>
 
-  <section id="keys" role="tabpanel" hidden>
-    <h2>Keys</h2>
-    <p class="lead">API keys and tokens in .env. Values are never shown or sent back to this page: you can only see whether one is set, and replace it.</p>
-    <div class="scroll"><table id="keyTable"></table></div>
-  </section>
-</main>
+    <section id="mcp" role="tabpanel" hidden>
+      <h2 class="tape">Connections</h2>
+      <p class="lead">The MCP servers the agents can reach. Switch a vendor's server on or off, or add your own. Choose who gets which tools under Access levels.</p>
+      <div id="serverList" class="units"></div>
+      <details class="panel"><summary>Add your own MCP server</summary>
+        <div class="grid2">
+          <div><label for="addName">Short name</label><input id="addName" placeholder="freshservice"></div>
+          <div><label for="addVendor">Product</label><input id="addVendor" placeholder="Freshservice"></div>
+        </div>
+        <label for="addWhere">Command that starts it, or its web address</label><input id="addWhere" placeholder="npx -y @vendor/mcp-server  or  https://mcp.vendor.com/mcp">
+        <label>Roles that get it</label><div id="addRoles" class="roles-pick"></div>
+        <div class="grid2">
+          <div><label for="addKeyName">Key name (optional)</label><input id="addKeyName" placeholder="VENDOR_API_KEY"></div>
+          <div><label for="addKeyVal">Key value</label><input id="addKeyVal" type="password" placeholder="Saved, never shown again" autocomplete="off"></div>
+        </div>
+        <label style="font-weight:400;display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="addOauth" style="width:auto"> Signs in through the browser (OAuth)</label>
+        <div class="actions"><button class="go" id="addServer">Add server</button></div>
+        <p class="note">A new server gives its agents no tools until its read-only tools are listed, so nothing can change through it by accident.</p>
+      </details>
+    </section>
+
+    <section id="access" role="tabpanel" hidden>
+      <h2 class="tape">Access levels</h2>
+      <p class="lead">Each agent's level on each vendor connection. Pick a port to change it. The change saves straight away.</p>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--socket)"></i>None</span>
+        <span><i class="swatch" style="background:var(--viewer)"></i>Viewer: reads</span>
+        <span><i class="swatch" style="background:var(--editor)"></i>Editor: reads and updates</span>
+        <span><i class="swatch" style="background:var(--lead)"></i>Lead: every tool on the connection</span>
+      </div>
+      <div class="patch"><table id="accessTable"></table></div>
+      <p class="note">Built-in connections (tickets, HR, network, security) follow each role's own tool list. Faded columns are switched off under Connections.</p>
+    </section>
+
+    <section id="guards" role="tabpanel" hidden>
+      <h2 class="tape">Guard rails</h2>
+      <p class="lead">Switches that limit what agents may do and who approves changes. Most apply within a minute. The ones marked need a restart.</p>
+      <div id="ruleList"></div>
+    </section>
+
+    <section id="ai" role="tabpanel" hidden>
+      <h2 class="tape">AI engine</h2>
+      <p class="lead">Which AI runs the agents. Claude runs through Claude Code. The others need an API key, saved under Keys as VIT_AI_API_KEY.</p>
+      <div class="panel">
+        <div class="grid2">
+          <div><label for="aiProv" style="margin-top:0">Provider</label><select id="aiProv"></select></div>
+          <div><label for="aiModel" style="margin-top:0">Model (on Azure, the deployment name)</label><input id="aiModel"></div>
+          <div><label for="aiFast">Cheaper model for triage (optional)</label><input id="aiFast"></div>
+          <div><label for="aiBase">Web address (Azure or your own server)</label><input id="aiBase" placeholder="https://"></div>
+        </div>
+        <p id="aiStatus" class="small" style="margin:1rem 0 0"></p>
+        <div class="actions"><button class="go" id="aiSave">Save AI engine</button></div>
+      </div>
+    </section>
+
+    <section id="keys" role="tabpanel" hidden>
+      <h2 class="tape">Keys</h2>
+      <p class="lead">API keys and tokens. A saved key is never shown again, so you can only see whether it's set and replace it.</p>
+      <div class="scroll"><table id="keyTable" class="keys"></table></div>
+    </section>
+  </main>
+</div>
 <div id="toast" role="status" hidden></div>
 <script src="/settings.js"></script>
 </body>

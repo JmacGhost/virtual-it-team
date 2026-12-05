@@ -38,9 +38,26 @@
     $('restartBanner').hidden = false;
   }
 
+  const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
+  const led = (id, cls) => { $(id).className = 'led' + (cls ? ' ' + cls : ''); };
+  function renderRail() {
+    $('meta-roles').textContent = `${S.agents.length} agents`;
+    led('led-roles', 'ok');
+    const vendor = S.servers.filter((s) => !s.builtIn), on = vendor.filter((s) => s.enabled);
+    const missing = on.filter((s) => s.keys?.some((k) => !k.set));
+    $('meta-mcp').textContent = `${on.length} of ${vendor.length} vendor servers on`;
+    led('led-mcp', missing.length ? 'warn' : 'ok');
+    led('led-access', 'ok'); led('led-rules', 'ok'); led('led-guards', 'ok');
+    const a = S.ai;
+    $('meta-ai').textContent = a.provider === 'claude' ? 'Claude' : nice(a.provider);
+    led('led-ai', a.provider === 'claude' ? (a.claudeSignedIn ? 'ok' : 'bad') : a.problem ? 'bad' : 'ok');
+    const unset = S.keys.filter((k) => !k.set).length;
+    $('meta-keys').textContent = `${S.keys.length - unset} set, ${unset} not set`;
+    led('led-keys', '');
+  }
   function renderRoles() {
     const cur = $('roleSel').value || S.agents[0]?.name;
-    $('roleSel').innerHTML = S.agents.map((a) => `<option value="${esc(a.name)}"${a.name === cur ? ' selected' : ''}>${esc(a.name)}</option>`).join('');
+    $('roleSel').innerHTML = S.agents.map((a) => `<option value="${esc(a.name)}"${a.name === cur ? ' selected' : ''}>${esc(nice(a.name))}</option>`).join('');
     const a = S.agents.find((x) => x.name === $('roleSel').value);
     if (!a) return;
     $('roleDesc').value = a.description;
@@ -48,48 +65,56 @@
     $('roleEffort').innerHTML = opts(['', ...S.efforts], a.effort);
     $('roleBody').value = a.body;
     $('roleTools').textContent = a.tools || 'none';
+    $('roleToolsSum').textContent = `Tools this agent can use (${a.tools ? a.tools.split(',').length : 0})`;
   }
+  const state = (ok, on, off) => `<span class="state"><span class="led ${ok ? 'ok' : 'warn'}"></span>${ok ? on : off}</span>`;
   function renderServers() {
     $('serverList').innerHTML = S.servers.map((s) => `
-      <div class="card"><div class="switch"><div><h3>${esc(s.name)} <span class="pill ${s.enabled ? 'ok' : 'off'}">${s.builtIn ? 'built in' : s.enabled ? 'on' : 'off'}</span></h3>
-      <div class="small muted">${esc(s.vendor)}${s.where ? ' · <code>' + esc(s.where) + '</code>' : ''}</div>
-      ${s.keys?.length ? `<div class="small">Keys: ${s.keys.map((k) => `${esc(k.key)} <span class="pill ${k.set ? 'ok' : 'off'}">${k.set ? 'set' : 'not set'}</span>`).join(' ')}</div>` : ''}
-      ${s.auth ? `<div class="small muted">${esc(s.auth)}</div>` : ''}</div>
-      ${s.builtIn ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="plain" data-toggle="${esc(s.name)}" data-on="${s.enabled ? '0' : '1'}">${s.enabled ? 'Switch off' : 'Switch on'}</button>${s.removable ? `<button class="plain danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</div>`}
-      </div></div>`).join('');
-    $('addRoles').innerHTML = S.roles.map((r) => `<label style="margin:0;color:var(--text)"><input type="checkbox" value="${esc(r.id)}" style="width:auto"> ${esc(r.name)}</label>`).join('');
+      <div class="unit${s.builtIn ? ' builtin' : ''}">
+        <div><span class="name">${esc(s.name)}</span> ${s.builtIn ? '' : state(s.enabled, 'On', 'Off')}</div>
+        <div class="meta">${s.builtIn ? 'Part of the team. Always on.' : esc(s.vendor)}${s.where ? ` <code>${esc(s.where)}</code>` : ''}
+          ${s.keys?.length ? `<br>${s.keys.map((k) => `${esc(k.key)} ${state(k.set, 'set', 'not set')}`).join(' &nbsp; ')}` : ''}
+          ${s.auth ? `<br>${esc(s.auth)}` : ''}</div>
+        ${s.builtIn ? '' : `<div class="btns"><button class="plain" data-toggle="${esc(s.name)}" data-on="${s.enabled ? '0' : '1'}">${s.enabled ? 'Switch off' : 'Switch on'}</button>${s.removable ? `<button class="plain danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</div>`}
+      </div>`).join('');
+    $('addRoles').innerHTML = S.roles.map((r) => `<label><input type="checkbox" value="${esc(r.id)}"> ${esc(r.name)}</label>`).join('');
   }
+  const LEVEL = { none: 'None', viewer: 'Viewer', editor: 'Editor', lead: 'Lead' };
   function renderAccess() {
     const servers = S.servers.filter((s) => !s.builtIn);
-    const head = `<tr><th class="sticky">Agent</th>${servers.map((s) => `<th>${esc(s.name)}${s.enabled ? '' : ' <span class="pill off">off</span>'}</th>`).join('')}</tr>`;
-    const rows = S.agents.map((a) => `<tr><td class="sticky">${esc(a.name)}</td>${servers.map((s) => `<td><select data-server="${esc(s.name)}" data-agent="${esc(a.name)}" aria-label="${esc(a.name)} on ${esc(s.name)}">${opts(S.levels, s.access[a.name] || 'none')}</select></td>`).join('')}</tr>`).join('');
+    const head = `<tr><th scope="col"><span class="sr">Agent</span></th>${servers.map((s) => `<th scope="col" class="${s.enabled ? '' : 'off'}">${esc(s.name)}</th>`).join('')}</tr>`;
+    const rows = S.agents.map((a) => `<tr><th scope="row">${esc(nice(a.name))}</th>${servers.map((s) => {
+      const lvl = s.access[a.name] || 'none';
+      return `<td class="${s.enabled ? '' : 'gone'}"><select class="port ${esc(lvl)}" data-server="${esc(s.name)}" data-agent="${esc(a.name)}" aria-label="${esc(nice(a.name))} on ${esc(s.name)}">${S.levels.map((l) => `<option value="${esc(l)}"${l === lvl ? ' selected' : ''}>${esc(LEVEL[l] || l)}</option>`).join('')}</select></td>`;
+    }).join('')}</tr>`).join('');
     $('accessTable').innerHTML = `<thead>${head}</thead><tbody>${rows}</tbody>`;
   }
   function renderRules() {
     const field = (r) => {
       const id = 'rule-' + r.key;
-      const input = r.type === 'bool' ? `<select id="${id}">${opts(['false', 'true'], r.value === 'true' ? 'true' : 'false')}</select>`
+      const input = r.type === 'bool' ? `<select id="${id}"><option value="false"${r.value === 'true' ? '' : ' selected'}>Off</option><option value="true"${r.value === 'true' ? ' selected' : ''}>On</option></select>`
         : r.type === 'select' ? `<select id="${id}">${opts(r.options, r.value || r.options[0])}</select>`
         : `<input id="${id}" ${r.type === 'number' ? 'inputmode="numeric"' : ''} value="${esc(r.value)}">`;
-      return `<div class="card"><span class="pill">${esc(r.group)}</span>${r.restart ? ' <span class="pill off">needs restart</span>' : ''}
-        <label for="${id}" style="color:var(--text);font-size:15px">${esc(r.label)}</label>${input}
-        <p class="small muted">${esc(r.help || r.key)}</p><button class="plain" data-rule="${esc(r.key)}">Save</button></div>`;
+      return `<div class="rail-row"><label for="${id}">${esc(r.label)}</label><div class="ctl">${input}</div>
+        <div class="btn"><button class="plain" data-rule="${esc(r.key)}">Save</button></div>
+        <p class="help">${esc(r.help || r.key)}${r.restart ? ' <span class="restart">Needs a restart.</span>' : ''}</p></div>`;
     };
-    $('ruleList').innerHTML = S.rules.map(field).join('');
+    const groups = [...new Set(S.rules.map((r) => r.group))];
+    $('ruleList').innerHTML = groups.map((g) => `<div class="bank"><h3>${esc(g)}</h3><div class="rows">${S.rules.filter((r) => r.group === g).map(field).join('')}</div></div>`).join('');
   }
   function renderAi() {
     const a = S.ai;
-    $('aiProv').innerHTML = opts(a.providers, a.provider);
+    $('aiProv').innerHTML = a.providers.map((p) => `<option value="${esc(p)}"${p === a.provider ? ' selected' : ''}>${esc(p === 'claude' ? 'Claude' : nice(p))}</option>`).join('');
     $('aiModel').value = a.model; $('aiFast').value = a.modelFast; $('aiBase').value = a.baseUrl;
-    $('aiStatus').textContent = a.provider === 'claude'
-      ? (a.claudeSignedIn ? '✓ Claude is signed in on the server.' : '⚠ Claude has no token or API key on the server yet (Keys: CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY).')
-      : a.problem ? '⚠ ' + a.problem : `✓ Ready. API key ${a.keySet ? 'set' : 'not set'}.`;
+    $('aiStatus').innerHTML = a.provider === 'claude'
+      ? state(a.claudeSignedIn, 'Claude is signed in on the server.', 'Claude has no token or API key on the server yet. Add CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY under Keys.')
+      : a.problem ? state(false, '', esc(a.problem)) : state(a.keySet, 'Ready. The API key is set.', 'The API key is not set yet. Add VIT_AI_API_KEY under Keys.');
   }
   function renderKeys() {
-    $('keyTable').innerHTML = `<thead><tr><th>Key</th><th>Status</th><th>New value</th><th></th></tr></thead><tbody>${S.keys.map((k) => `
-      <tr><td title="${esc(k.help)}">${esc(k.key)}</td><td><span class="pill ${k.set ? 'ok' : 'off'}">${k.set ? 'set' : 'not set'}</span></td>
-      <td><input type="password" autocomplete="off" data-keyval="${esc(k.key)}" placeholder="paste to replace" style="min-width:220px"></td>
-      <td><button class="plain" data-key="${esc(k.key)}">Save</button></td></tr>`).join('')}</tbody>`;
+    $('keyTable').innerHTML = `<thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th></th></tr></thead><tbody>${S.keys.map((k) => `
+      <tr><td class="k" title="${esc(k.help)}">${esc(k.key)}</td><td>${state(k.set, 'Set', 'Not set')}</td>
+      <td><input type="password" autocomplete="off" data-keyval="${esc(k.key)}" placeholder="Paste a new value" aria-label="New value for ${esc(k.key)}"></td>
+      <td><button class="plain" data-key="${esc(k.key)}">Save key</button></td></tr>`).join('')}</tbody>`;
   }
 
   async function load(first = true) {
@@ -98,20 +123,21 @@
     if (!r.ok || j.error) { $('loadMsg').textContent = j.error || `Could not load settings (HTTP ${r.status}).`; return; }
     S = j;
     $('loadMsg').hidden = true;
-    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderKeys();
+    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderKeys(); renderRail();
     if (first) $('rulesText').value = S.teamRules;
   }
 
   // tabs, remembered in the address (#mcp, #keys…)
-  const tabs = [...document.querySelectorAll('nav.tabs button')];
+  const tabs = [...document.querySelectorAll('nav.rail button')];
   function show(id) {
     if (!tabs.some((b) => b.dataset.tab === id)) id = 'roles';
-    for (const b of tabs) b.classList.toggle('on', b.dataset.tab === id);
+    for (const b of tabs) { b.classList.toggle('on', b.dataset.tab === id); b.setAttribute('aria-selected', String(b.dataset.tab === id)); }
     for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== id;
   }
-  for (const b of tabs) b.addEventListener('click', () => { location.hash = b.dataset.tab; show(b.dataset.tab); });
+  for (const b of tabs) b.addEventListener('click', () => { history.replaceState(null, '', '#' + b.dataset.tab); show(b.dataset.tab); });
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
   show(location.hash.slice(1));
+  window.addEventListener('load', () => window.scrollTo(0, 0));
 
   $('roleSel').addEventListener('change', renderRoles);
   $('roleSave').addEventListener('click', () => post('agent', { name: $('roleSel').value, description: $('roleDesc').value, model: $('roleModel').value, effort: $('roleEffort').value || undefined, body: $('roleBody').value }));
@@ -138,7 +164,7 @@
     if (j) { for (const id of ['addName', 'addVendor', 'addWhere', 'addKeyName', 'addKeyVal']) $(id).value = ''; }
   });
   $('accessTable').addEventListener('change', (e) => {
-    const s = e.target.closest('select'); if (s) post('access', { server: s.dataset.server, agent: s.dataset.agent, level: s.value });
+    const s = e.target.closest('select'); if (s) s.className = 'port ' + s.value; if (s) post('access', { server: s.dataset.server, agent: s.dataset.agent, level: s.value });
   });
   $('ruleList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-rule]'); if (b) post('rule', { key: b.dataset.rule, value: $('rule-' + b.dataset.rule).value });
