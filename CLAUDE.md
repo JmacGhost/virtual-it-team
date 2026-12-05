@@ -20,6 +20,7 @@ The team serves **end users** and is **Microsoft 365 first**, with **Okta + Goog
 - **Every change goes to senior IT first.** Any admin or configuration change (accounts, MFA, licences, permissions, devices, MDM, network, firewall, SSO/IdP, tenant or security settings, new software or vendors) is raised as a change request with `servicedesk_change_request` (skill `change-request`). It's assigned to senior IT with approval needed; nothing changes until they approve with `npm run approve-change` (or in the service desk). Agents can't approve, reassign or close change requests.
 - **Emails to users** go only through `send_template_email` (approved templates, address taken from HR). For everything else, use public ticket comments.
 - **Equipment:** agents register people in Firstbase and track orders, but never place, change or cancel orders.
+- **Device helper fixes.** Agents with Editor level on `devices` may run the approved fixes in `config/device-fixes.json` on a person's device without a change request: senior IT approved the list in Settings, and the person says yes on a pop-up each time (see `DEVICE-HELPER.md`). Every other device action still needs a change request.
 - **No deletes.** No secrets, passwords or MFA codes in tickets, KB, email or chat.
 - This is a **virtual company** until real keys are set: HR is virtual and Firstbase and the identity provider are **simulated** (`integrations_status` shows which). Mention it in reports.
 

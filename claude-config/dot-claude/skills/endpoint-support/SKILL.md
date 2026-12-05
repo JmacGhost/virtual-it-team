@@ -36,7 +36,7 @@ Turn news into work only when it affects this fleet. For each item ask: does it 
 For a problem on one person's device (Excel file won't open, OneDrive stuck, Teams broken):
 1. `devices_list` with their email to find the device. `devices_fixes` shows what can run there.
 2. Start with `collect-diagnostics` if you need facts. Then pick the smallest fix that fits.
-3. Follow the team rules on change requests before running anything that changes the device.
+3. Fixes on the approved list need no change request (senior IT approved the list, and the person says yes each time). Anything outside the list (MDM policies, scripts, installs) still does.
 4. `devices_run_fix` with the ticket id, a one-line reason the person will understand, and your agent name. Tell the person in a public comment that a pop-up is coming and that they need to click Yes.
 5. Check with `devices_job`. Declined or expired: ask the person what they'd like. Done: confirm with them it worked, then document the fix as usual.
 Only the fixes on the list exist; one fix per device at a time.

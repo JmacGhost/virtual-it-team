@@ -8,6 +8,7 @@ The device helper lets an agent fix common problems on a person's Mac or Windows
 - **The person says yes.** A pop-up shows what will run and why. No answer in 10 minutes counts as no.
 - **Everything is on the ticket.** The request, the person's answer and the result (with output) are written as internal comments on the ticket. Jobs that nobody picks up or answers expire and say so.
 - **Nothing is deleted.** Caches and add-ins are moved to a dated `VITHelper-backups` folder in the person's home folder.
+- **No change request per fix.** Senior IT approves the list itself in Settings, and the person approves each run, so listed fixes don't wait for a change request. Anything else on a device still does.
 - **Access levels.** The helper is the `devices` MCP server. Under **Settings > Access**: Viewer can list devices and fixes and check a job; Editor can also run a fix. Out of the box: Help Desk Tech, Help Desk Lead and Endpoint Engineer are Editors, Triage is a Viewer.
 
 ## The fixes
