@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSettings, settingsAllowed, whoFrom } from './settings.mjs';
+import { createAuth, allowed } from './auth.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -123,6 +124,12 @@ async function proxyChat(req, res, url) {
   try {
     let body;
     if (req.method === 'POST') { body = ''; for await (const c of req) { body += c; if (body.length > 64e3) return res.writeHead(413).end(); } }
+    // someone signed in with the user role only ever reads and writes as themselves
+    if (req.vitUser?.role === 'user') {
+      const me = String(req.vitUser.email || req.vitUser.name).toLowerCase();
+      url.searchParams.set('user', me);
+      if (body) { const j = JSON.parse(body); body = JSON.stringify({ ...j, from: me, user: me }); }
+    }
     const r = await fetch(CHAT_URL + url.pathname.replace(/^\/chat/, '') + url.search, { method: req.method, headers: { 'content-type': 'application/json' }, body });
     res.writeHead(r.status, { 'content-type': 'application/json' });
     res.end(await r.text());
@@ -133,7 +140,8 @@ async function proxyChat(req, res, url) {
 }
 
 // ⚙️ Settings for senior IT (office/settings.mjs). Only where a login protects the office, or on this machine.
-const settings = createSettings({ root, sd: (process.env.SERVICEDESK_BACKEND || 'local') === 'local' ? createLocalBackend({ dataDir: path.dirname(TICKETS), kbDir: path.join(root, 'kb') }) : null });
+const auth = createAuth({ root });
+const settings = createSettings({ root, auth, sd: (process.env.SERVICEDESK_BACKEND || 'local') === 'local' ? createLocalBackend({ dataDir: path.dirname(TICKETS), kbDir: path.join(root, 'kb') }) : null });
 const busyAgents = () => [...agents.values()].filter((a) => ['briefing', 'working'].includes(a.status)).map((a) => a.id);
 async function handleSettings(req, res, url) {
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
@@ -161,6 +169,11 @@ async function handleSettings(req, res, url) {
       key: () => settings.setKey(j.key, j.value, by),
       'key-add': () => settings.addKey(j, by),
       'key-remove': () => settings.removeKey(j.key, by),
+      'sso-provider': () => settings.setSsoProvider(j.id, j, by),
+      'sso-roles': () => settings.setSsoRoles(j, by),
+      'sso-login': () => settings.setSsoLogin(j, by),
+      'sso-local-add': () => settings.addLocalAccount(j, by),
+      'sso-local-remove': () => settings.removeLocalAccount(j.user, by),
       restart: () => {
         if (!(fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on')) return { ok: false, detail: 'Restart it yourself here: stop and start npm run office and npm run listen.' };
         const busy = busyAgents();
@@ -176,8 +189,65 @@ async function handleSettings(req, res, url) {
   }
 }
 
+// ── Office sign-in (office/auth.mjs, set up in Settings > Sign-in)
+const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function loginPage(res, { next = '/', error = '' } = {}, code = 200) {
+  const c = auth.config();
+  const buttons = auth.enabledProviders(c).map((p) => `<a class="b" href="/auth/start/${esc(p.id)}?next=${encodeURIComponent(next)}">Sign in with ${esc(p.name)}</a>`).join('');
+  const local = c.local?.enabled !== false && (c.local?.accounts || []).length
+    ? `<form method="post" action="/auth/local"><input type="hidden" name="next" value="${esc(next)}"><label>User name<input name="user" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button></form>` : '';
+  res.writeHead(code, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' });
+  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Virtual IT Team</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1020;color:#e8ecf8;font:15px/1.5 system-ui,sans-serif}main{width:min(380px,92vw);background:#121933;border:1px solid #26304f;border-radius:14px;padding:28px}h1{font-size:20px;margin:0 0 18px}.b,button{display:block;width:100%;box-sizing:border-box;text-align:center;padding:11px;margin:8px 0;border-radius:9px;border:1px solid #33406a;background:#1a2346;color:#fff;text-decoration:none;font:inherit;font-weight:600;cursor:pointer}button{background:#3b6cff;border-color:#3b6cff}label{display:block;margin:10px 0;color:#a9b3d1;font-size:13.5px}input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:9px;border-radius:8px;border:1px solid #33406a;background:#0b1020;color:#fff;font:inherit}.err{background:#3a1626;border:1px solid #5a2a40;color:#ffd5e0;padding:10px;border-radius:8px}hr{border:0;border-top:1px solid #26304f;margin:16px 0}</style></head>
+<body><main><h1>Sign in to the Virtual IT Team</h1>${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}${buttons}${buttons && local ? '<hr>' : ''}${local}${!buttons && !local ? '<p>No sign-in is set up yet. Senior IT can set it up in Settings on the server itself.</p>' : ''}</main></body></html>`);
+}
+async function handleAuth(req, res, url) {
+  const go = (location, cookies = []) => { res.writeHead(302, { location, 'set-cookie': cookies, 'cache-control': 'no-store' }); res.end(); };
+  const next = url.searchParams.get('next') || '/';
+  try {
+    if (url.pathname === '/login') return loginPage(res, { next });
+    if (url.pathname === '/auth/logout') return go('/login', auth.logout(req));
+    if (url.pathname === '/auth/me') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(auth.user(req) || null)); }
+    if (url.pathname === '/auth/local' && req.method === 'POST') {
+      if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return loginPage(res, { error: 'Wrong origin' }, 403);
+      let body = ''; for await (const c of req) { body += c; if (body.length > 8e3) return res.writeHead(413).end(); }
+      const f = new URLSearchParams(body);
+      const n = f.get('next') || '/';
+      try { return go(/^\/(?!\/)/.test(n) ? n : '/', auth.localLogin(req, f.get('user'), f.get('password')).cookies); } catch (e) { return loginPage(res, { next: n, error: e.message }, 401); }
+    }
+    const m = url.pathname.match(/^\/auth\/(start|callback)\/([a-z]+)$/);
+    if (m && m[1] === 'start') { const s = await auth.start(req, m[2], next); return go(s.location, [s.cookie]); }
+    if (m && m[1] === 'callback') { const r = await auth.callback(req, m[2], url.searchParams); return go(r.location, r.cookies); }
+  } catch (e) {
+    return loginPage(res, { error: e.message }, 400);
+  }
+  res.writeHead(404).end('Not found');
+}
+const loopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress) && !req.headers['x-forwarded-for'] && !req.headers.forwarded;
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+  if (url.pathname === '/login' || url.pathname.startsWith('/auth/')) return handleAuth(req, res, url).catch((e) => { res.writeHead(500).end(String(e.message)); });
+  // with sign-in on, every page and API needs a session, and the person's role decides what opens.
+  // The team's own status updates (/events, from this machine) don't sign in.
+  if (auth.loginOn() && !(url.pathname === '/events' && loopback(req))) {
+    req.vitUser = auth.user(req);
+    const api = url.pathname.startsWith('/api/') || url.pathname.startsWith('/chat/api/') || url.pathname === '/events';
+    if (!req.vitUser) {
+      if (api) { res.writeHead(401, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'Sign in first' })); }
+      res.writeHead(302, { location: `/login?next=${encodeURIComponent(url.pathname + url.search)}` }); return res.end();
+    }
+    if (!allowed(req.vitUser.role, url.pathname)) {
+      if (api) { res.writeHead(403, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'Your role does not open this' })); }
+      res.writeHead(302, { location: req.vitUser.role === 'user' ? '/portal' : '/' }); return res.end();
+    }
+  }
+  // the Ask IT portal: the test chat page, talking through the office
+  if (url.pathname === '/portal') {
+    const page = fs.readFileSync(path.join(root, 'chat', 'chat.html'), 'utf8').replace(/'\/api\//g, "'/chat/api/");
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end(page);
+  }
   if (url.pathname === '/api/settings' || url.pathname.startsWith('/api/settings/')) return handleSettings(req, res, url).catch((e) => { res.writeHead(500).end(String(e.message)); });
   if (url.pathname === '/chat/api/messages' || url.pathname === '/chat/api/people' || url.pathname === '/chat/api/workflow' || url.pathname === '/chat/api/ask' || (req.method === 'POST' && url.pathname === '/chat/api/send')) return proxyChat(req, res, url);
   if (req.method === 'POST' && url.pathname === '/events') {

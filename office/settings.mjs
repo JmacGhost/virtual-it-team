@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { readEnv, updateEnv, addServer, loadConnections } from '../scripts/connect.mjs';
 import { agentAccess, setAccess, LEVELS } from '../scripts/access-levels.mjs';
 import { PROVIDERS, providerConfig, parseAgent } from '../scripts/agent-runner.mjs';
+import { PROVIDERS as SSO, FIELD_LABELS, ROLES as SSO_ROLES, secretKey, cleanProvider, cleanRoleMap, hashPassword } from './auth.mjs';
 
 // The guard rails and team switches senior IT can change here (all in .env).
 export const RULES = [
@@ -37,7 +38,7 @@ export const RULES = [
 const RULE_KEYS = new Set(RULES.map((r) => r.key));
 const AI_KEYS = ['VIT_AI_PROVIDER', 'VIT_AI_MODEL', 'VIT_AI_MODEL_FAST', 'VIT_AI_BASE_URL'];
 const SECRET = /(KEY|TOKEN|SECRET|PASSWORD|PRIVATE)/;
-const NEVER = new Set(['VIT_ADMIN_PASSWORD_HASH']); // the office login lives with Caddy, not here
+const NEVER = new Set(['VIT_ADMIN_PASSWORD_HASH', 'VIT_SESSION_SECRET']); // Caddy's login and the cookie key are not set from the page
 const MODELS = ['inherit', 'haiku', 'sonnet', 'opus'];
 const EFFORTS = ['low', 'medium', 'high'];
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -47,7 +48,7 @@ const ENV_KEY = /^[A-Z][A-Z0-9_]{1,80}$/;
 const SYSTEM_NAME = /^(NODE_|NPM_|LD_|DYLD_|TS_|OFFICE_|CHAT_|(PATH|HOME|USER|SHELL|PWD|TZ|LANG|TERM|HOSTNAME|TMPDIR|WEBHOOK_SECRET)$)/;
 const AI_SECRET = new Set(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'VIT_AI_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'AZURE_OPENAI_API_KEY']);
 
-export function createSettings({ root, sd = null, now = () => new Date(), install = null } = {}) {
+export function createSettings({ root, sd = null, now = () => new Date(), install = null, auth = null } = {}) {
   const p = (...x) => path.join(root, ...x);
   const files = {
     env: p('.env'),
@@ -89,6 +90,16 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     }
   }
   const writeEnv = (updates) => write(files.env, updateEnv(read(files.env), updates));
+  // never save a sign-in setup that would lock senior IT out of Settings
+  function saveSso(c) {
+    if (c.on) {
+      const viaLocal = c.local?.enabled !== false && (c.local?.accounts || []).some((a) => a.role === 'senior-it');
+      const viaSso = auth.enabledProviders(c).length && (c.defaultRole === 'senior-it' || (c.roleMap || []).some((r) => r.role === 'senior-it'));
+      if (!viaLocal && !viaSso) throw new Error('With sign-in on, someone must still reach Settings: add a Local senior IT account, or switch on a provider and map a group to senior IT.');
+    }
+    backup(path.join(root, 'data', 'sso.json'));
+    auth.save(c);
+  }
 
   // who did what: a line in data/settings-audit.jsonl and a comment on one change record
   function record(by, action, detail) {
@@ -196,7 +207,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const info = keyInfo();
       const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
-      return { agents, servers, rules, ai, keys, roles, teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS };
+      return { agents, servers, rules, ai, keys, roles, teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView() };
     },
 
     saveAgent(name, { description, model, effort, body }, by) {
@@ -286,6 +297,69 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       return { ...done(by, 'ai', `AI engine: ${provider}${model ? ' / ' + model : ''}`, { installAgents: false, restart: true }), problem };
     },
 
+
+    // ── Sign-in (office login): providers, Local accounts, groups → roles. Setup in data/sso.json, secrets in .env.
+    ssoView() {
+      if (!auth) return null;
+      const c = auth.config(); const e = env();
+      const providers = Object.entries(SSO).map(([id, d]) => {
+        const p = c.providers?.[id] || {};
+        const fields = ['clientId', ...d.fields, ...(d.kind === 'oidc' ? ['groupsClaim'] : []), 'label'].map((f) => ({ key: f, label: FIELD_LABELS[f], value: f === 'groupsClaim' ? (p[f] ?? d.groupsClaim) : (p[f] || '') }));
+        const secretSet = !!e[secretKey(id)];
+        return { id, name: d.name, help: d.help, enabled: !!p.enabled, configured: !!(p.clientId && secretSet), secretKey: secretKey(id), secretSet, fields, callback: `/auth/callback/${id}` };
+      });
+      const override = String(e.VIT_OFFICE_LOGIN || '').toLowerCase();
+      return { on: !!c.on, override: ['on', 'off'].includes(override) ? override : '', active: auth.loginOn(), publicUrl: c.publicUrl || '', sessionHours: c.sessionHours,
+        providers, local: { enabled: c.local?.enabled !== false, accounts: (c.local?.accounts || []).map((a) => ({ user: a.user, role: a.role })) },
+        roleMap: c.roleMap || [], defaultRole: c.defaultRole || 'user', roles: SSO_ROLES };
+    },
+    setSsoProvider(id, input = {}, by) {
+      const c = auth.config();
+      const p = cleanProvider(id, input);
+      const secret = String(input.secret ?? '');
+      if (secret.length > 4000 || /[\n\r]/.test(secret)) throw new Error('Paste the client secret on one line');
+      if (secret) writeEnv({ [secretKey(id)]: secret });
+      if (p.enabled && !env()[secretKey(id)]) throw new Error('Add the client secret before switching it on');
+      c.providers = { ...(c.providers || {}), [id]: p };
+      saveSso(c);
+      return done(by, 'sign-in', `${SSO[id].name} sign-in ${p.enabled ? 'on' : 'off'}${secret ? ', client secret replaced' : ''}`, { installAgents: false });
+    },
+    setSsoRoles({ roleMap, defaultRole } = {}, by) {
+      const c = { ...auth.config(), ...cleanRoleMap(roleMap, defaultRole) };
+      saveSso(c);
+      return done(by, 'sign-in', `group roles: ${c.roleMap.map((r) => `${r.group} = ${r.role}`).join(', ') || 'none'}; everyone else: ${c.defaultRole}`, { installAgents: false });
+    },
+    setSsoLogin({ on, publicUrl, sessionHours, localEnabled } = {}, by) {
+      const c = auth.config();
+      if (publicUrl !== undefined) {
+        const u = String(publicUrl || '').trim().replace(/\/+$/, '');
+        if (u && !/^https?:\/\/[^\s/]+$/.test(u)) throw new Error('The office address is like https://itteam.yourcompany.com (no path)');
+        c.publicUrl = u;
+      }
+      if (sessionHours !== undefined) { const h = Number(sessionHours); if (!(h >= 1 && h <= 720)) throw new Error('Stay signed in between 1 and 720 hours'); c.sessionHours = h; }
+      if (localEnabled !== undefined) c.local = { ...(c.local || {}), enabled: !!localEnabled };
+      if (on !== undefined) c.on = !!on;
+      saveSso(c);
+      return done(by, 'sign-in', `office sign-in ${c.on ? 'on' : 'off'}${c.publicUrl ? ` at ${c.publicUrl}` : ''}, Local ${c.local?.enabled === false ? 'off' : 'on'}`, { installAgents: false });
+    },
+    addLocalAccount({ user, password, role } = {}, by) {
+      const c = auth.config();
+      const u = String(user || '').trim().toLowerCase();
+      if (!/^[a-z0-9][\w.@-]{0,59}$/.test(u)) throw new Error('A user name is letters, numbers, dots, dashes or an email address');
+      if (!SSO_ROLES.includes(role)) throw new Error('Pick a role');
+      if (String(password || '').length < 12) throw new Error('Use a password of 12 characters or more');
+      const accounts = (c.local?.accounts || []).filter((a) => a.user !== u);
+      c.local = { enabled: c.local?.enabled !== false, accounts: [...accounts, { user: u, role, hash: hashPassword(String(password)) }] };
+      saveSso(c);
+      return done(by, 'sign-in', `Local account ${u} (${role}) saved`, { installAgents: false });
+    },
+    removeLocalAccount(user, by) {
+      const c = auth.config();
+      c.local = { ...(c.local || {}), accounts: (c.local?.accounts || []).filter((a) => a.user !== String(user || '').toLowerCase()) };
+      saveSso(c);
+      return done(by, 'sign-in', `Local account ${user} removed`, { installAgents: false });
+    },
+
     // write-only: the value is saved, never returned or logged
     setKey(key, value, by) {
       key = String(key || '').toUpperCase();
@@ -329,6 +403,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
 
 // who is signed in: the user name from the office login (Caddy basic auth); the password is ignored
 export function whoFrom(req) {
+  if (req.vitUser) return String(req.vitUser.email || req.vitUser.name).replace(/[^\w.@-]/g, '').slice(0, 60);
   const h = String(req.headers.authorization || '');
   if (h.startsWith('Basic ')) { const u = Buffer.from(h.slice(6), 'base64').toString('utf8').split(':')[0]; if (u) return u.replace(/[^\w.@-]/g, '').slice(0, 60); }
   return 'local';
@@ -338,6 +413,7 @@ export function whoFrom(req) {
 // with Caddy in front) or for someone on this machine itself.
 export function settingsAllowed(req, env = process.env) {
   if (String(env.VIT_SETTINGS || '').toLowerCase() === 'off') return false;
+  if (req.vitUser) return req.vitUser.role === 'senior-it'; // signed in through the office's own sign-in
   if (String(env.VIT_SETTINGS || '').toLowerCase() === 'on') {
     // VIT_SETTINGS_USERS: the office logins that count as senior IT (comma-separated); empty = any login
     const who = String(env.VIT_SETTINGS_USERS || '').split(',').map((x) => x.trim()).filter(Boolean);
