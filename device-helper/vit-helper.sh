@@ -39,9 +39,9 @@ ${REASON:+
 Why: $REASON}"
 ANSWER="$(osascript - "$MSG" 2>"$STATE/popup.err" <<'AS'
 on run argv
-  display dialog (item 1 of argv) with title "IT support" buttons {"Not now", "Yes, go ahead"} default button "Yes, go ahead" giving up after 600
-  if gave up of result then return "no"
-  if button returned of result is "Yes, go ahead" then return "yes"
+  set r to display dialog (item 1 of argv) with title "IT support" buttons {"Not now", "Yes, go ahead"} default button "Yes, go ahead" giving up after 600
+  if gave up of r then return "no"
+  if button returned of r is "Yes, go ahead" then return "yes"
   return "no"
 end run
 AS
