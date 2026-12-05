@@ -34,7 +34,8 @@ const wrap = (fn) => async (a) => { try { return ok(await fn(a)); } catch (e) { 
 const server = new McpServer({ name: 'integrations', version: '0.1.0' });
 const reg = (name, description, inputSchema, fn) => server.registerTool(name, { description, inputSchema }, wrap(fn));
 
-reg('integrations_status', 'Show which connectors are live and which are in safe mock mode.', {}, () => ({ hr: hr.mode, firstbase: fb.mode, identity_provider: idp.provider, identity: idp.mode }));
+reg('integrations_status', 'Show which connectors are live and which are in safe mock mode.', {}, () => ({ hr: hr.mode, firstbase: fb.mode, identity_provider: idp.provider, identity: idp.mode,
+  ...(idp.provider === 'other' ? { identity_name: env.VIT_IDENTITY_NAME || 'other', identity_mcp_server: env.VIT_IDENTITY_MCP || '(not set: add one under Settings > Tools)', identity_admin_url: env.VIT_IDENTITY_ADMIN_URL || '', note: 'Use the identity MCP server for users and groups, at your access level. The built-in identity_* steps are simulated.' } : {}) }));
 
 // HR source of truth (virtual HR until a real HR system is connected)
 reg('hr_add_new_starter', 'Add a new starter to the HR source of truth (this is what HR would do). Emails are generated if not given. start_date is YYYY-MM-DD.', {
