@@ -57,9 +57,8 @@ reg('remote_run', 'Run a command on the person\'s computer in an open session, a
 reg('remote_screenshot', 'See the person\'s screen in an open session. Returns a picture of what they see right now.', { session: z.string() }, async (a) => {
   const id = store.queue({ session: a.session, type: 'screenshot' });
   const c = await waitFor(a.session, id, 60);
-  const s = store.session(a.session);
-  const file = c?.status === 'done' && path.join(dataDir, 'remote-screens', `${s.id}-${id}.png`);
-  if (file && fs.existsSync(file)) return { content: [{ type: 'image', data: fs.readFileSync(file).toString('base64'), mimeType: 'image/png' }] };
+  const file = c?.status === 'done' && c.image;
+  if (file && fs.existsSync(file)) return { content: [{ type: 'image', data: fs.readFileSync(file).toString('base64'), mimeType: file.endsWith('.jpg') ? 'image/jpeg' : 'image/png' }] };
   return c?.output || 'No screenshot came back yet. Check with remote_session_status.';
 });
 

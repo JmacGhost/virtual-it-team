@@ -110,8 +110,9 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
       c.output = String(output ?? '').slice(0, 20000);
       if (c.type === 'screenshot' && image) {
         fs.mkdirSync(shots, { recursive: true });
-        c.image = path.join(shots, `${s.id}-${c.id}.png`);
-        fs.writeFileSync(c.image, Buffer.from(String(image), 'base64'));
+        const bytes = Buffer.from(String(image), 'base64');
+        c.image = path.join(shots, `${s.id}-${c.id}.${bytes[0] === 0xff && bytes[1] === 0xd8 ? 'jpg' : 'png'}`);
+        fs.writeFileSync(c.image, bytes);
         log(s.ticket, `Remote session on ${s.device_name}: took a screenshot.`);
       } else {
         const out = c.output.length > LOG_OUTPUT ? c.output.slice(0, LOG_OUTPUT) + '\n…(cut)' : c.output;
@@ -163,7 +164,7 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
 
     command(session, id) {
       const s = load().sessions.find((x) => x.id === session);
-      return s?.commands.find((c) => c.id === id) || null;
+      return s?.commands.find((c) => c.id === id) || null; // .image is the screenshot file, if any
     },
 
     session(id) {

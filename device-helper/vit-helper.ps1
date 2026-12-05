@@ -37,7 +37,14 @@ function Screenshot {
   $v = [System.Windows.Forms.SystemInformation]::VirtualScreen
   $bmp = New-Object System.Drawing.Bitmap $v.Width, $v.Height
   [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($v.Left, $v.Top, 0, 0, $bmp.Size)
-  $ms = New-Object IO.MemoryStream; $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+  # at most 1600 pixels wide, as JPEG: small enough to send quickly, still easy to read
+  $scale = [Math]::Min(1.0, 1600 / $v.Width)
+  $out = New-Object System.Drawing.Bitmap ([int]($v.Width * $scale)), ([int]($v.Height * $scale))
+  $g = [System.Drawing.Graphics]::FromImage($out); $g.InterpolationMode = 'HighQualityBicubic'; $g.DrawImage($bmp, 0, 0, $out.Width, $out.Height)
+  $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+  $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+  $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 75L
+  $ms = New-Object IO.MemoryStream; $out.Save($ms, $jpg, $ep)
   [Convert]::ToBase64String($ms.ToArray())
 }
 

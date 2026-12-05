@@ -73,7 +73,8 @@ while :; do
     if [ "$TYPE" = "screenshot" ]; then
       F="$STATE/screen.png"; rm -f "$F" "$F.b64"
       if screencapture -x -t png "$F" 2>"$STATE/screen.err" && [ -s "$F" ]; then
-        sips -Z 1600 "$F" >/dev/null 2>&1; base64 -i "$F" -o "$F.b64"
+        sips -Z 1600 -s format jpeg -s formatOptions 75 "$F" --out "$F.jpg" >/dev/null 2>&1 && mv "$F.jpg" "$F"   # small JPEG, quick to send
+        base64 -i "$F" -o "$F.b64"
         result --data-urlencode "command=$CID" --data-urlencode "exit=0" --data-urlencode "image@$F.b64"
       else
         result --data-urlencode "command=$CID" --data-urlencode "exit=1" --data-urlencode "output=Screenshot failed: $(head -c 300 "$STATE/screen.err") (macOS needs Screen Recording allowed for IT Support Helper)"
