@@ -72,6 +72,7 @@ main > section{scroll-margin-top:400px} /* #keys in the address must not scroll 
 .panel > h3 small{font-weight:400;color:var(--muted);font-size:13.5px}
 .body{padding:18px 22px}
 .note{color:var(--muted);font-size:14px;margin:0 0 6px;max-width:90ch}
+.devline{display:flex;gap:8px;margin-bottom:10px}.devline input{flex:1;font:13px var(--mono, ui-monospace, monospace)}
 .accent{border-left:3px solid var(--blue)}
 
 /* chips, like Shadow Manager's tags */
@@ -333,6 +334,19 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
         <div class="panel">
           <h3>Your MCP servers</h3>
           <div class="wrap"><table class="srv"><thead><tr><th>Server</th><th>Keys</th><th>On</th><th><span class="sr">Remove</span></th></tr></thead><tbody id="serverList"></tbody></table></div>
+        </div>
+        <div class="panel">
+          <h3>Remote support<span class="grow"></span><small id="deviceEnrol"></small></h3>
+          <div class="body">
+            <p class="note">Lets help desk agents request a remote session on a person's computer; the person clicks Accept first and can end it at any time, and everything is written on the ticket. Switch on the <b>remote</b> server above and set who can use it under Access (Editor can connect). Install the helper by pushing one of these with your MDM. Put your enrolment token (Keys) in place of <b>TOKEN</b> and your email domain in place of <b>company.com</b>.</p>
+            <label class="f" for="devMac">Mac (Jamf or any MDM, runs as root)</label>
+            <div class="devline"><input id="devMac" readonly spellcheck="false"><button class="btn" data-copy="devMac">Copy</button></div>
+            <label class="f" for="devWin">Windows (Intune platform script, runs as SYSTEM, 64-bit)</label>
+            <div class="devline"><input id="devWin" readonly spellcheck="false"><button class="btn" data-copy="devWin">Copy</button></div>
+            <label class="f">Computers ready for remote support <small id="deviceApp"></small></label>
+            <div class="wrap"><table class="srv"><thead><tr><th>Device</th><th>Person</th><th>Last check-in</th></tr></thead><tbody id="deviceList"></tbody></table></div>
+            <p class="note" style="margin-top:12px">Macs: also upload the <a id="devProfile" href="/device/macos-login-item.mobileconfig" download>login item profile</a> as a configuration profile, so the helper shows as "IT Support Helper" and can't be switched off. See REMOTE-SUPPORT.md.</p>
+          </div>
         </div>
         <div class="panel accent">
           <h3>Add your own MCP server</h3>

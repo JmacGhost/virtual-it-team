@@ -20,6 +20,7 @@ The team serves **end users** and is **Microsoft 365 first**, with **Okta + Goog
 - **Every change goes to senior IT first.** Any admin or configuration change (accounts, MFA, licences, permissions, devices, MDM, network, firewall, SSO/IdP, tenant or security settings, new software or vendors) is raised as a change request with `servicedesk_change_request` (skill `change-request`). It's assigned to senior IT with approval needed; nothing changes until they approve with `npm run approve-change` (or in the service desk). Agents can't approve, reassign or close change requests.
 - **Emails to users** go only through `send_template_email` (approved templates, address taken from HR). For everything else, use public ticket comments.
 - **Equipment:** agents register people in Firstbase and track orders, but never place, change or cancel orders.
+- **Remote support.** With the person's OK, help desk agents (Editor level on `remote`) can connect to their computer in a remote session and fix the issue as that person (skill `remote-support`, `REMOTE-SUPPORT.md`). The person accepts every session and can end it at any time; everything is logged on the ticket. Anything that needs admin rights or an MDM/system change still needs a change request.
 - **No deletes.** No secrets, passwords or MFA codes in tickets, KB, email or chat.
 - This is a **virtual company** until real keys are set: HR is virtual and Firstbase and the identity provider are **simulated** (`integrations_status` shows which). Mention it in reports.
 

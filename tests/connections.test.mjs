@@ -28,8 +28,9 @@ test('every role, agent, key and MCP server in the list really exists', () => {
     } else assert.ok(s.allow === '*' || Array.isArray(s.allow), `${name}: allow must be a list or "*"`);
     for (const m of JSON.stringify(s).matchAll(/\$\{([A-Z0-9_]+)/g)) assert.ok(m[1] in example, `${name} uses ${m[1]}, missing from .env.example`);
   }
-  // the shipped list is empty: people add their own servers
-  assert.deepEqual(extras.servers, {});
+  // the shipped list holds only the team's own remote support helper (off until switched on): people add their own servers
+  assert.deepEqual(Object.keys(extras.servers), ['remote']);
+  assert.equal(extras.servers.remote.enabled, false);
   assert.ok(!all.some((c) => c.kind === 'mcp'));
 });
 
