@@ -253,8 +253,27 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
               <label class="f" for="roleBody">Instructions</label>
               <textarea id="roleBody" spellcheck="false"></textarea>
               <details class="tools"><summary id="roleToolsSum">Tools this agent can use</summary><p id="roleTools"></p></details>
-              <div class="actions"><span class="left">Vendor tools come from Access.</span><button class="btn primary" id="roleSave">Save role</button></div>
+              <div class="actions"><span class="left">Vendor tools come from Access.</span><button class="btn danger" id="roleRemove" hidden>Remove role</button> <button class="btn primary" id="roleSave">Save role</button></div>
             </div>
+          </div>
+        </div>
+        <div class="panel accent">
+          <h3>Add a custom role</h3>
+          <div class="body">
+            <p class="note">A new member of the team with its own job and instructions. Triage and the Help Desk Lead send it work that matches what it does. It starts with the service desk only: give it tools under Access.</p>
+            <div class="grid2">
+              <div><label class="f" for="newRoleName">Short name</label><input id="newRoleName" placeholder="facilities-coordinator" autocomplete="off" spellcheck="false" /></div>
+              <div><label class="f" for="newRoleTitle">Position (job title)</label><input id="newRoleTitle" placeholder="Facilities Coordinator" /></div>
+            </div>
+            <label class="f" for="newRoleDesc">What it does, in one line. Triage reads this to decide what to send it.</label>
+            <input id="newRoleDesc" placeholder="Desk moves, building access cards, meeting room AV and office supplies." />
+            <div class="grid2">
+              <div><label class="f" for="newRoleModel">Model</label><select id="newRoleModel"></select></div>
+              <div><label class="f" for="newRoleEffort">Effort</label><select id="newRoleEffort"></select></div>
+            </div>
+            <label class="f" for="newRoleBody">Instructions: how it works a ticket, what it may and may not do, when it asks a human</label>
+            <textarea id="newRoleBody" spellcheck="false" style="min-height:220px"></textarea>
+            <div class="actions"><span class="left">It follows the team rules and uses the team brain like every agent.</span><button class="btn primary" id="addRole">Add role</button></div>
           </div>
         </div>
       </section>

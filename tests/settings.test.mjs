@@ -183,3 +183,18 @@ test('a .env mounted on its own (Docker) is rewritten in place when it cannot be
   try { s.setRule('VIT_SIMULATE', 'on', 'admin'); } finally { fs.renameSync = rename; }
   assert.equal(env().VIT_SIMULATE, 'on');
 });
+
+test('custom roles: add one with its own job and instructions, standard roles cannot be removed', () => {
+  const { root, s } = fixture();
+  const body = 'You are the Facilities Coordinator. Work desk moves and access cards; ask senior IT before anything costs money.';
+  assert.throws(() => s.addRole({ name: 'help-desk-tech', description: 'Something long enough', body }, 'admin'), /already a role/);
+  assert.throws(() => s.addRole({ name: 'facilities', description: 'short', body }, 'admin'), /one line|Say in a line/);
+  s.addRole({ name: 'Facilities Coordinator', title: 'Facilities Coordinator', description: 'Desk moves, building access cards and meeting room AV.', model: 'haiku', effort: 'low', body }, 'admin');
+  const f = path.join(root, 'claude-config/dot-claude/agents/facilities-coordinator.md');
+  assert.match(fs.readFileSync(f, 'utf8'), /^---\nname: facilities-coordinator\n[\s\S]*tools: Read, Grep, Glob, mcp__servicedesk__\*\n[\s\S]*custom: true\n---/);
+  const a = s.view().agents.find((x) => x.name === 'facilities-coordinator');
+  assert.deepEqual([a.custom, a.title, a.model, a.effort], [true, 'Facilities Coordinator', 'haiku', 'low']);
+  assert.throws(() => s.removeRole('help-desk-tech', 'admin'), /standard roles/);
+  s.removeRole('facilities-coordinator', 'admin');
+  assert.ok(!fs.existsSync(f));
+});

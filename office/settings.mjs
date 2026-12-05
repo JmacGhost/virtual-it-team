@@ -181,7 +181,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const builtIn = Object.keys(readJson(files.mcp).mcpServers || {});
       const agents = agentNames().map((name) => {
         const { meta, body } = parseAgent(read(path.join(files.agents, `${name}.md`)));
-        return { name, description: meta.description || '', model: meta.model || 'inherit', effort: meta.effort || '', tools: meta.tools || '', body };
+        return { name, description: meta.description || '', model: meta.model || 'inherit', effort: meta.effort || '', tools: meta.tools || '', body, custom: String(meta.custom) === 'true', title: meta.title || '' };
       });
       const servers = [
         ...builtIn.map((name) => ({ name, vendor: 'Built in', builtIn: true, enabled: true, access: {} })),
@@ -219,6 +219,29 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (effort) setLine('effort', effort);
       write(f, `---\n${head}\n---\n\n${body.replace(/^\s+/, '').replace(/\s*$/, '\n')}`);
       return done(by, 'role', `updated the ${name} role`);
+    },
+
+    // a role of your own: a new agent file (custom: true). Triage learns about it at install, Access gives it tools.
+    addRole({ name, title, description, model = 'sonnet', effort = 'medium', body } = {}, by) {
+      name = String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+      if (!NAME.test(name)) throw new Error('Give the role a short name, like facilities-coordinator');
+      if (agentNames().includes(name) || name === 'main') throw new Error(`There is already a role called ${name}`);
+      const desc = String(description || '').replace(/\s*\n\s*/g, ' ').trim();
+      if (desc.length < 10) throw new Error('Say in a line what this role does: Triage uses it to send it work');
+      if (!MODELS.includes(model)) throw new Error('Model must be ' + MODELS.join(', '));
+      if (effort && !EFFORTS.includes(effort)) throw new Error('Effort must be ' + EFFORTS.join(', '));
+      if (typeof body !== 'string' || body.trim().length < 20) throw new Error('Write the role\'s instructions: how it works a ticket, what it may and may not do');
+      const t = String(title || '').replace(/[\n\r:]/g, ' ').trim().slice(0, 80);
+      const head = [`name: ${name}`, `description: ${desc}`, ...(t ? [`title: ${t}`] : []), 'tools: Read, Grep, Glob, mcp__servicedesk__*', `model: ${model}`, ...(effort ? [`effort: ${effort}`] : []), 'custom: true'].join('\n');
+      write(path.join(files.agents, `${name}.md`), `---\n${head}\n---\n\n${body.replace(/^\s+/, '').replace(/\s*$/, '\n')}`);
+      return done(by, 'role', `added the custom role ${name}${t ? ` (${t})` : ''}`);
+    },
+    removeRole(name, by) {
+      const f = agentFile(name);
+      if (!/^custom:\s*true\s*$/m.test(read(f).split('\n---')[0])) throw new Error(`${name} is one of the standard roles, so it can't be removed. You can edit it.`);
+      backup(f);
+      fs.rmSync(f);
+      return done(by, 'role', `removed the custom role ${name}`);
     },
 
     saveTeamRules(text, by) {

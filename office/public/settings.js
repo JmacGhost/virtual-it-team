@@ -90,10 +90,12 @@
   function renderRoles() {
     const cur = $('roleSel').value || S.agents[0]?.name;
     $('roleSel').innerHTML = S.agents.map((a) => `<option value="${esc(a.name)}"${a.name === cur ? ' selected' : ''}>${esc(nice(a.name))}</option>`).join('');
-    $('agentList').innerHTML = S.agents.map((a) => `<button type="button" data-agent="${esc(a.name)}" aria-pressed="${a.name === cur}">${esc(nice(a.name))}<span>${esc(a.description)}</span></button>`).join('');
+    $('agentList').innerHTML = S.agents.map((a) => `<button type="button" data-agent="${esc(a.name)}" aria-pressed="${a.name === cur}">${esc(a.title || nice(a.name))}${a.custom ? ' ' + tag('info', 'Custom') : ''}<span>${esc(a.description)}</span></button>`).join('');
+    if (!$('newRoleModel').options.length) { $('newRoleModel').innerHTML = opts(S.models.filter((m) => m !== 'inherit'), 'sonnet'); $('newRoleEffort').innerHTML = opts(S.efforts, 'medium'); }
     const a = S.agents.find((x) => x.name === $('roleSel').value);
     if (!a) return;
-    $('roleName').textContent = nice(a.name);
+    $('roleName').textContent = a.title || nice(a.name);
+    $('roleRemove').hidden = !a.custom;
     $('roleModelTag').textContent = [a.model, a.effort].filter(Boolean).join(', ');
     $('roleDesc').value = a.description;
     $('roleModel').innerHTML = opts(S.models, a.model);
@@ -271,6 +273,11 @@
     const t = e.target.closest('input[data-toggle]'); if (t) post('server-enabled', { name: t.dataset.toggle, enabled: t.checked });
   });
   $('roleSave').addEventListener('click', () => post('agent', { name: $('roleSel').value, description: $('roleDesc').value, model: $('roleModel').value, effort: $('roleEffort').value || undefined, body: $('roleBody').value }));
+  $('addRole').addEventListener('click', async () => {
+    const j = await post('role-add', { name: $('newRoleName').value, title: $('newRoleTitle').value, description: $('newRoleDesc').value, model: $('newRoleModel').value, effort: $('newRoleEffort').value, body: $('newRoleBody').value });
+    if (j) { const n = $('newRoleName').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); for (const id of ['newRoleName', 'newRoleTitle', 'newRoleDesc', 'newRoleBody']) $(id).value = ''; $('roleSel').value = n; renderRoles(); }
+  });
+  $('roleRemove').addEventListener('click', (e) => { if (confirmBox(`Remove the ${$('roleSel').value} role?`, e.target)) post('role-remove', { name: $('roleSel').value }); });
   $('rulesSave').addEventListener('click', () => post('rules', { text: $('rulesText').value }));
   $('serverList').addEventListener('click', (e) => {
     const t = e.target.closest('button'); if (!t) return;
