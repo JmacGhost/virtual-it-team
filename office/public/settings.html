@@ -357,9 +357,9 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
         <div class="head"><div><h2>Keys</h2><p>API keys and tokens. A saved key is never shown or sent back to this page: you can see whether it's set, and replace it.</p></div><div class="meta" id="keysMeta"></div></div>
         <div id="keyGroups"></div>
         <div class="panel accent">
-          <h3>Add another key</h3>
+          <h3>Add a key</h3>
           <div class="body">
-            <p class="note">For a service that isn't listed above. The name and note are saved in config/custom-keys.json, and the value only in .env. It shows under Other keys.</p>
+            <p class="note">Any key a tool of yours needs. The name and note are saved in config/custom-keys.json, and the value only in .env. Use it in an MCP server as ${KEY_NAME}.</p>
             <div class="grid2">
               <div><label class="f" for="newKeyName">Key name</label><input id="newKeyName" placeholder="FRESHSERVICE_API_KEY" autocomplete="off" spellcheck="false" /></div>
               <div><label class="f" for="newKeyNote">What it's for</label><input id="newKeyNote" placeholder="Freshservice service desk" /></div>

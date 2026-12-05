@@ -149,33 +149,27 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     for (let j = i - 1; j >= 0 && /^#/.test(lines[j]) && !/^# ----/.test(lines[j]); j--) out.unshift(lines[j].replace(/^#\s?/, ''));
     return i < 0 ? '' : out.join(' ').slice(0, 400);
   }
-  function keyNames() {
-    const names = new Set();
-    for (const l of read(files.envExample).split('\n')) { const m = l.match(/^#?\s*([A-Z][A-Z0-9_]*)=/); if (m && SECRET.test(m[1])) names.add(m[1]); }
-    for (const k of Object.keys(env())) if (SECRET.test(k)) names.add(k);
-    for (const s of Object.values(readJson(files.extras).servers || {}))
+  // the Keys page lists only what you need: the AI sign-in, the keys your own MCP servers use, and keys you added
+  function serverKeys() {
+    const use = {};
+    for (const [name, s] of Object.entries(readJson(files.extras).servers || {}))
       for (const v of [...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''])
-        for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) names.add(m[1]);
-    for (const k of Object.keys(customKeys())) names.add(k);
+        for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) (use[m[1]] ||= new Set()).add(s.vendor || name);
+    return use;
+  }
+  function keyNames() {
+    const names = new Set([...AI_SECRET, ...Object.keys(serverKeys()), ...Object.keys(customKeys())]);
     for (const n of NEVER) names.delete(n);
     return [...names].sort();
   }
-  // keys you added yourself: name and a note only, the value lives in .env
   function customKeys() { return readJson(files.customKeys, { keys: {} }).keys || {}; }
   // which group a key belongs to on the Keys page, and what uses it
   function keyInfo() {
-    const mcpUse = {}, connUse = {};
-    for (const [name, s] of Object.entries(readJson(files.extras).servers || {}))
-      for (const v of [...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''])
-        for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) (mcpUse[m[1]] ||= new Set()).add(s.vendor ? String(s.vendor).split(/[(:]/)[0].trim() : name);
-    for (const r of readJson(files.connections).roles || [])
-      for (const c of r.connections || []) for (const v of c.vars || []) connUse[v.key] ||= String(c.name || '').replace(/\s*\(.*$/, '');
-    const custom = customKeys();
+    const use = serverKeys(), custom = customKeys();
     return (key) => {
+      if (AI_SECRET.has(key)) return { group: 'ai', for: 'AI for the agents' };
       if (custom[key]) return { group: 'custom', for: custom[key].note || '' };
-      if (AI_SECRET.has(key)) return { group: 'ai', for: connUse[key] || 'AI for the agents' };
-      if (mcpUse[key]) return { group: 'mcp', for: [...mcpUse[key]].join(', ') };
-      return { group: 'api', for: connUse[key] || '' };
+      return { group: 'custom', for: use[key] ? `Used by ${[...use[key]].join(', ')}` : '' };
     };
   }
 

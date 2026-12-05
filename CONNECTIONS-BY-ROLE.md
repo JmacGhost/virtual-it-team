@@ -12,13 +12,13 @@ Everything is read-only for the agents unless the line says otherwise. Keys only
 | Role | Agents | Connections |
 |---|---|---|
 | Source of Truth | `main` | Company settings; AI for the agents: Claude, ChatGPT (OpenAI), Gemini or Azure OpenAI; Service desk: Jira (built in); HR source of truth; Chat, Slack, Teams and webhooks (Ask IT channel) |
-| Identity provider (pick Microsoft or Okta + Google) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `security-analyst`, `security-engineer` | Which identity provider you use; Microsoft 365 / Entra ID / Outlook (users, groups, email); Microsoft 365 MCP server (read-only, built in); Microsoft Intune (devices, for the Endpoint Engineer); Okta (users, groups, sign-in); Google Workspace admin (email, sign-outs, phones); Okta MCP server (read-only); Google Workspace MCP server (Gmail, Drive, Calendar, Docs, Sheets, Chat and more); SSO app setup (Access Manager) |
-| Help Desk (Triage, Lead, Tech, Access Manager, Incident Manager) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `incident-manager` | Fix documentation (where new fixes are published); Atlassian remote MCP server (Jira) |
-| People & Onboarding (Onboarding Coordinator) | `onboarding-coordinator` | BambooHR MCP server (hosted by BambooHR); HiBob (Bob MCP); Onboarding emails |
-| IT Assets (IT Asset Manager) | `it-asset-manager` | Firstbase API (built in); Firstbase MCP server (official); Asset register |
-| Endpoint Engineer (MDM platform manager) | `endpoint-engineer` | Jamf Pro (built in); Jamf Pro MCP server (community); Update feeds |
-| Network Engineer (sites, offices, Wi-Fi) | `network-engineer` | UniFi; Cisco Meraki; Juniper Mist; Palo Alto firewalls; Cisco Meraki MCP server; Juniper Mist MCP server; Weekly network review |
-| Security (Analyst, Engineer, Head of Security) | `security-analyst`, `security-engineer`, `head-of-security` | Alert webhooks in (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender); Alerts out to Slack / Teams; CrowdStrike Falcon MCP server; Splunk MCP server; Datadog MCP server; Jamf Protect MCP server; Weekly briefing and posture review |
+| Identity provider (pick Microsoft or Okta + Google) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `security-analyst`, `security-engineer` | Which identity provider you use; Microsoft 365 / Entra ID / Outlook (users, groups, email); Microsoft 365 MCP server (read-only, built in); Microsoft Intune (devices, for the Endpoint Engineer); Okta (users, groups, sign-in); Google Workspace admin (email, sign-outs, phones); SSO app setup (Access Manager) |
+| Help Desk (Triage, Lead, Tech, Access Manager, Incident Manager) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `incident-manager` | Fix documentation (where new fixes are published) |
+| People & Onboarding (Onboarding Coordinator) | `onboarding-coordinator` | Onboarding emails |
+| IT Assets (IT Asset Manager) | `it-asset-manager` | Firstbase API (built in); Asset register |
+| Endpoint Engineer (MDM platform manager) | `endpoint-engineer` | Jamf Pro (built in); Update feeds |
+| Network Engineer (sites, offices, Wi-Fi) | `network-engineer` | UniFi; Cisco Meraki; Juniper Mist; Palo Alto firewalls; Weekly network review |
+| Security (Analyst, Engineer, Head of Security) | `security-analyst`, `security-engineer`, `head-of-security` | Alert webhooks in (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender); Alerts out to Slack / Teams; Weekly briefing and posture review |
 
 ## Source of Truth
 
@@ -182,41 +182,6 @@ Where to get it:
 1. Google Cloud > IAM > Service accounts > create one and a JSON key.
 2. Google Admin > Security > API controls > Domain-wide delegation: add its client id with the scopes gmail.send, admin.directory.user.security, admin.directory.device.mobile.action and admin.directory.device.mobile.readonly (full addresses in SETUP-CONNECTIONS.md).
 
-### Okta MCP server (read-only)
-
-*MCP · optional · only with Okta + Google*. Lets the Help Desk and Security look up users, groups, apps, policies and sign-in logs in Okta directly. Only .read scopes, so it cannot change anything.
-
-| In `.env` | What to paste |
-|---|---|
-| `OKTA_MCP_CLIENT_ID` | Client ID of the Okta API service app |
-| `OKTA_MCP_KEY_ID` | Key ID (kid) of its public key (optional) |
-| `OKTA_MCP_PRIVATE_KEY` | Private key (PEM, one line); empty = browser sign-in (secret) (optional) |
-
-MCP server `okta` in `config/extra-mcp-servers.json` · docs: https://github.com/okta/okta-mcp-server. Agents: `help-desk-tech`, `help-desk-access-manager`, `help-desk-lead`, `security-analyst`, `security-engineer`. All its tools (read-only scopes only).
-
-Where to get it:
-1. Okta Admin > Applications > Create App Integration > API Services, client auth Public key / Private key.
-2. Okta API Scopes: grant okta.users.read, okta.groups.read, okta.apps.read, okta.policies.read, okta.logs.read only.
-3. Needs uv installed on this machine (brew install uv).
-
-### Google Workspace MCP server (Gmail, Drive, Calendar, Docs, Sheets, Chat and more)
-
-*MCP · optional · only with Okta + Google*. Lets the Access Manager, Help Desk and Security Analyst look things up across Google: a mailbox's messages, who a Drive folder is shared with, calendars, shared drives. Runs with --read-only; anything that changes Google (sharing, delegation, mail settings) goes to senior IT as a change request.
-
-| In `.env` | What to paste |
-|---|---|
-| `GOOGLE_OAUTH_CLIENT_ID` | OAuth client ID (Desktop app) from Google Cloud |
-| `GOOGLE_OAUTH_CLIENT_SECRET` | OAuth client secret (secret) |
-| `USER_GOOGLE_EMAIL` | The IT admin account it signs in as |
-
-MCP server `google-workspace` in `config/extra-mcp-servers.json` · docs: https://github.com/taylorwilsdon/google_workspace_mcp. Agents: `help-desk-access-manager`, `help-desk-lead`, `help-desk-tech`, `security-analyst`. All its tools (read-only scopes only).
-
-Where to get it:
-1. Google Cloud > APIs & Services: enable the Gmail, Drive, Calendar, Docs, Sheets and Chat APIs (the ones you want).
-2. Credentials > Create credentials > OAuth client ID > Desktop app. Copy the client ID and secret.
-3. Needs uv installed on this machine (brew install uv). The first time it runs it opens a browser to sign in as USER_GOOGLE_EMAIL.
-4. Docs: https://github.com/taylorwilsdon/google_workspace_mcp
-
 ### SSO app setup (Access Manager)
 
 *setting · optional*. Creates SAML/OIDC apps from an admin guide, hidden and assigned to a test user, released only after the requester replies 'approve release'.
@@ -251,45 +216,10 @@ Where to get it:
 2. Email: any mailbox or distribution list your docs team watches, or a Confluence/SharePoint/Notion email-in address. It's sent through the identity provider's mailbox, so email must be live there (until then it's saved to data/outbox/).
 3. Payload sent to the URL: {title, file, markdown, ticket, source}.
 
-### Atlassian remote MCP server (Jira)
-
-*MCP · optional*. Extra Jira and Confluence search for the Help Desk. The built-in Jira connection above already covers tickets.
-
-MCP server `atlassian` in `config/extra-mcp-servers.json` · docs: https://github.com/atlassian/atlassian-mcp-server. Agents: `help-desk-lead` (lead), `help-desk-triage` (editor), `help-desk-tech` (editor), `help-desk-access-manager` (editor), `incident-manager` (editor), `security-analyst` (viewer), `head-of-security` (viewer). Each agent gets the tools for its level: Viewer reads, Editor also updates, Lead gets every listed tool (`npm run access`).
-
-Where to get it:
-1. Nothing to paste: run /mcp in claude once and sign in with Atlassian.
-2. Then ask Claude to list the atlassian tools and copy the read-only ones (search, get) into allow in config/extra-mcp-servers.json.
-
 
 ## People & Onboarding (Onboarding Coordinator)
 
 Agents: `onboarding-coordinator`. Runs joiners and leavers and looks after how the HR platform is set up and used.
-
-### BambooHR MCP server (hosted by BambooHR)
-
-*MCP · optional*. Read employees, start dates, managers and leavers straight from BambooHR.
-
-| In `.env` | What to paste |
-|---|---|
-| `BAMBOOHR_SUBDOMAIN` | The part of your BambooHR address before .bamboohr.com |
-
-MCP server `bamboohr` in `config/extra-mcp-servers.json` · docs: https://documentation.bamboohr.com/docs/mcp-server. Agents: `onboarding-coordinator`. Only the tools listed in `allow`.
-
-Where to get it:
-1. A BambooHR admin turns on Settings > Apps > AI Connectors for your access level.
-2. Then run /mcp in claude and sign in with BambooHR (OAuth, nothing to paste).
-3. Ask Claude to list the bamboohr tools and copy the read-only ones into allow.
-
-### HiBob (Bob MCP)
-
-*MCP · optional*. Read people data from Bob, with the signed-in person's own Bob permissions.
-
-MCP server `hibob` in `config/extra-mcp-servers.json` · docs: https://www.hibob.com/platform/core/ai/mcp. Agents: `onboarding-coordinator`. Only the tools listed in `allow`.
-
-Where to get it:
-1. A Bob admin turns on Bob MCP. Copy the MCP URL from apidocs.hibob.com; the script asks for it.
-2. Run /mcp in claude and sign in with Bob.
 
 ### Onboarding emails
 
@@ -315,16 +245,6 @@ Agents: `it-asset-manager`. Owns the asset register and every device: joiners, m
 Where to get it:
 1. Firstbase > Settings > API > create a key.
 2. Map departments to packages in config/firstbase-packages.json.
-
-### Firstbase MCP server (official)
-
-*MCP · optional*. Look up orders, inventory and people in Firstbase directly.
-
-MCP server `firstbase` in `config/extra-mcp-servers.json` · docs: https://support.firstbase.com/hc/en-us/articles/43369902965783--Firstbase-MCP-Server. Agents: `it-asset-manager`. Only the tools listed in `allow`.
-
-Where to get it:
-1. A Firstbase admin turns on the MCP Server toggle, sets each tool area (Orders, Inventory, People) to read only, and copies the URL from the mcp_servers snippet. The script asks for it.
-2. Run /mcp in claude and sign in with your company SSO.
 
 ### Asset register
 
@@ -359,15 +279,6 @@ Where to get it:
 1. Jamf Pro > Settings > API roles and clients.
 2. Role: Read Computers, Read Mobile Devices, Read macOS Configuration Profiles, Read iOS Configuration Profiles.
 3. API client with that role > Generate client secret.
-
-### Jamf Pro MCP server (community)
-
-*MCP · optional*. Extra Jamf Pro look-ups. Made by the community, not Jamf, so check it before you turn it on. Reuses the Jamf keys above.
-
-MCP server `jamf-pro` in `config/extra-mcp-servers.json` · docs: https://github.com/dbankscard/jamf-mcp-server. Agents: `endpoint-engineer`. Only the tools listed in `allow`.
-
-Where to get it:
-1. Follow its README (github.com/dbankscard/jamf-mcp-server) for the start command; the script asks for it.
 
 ### Update feeds
 
@@ -443,24 +354,6 @@ Switch on: `PANOS_MODE=live` (the connect script does this).
 Where to get it:
 1. Device > Admin Roles: a role with XML API read only. Create an admin with it and generate its API key.
 
-### Cisco Meraki MCP server
-
-*MCP · optional*. Meraki's own MCP server. Reuses MERAKI_API_KEY.
-
-MCP server `meraki` in `config/extra-mcp-servers.json` · docs: https://developer.cisco.com/meraki/api-v1/mcp-server/. Agents: `network-engineer`. Only the tools listed in `allow`.
-
-Where to get it:
-1. Start command from developer.cisco.com/meraki/api-v1/mcp-server/; the script asks for it.
-
-### Juniper Mist MCP server
-
-*MCP · optional*. Mist's own MCP server. Reuses MIST_API_TOKEN. Needs uv.
-
-MCP server `mist` in `config/extra-mcp-servers.json` · docs: https://www.juniper.net/documentation/us/en/software/mist/mist-aiops/topics/concept/juniper-mist-mcp-claude.html. Agents: `network-engineer`. Only the tools listed in `allow`.
-
-Where to get it:
-1. Nothing more to paste.
-
 ### Weekly network review
 
 *setting · needed*. How often every site is checked.
@@ -500,57 +393,6 @@ Where to get it:
 Where to get it:
 1. Slack: api.slack.com/apps > Incoming Webhooks > add to your security channel.
 2. Teams: channel > Workflows > 'Post to a channel when a webhook request is received'.
-
-### CrowdStrike Falcon MCP server
-
-*MCP · optional*. Detections, incidents and hosts in Falcon. Needs uv.
-
-| In `.env` | What to paste |
-|---|---|
-| `FALCON_CLIENT_ID` | Falcon API client ID |
-| `FALCON_CLIENT_SECRET` | Falcon API client secret (secret) |
-| `FALCON_BASE_URL` | API base URL for your cloud (optional) |
-
-MCP server `crowdstrike` in `config/extra-mcp-servers.json` · docs: https://github.com/CrowdStrike/falcon-mcp. Agents: `security-analyst`, `security-engineer`, `head-of-security`. Only the tools listed in `allow`.
-
-Where to get it:
-1. Falcon > Support and resources > API clients and keys > Add new API client, Read scopes only (Alerts, Hosts, Incidents, Detections).
-
-### Splunk MCP server
-
-*MCP · optional*. Search your Splunk logs.
-
-| In `.env` | What to paste |
-|---|---|
-| `SPLUNK_MCP_TOKEN` | Splunk token for a read-only user (secret) |
-
-MCP server `splunk` in `config/extra-mcp-servers.json` · docs: https://developer.cisco.com/codeexchange/github/repo/CiscoDevNet/Splunk-MCP-Server-official/. Agents: `security-analyst`, `security-engineer`, `head-of-security`. Only the tools listed in `allow`.
-
-Where to get it:
-1. Install the Splunk MCP Server app, create a token for a user that can only search; the script asks for its URL.
-
-### Datadog MCP server
-
-*MCP · optional*. Logs, monitors and security signals in Datadog.
-
-| In `.env` | What to paste |
-|---|---|
-| `DD_API_KEY` | Datadog API key (secret) |
-| `DD_APP_KEY` | Datadog application key with read scopes (secret) |
-
-MCP server `datadog` in `config/extra-mcp-servers.json` · docs: https://docs.datadoghq.com/bits_ai/mcp_server/. Agents: `security-analyst`, `security-engineer`, `head-of-security`. Only the tools listed in `allow`.
-
-Where to get it:
-1. Datadog > Organization settings > API keys and Application keys (scope it to read). The script asks for the MCP URL for your Datadog site.
-
-### Jamf Protect MCP server
-
-*MCP · optional*. Mac threat alerts in Jamf Protect, if your Jamf account offers an MCP server.
-
-MCP server `jamf-protect` in `config/extra-mcp-servers.json` · docs: https://learn.jamf.com/. Agents: `security-analyst`, `security-engineer`, `head-of-security`. Only the tools listed in `allow`.
-
-Where to get it:
-1. The script asks for its start command.
 
 ### Weekly briefing and posture review
 

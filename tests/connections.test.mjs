@@ -28,10 +28,9 @@ test('every role, agent, key and MCP server in the list really exists', () => {
     } else assert.ok(s.allow === '*' || Array.isArray(s.allow), `${name}: allow must be a list or "*"`);
     for (const m of JSON.stringify(s).matchAll(/\$\{([A-Z0-9_]+)/g)) assert.ok(m[1] in example, `${name} uses ${m[1]}, missing from .env.example`);
   }
-  // only servers that are read-only by their own scopes (Okta, Google Workspace with --read-only) get every tool
-  assert.deepEqual(Object.entries(extras.servers).filter(([, s]) => s.allow === '*').map(([n]) => n), ['okta', 'google-workspace']);
-  assert.ok(extras.servers['google-workspace'].args.includes('--read-only'));
-  assert.match(extras.servers.okta.env.OKTA_SCOPES, /^(okta\.\w+\.read ?)+$/);
+  // the shipped list is empty: people add their own servers
+  assert.deepEqual(extras.servers, {});
+  assert.ok(!all.some((c) => c.kind === 'mcp'));
 });
 
 test('.env updates keep comments and order, and quote what the shell would break on', () => {
@@ -54,13 +53,6 @@ test('status per connection, and keys are never printed', () => {
   assert.equal(connStatus(m365, { VIT_IDENTITY_PROVIDER: 'okta' }, extras), 'not used');
   const unifi = all.find((c) => c.id === 'unifi');
   assert.equal(connStatus(unifi, { UNIFI_LOCAL_API_KEY: 'k', UNIFI_MODE: 'live' }, extras), 'connected'); // either UniFi key will do
-  const okm = all.find((c) => c.id === 'okta-mcp');
-  const on = { ...extras, servers: { ...extras.servers, okta: { ...extras.servers.okta, enabled: true } } };
-  assert.equal(connStatus(okm, { VIT_IDENTITY_PROVIDER: 'okta' }, extras), 'off');
-  assert.equal(connStatus(okm, { VIT_IDENTITY_PROVIDER: 'okta' }, on), 'on, keys missing');
-  assert.equal(connStatus(okm, { VIT_IDENTITY_PROVIDER: 'okta', OKTA_MCP_CLIENT_ID: 'c' }, on), 'on'); // private key optional (browser sign-in)
-  const fb = all.find((c) => c.id === 'firstbase-mcp');
-  assert.equal(connStatus(fb, {}, { servers: { firstbase: { ...extras.servers.firstbase, enabled: true } } }), 'needs URL/command');
   const text = statusLines(roles, { JAMF_CLIENT_SECRET: secret, JIRA_API_TOKEN: secret, AZURE_CLIENT_SECRET: secret }, extras).join('\n');
   assert.ok(!text.includes(secret));
   for (const r of roles) assert.ok(text.includes(r.name));
@@ -98,8 +90,7 @@ test('add your own MCP server: local command, for the roles you pick', () => {
   const again = addServer({ name: 'snipe-it', command: 'npx -y snipeit-mcp', roles: ['security'] }, { roles: res.roles, extras: res.extras });
   assert.ok(!again.roles.find((r) => r.id === 'assets').connections.some((c) => c.mcp === 'snipe-it'));
   assert.equal(again.roles.find((r) => r.id === 'security').connections.filter((c) => c.mcp === 'snipe-it').length, 1);
-  // can't overwrite one of the built-in list, and needs a role and a command or URL
-  assert.throws(() => addServer({ name: 'okta', command: 'x', roles: ['helpdesk'] }, { roles, extras }), /already on the list/);
+  // needs a role and a command or URL
   assert.throws(() => addServer({ name: 'x', command: 'x', roles: [] }, { roles, extras }), /role/);
   assert.throws(() => addServer({ name: 'x', roles: ['assets'] }, { roles, extras }), /command/);
 });
