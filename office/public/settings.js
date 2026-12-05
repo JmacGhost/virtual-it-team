@@ -118,15 +118,28 @@
       : a.problem ? dot(false, '', esc(a.problem)) : dot(a.keySet, 'Ready: the API key is set', 'The API key is not set yet: add VIT_AI_API_KEY under Keys');
   }
   const KEY_GROUPS = [
-    ['ai', 'AI sign-in', 'Lets the agents use Claude, OpenAI, Gemini or Azure OpenAI. Set the one for your AI engine.'],
+    ['ai', 'AI sign-in', ''],
     ['custom', 'Your keys', 'Keys you added, and the keys your own MCP servers use.'],
   ];
+  let aiMode = null;
   function renderKeys() {
     const row = (k) => `<tr><td><span class="k">${esc(k.key)}</span>${k.for ? `<div class="sub">${esc(k.for)}</div>` : ''}${k.help ? `<div class="sub" title="${esc(k.help)}">${esc(k.help.length > 140 ? k.help.slice(0, 137) + '…' : k.help)}</div>` : ''}</td><td>${k.set ? tag('ok', 'Set') : tag('warn', 'Not set')}</td>
       <td><input type="password" autocomplete="off" data-keyval="${esc(k.key)}" placeholder="Paste a new value" aria-label="New value for ${esc(k.key)}"></td>
       <td class="end"><button class="btn" data-key="${esc(k.key)}">Save key</button>${k.group === 'custom' ? ` <button class="btn danger" data-keyremove="${esc(k.key)}">Remove</button>` : ''}</td></tr>`;
+    // AI sign-in: only the one key the chosen AI engine needs (Claude: subscription token or API key)
+    const byKey = (k) => S.keys.find((x) => x.key === k) || { key: k, set: false, group: 'ai' };
+    const claude = S.ai.provider === 'claude';
+    if (claude && !aiMode) aiMode = byKey('CLAUDE_CODE_OAUTH_TOKEN').set ? 'token' : byKey('ANTHROPIC_API_KEY').set ? 'api' : 'token';
+    const aiKey = !claude ? 'VIT_AI_API_KEY' : aiMode === 'api' ? 'ANTHROPIC_API_KEY' : 'CLAUDE_CODE_OAUTH_TOKEN';
+    const aiAbout = !claude ? `Your ${nice(S.ai.provider)} API key. Change the engine under AI engine.`
+      : aiMode === 'api' ? 'An Anthropic API key from console.anthropic.com: billed per use.' : 'A token from your Claude Pro or Max subscription: run claude setup-token and paste what it prints.';
+    const other = claude && aiMode === 'token' && byKey('ANTHROPIC_API_KEY').set ? ' Note: an Anthropic API key is also saved, and Claude uses that one first. To stop that, switch to Anthropic API key above and press Save key with the box empty to clear it.' : '';
+    const aiPick = claude ? `<div class="body" style="padding-bottom:0"><label class="f" for="aiMode">How the agents sign in to Claude</label><select id="aiMode"><option value="token"${aiMode === 'token' ? ' selected' : ''}>Claude subscription token</option><option value="api"${aiMode === 'api' ? ' selected' : ''}>Anthropic API key</option></select></div>` : '';
     $('keyGroups').innerHTML = KEY_GROUPS.map(([g, title, about]) => {
-      const list = S.keys.filter((k) => (k.group || 'custom') === g);
+      const list = g === 'ai' ? [{ ...byKey(aiKey), for: '', help: '' }] : S.keys.filter((k) => (k.group || 'custom') === g);
+      if (g === 'ai') return `<div class="panel"><h3>${esc(title)} <span class="grow"></span>${list[0].set ? tag('ok', 'Set') : tag('warn', 'Not set')}</h3>${aiPick}
+        <div class="body"><p class="note">${esc(aiAbout + other)}</p></div>
+        <div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${row(list[0])}</tbody></table></div></div>`;
       if (!list.length && g !== 'custom') return '';
       const set = list.filter((k) => k.set).length;
       const rows = list.map(row).join('');
@@ -253,11 +266,14 @@
     if (rm) { if (confirmBox(`Remove ${rm.dataset.keyremove} and its value?`, rm)) post('key-remove', { key: rm.dataset.keyremove }); return; }
     const b = e.target.closest('button[data-key]'); if (!b) return;
     const input = document.querySelector(`input[data-keyval="${CSS.escape(b.dataset.key)}"]`);
-    if (!input.value) { toast('Paste the new value first.', true); return; }
+    const clearable = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'].includes(b.dataset.key);
+    if (!input.value && !clearable) { toast('Paste the new value first.', true); return; }
+    if (!input.value && !confirmBox(`Clear ${b.dataset.key}?`, b)) return;
     const j = await post('key', { key: b.dataset.key, value: input.value });
     input.value = '';
     if (j) { restartWhy.add(`${b.dataset.key} replaced`); showRestart(); }
   });
+  $('keyGroups').addEventListener('change', (e) => { if (e.target.id === 'aiMode') { aiMode = e.target.value; renderKeys(); } });
   $('addKey').addEventListener('click', async () => {
     const j = await post('key-add', { key: $('newKeyName').value, note: $('newKeyNote').value, value: $('newKeyVal').value });
     $('newKeyVal').value = '';
