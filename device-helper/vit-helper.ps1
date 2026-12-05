@@ -35,16 +35,22 @@ if ($r.ask) {
   $a = $r.ask
   $msg = "IT support ($($a.by)) wants to connect to your computer to help with ticket $($a.ticket).`n"
   if ($a.reason) { $msg += "`nWhy: $($a.reason)`n" }
-  $msg += "`nWhile connected (up to 30 minutes), IT support can run commands on your computer as you. You can end it at any time.`n`nAccept?"
+  $msg += "`nWhile connected (up to 30 minutes), IT support can run commands on your computer as you. You can end it at any time."
   # no answer in 10 minutes counts as decline (6 = Yes). A pop-up that can't be shown is not a decline.
-  # (a Windows Forms box with its own timer: WScript.Shell's Popup timeout isn't reliable from PowerShell)
+  # (our own small window with a timer: WScript.Shell's Popup timeout isn't reliable from PowerShell)
   try {
-    Add-Type -AssemblyName System.Windows.Forms
-    $form = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; Visible = $false; ShowInTaskbar = $false }
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $form = New-Object System.Windows.Forms.Form -Property @{ Text = 'IT support'; TopMost = $true; StartPosition = 'CenterScreen'; FormBorderStyle = 'FixedDialog'; MaximizeBox = $false; MinimizeBox = $false; AutoSize = $true; AutoSizeMode = 'GrowAndShrink'; Padding = 16 }
+    $panel = New-Object System.Windows.Forms.FlowLayoutPanel -Property @{ FlowDirection = 'TopDown'; AutoSize = $true }
+    $panel.Controls.Add((New-Object System.Windows.Forms.Label -Property @{ Text = $msg; AutoSize = $true; MaximumSize = New-Object System.Drawing.Size 460, 0 }))
+    $buttons = New-Object System.Windows.Forms.FlowLayoutPanel -Property @{ AutoSize = $true; Anchor = 'Right' }
+    $yes = New-Object System.Windows.Forms.Button -Property @{ Text = 'Accept'; DialogResult = 'Yes'; AutoSize = $true }
+    $no = New-Object System.Windows.Forms.Button -Property @{ Text = 'Decline'; DialogResult = 'No'; AutoSize = $true }
+    $buttons.Controls.AddRange(@($no, $yes)); $panel.Controls.Add($buttons); $form.Controls.Add($panel)
+    $form.AcceptButton = $yes; $form.CancelButton = $no
     $timer = New-Object System.Windows.Forms.Timer -Property @{ Interval = 600000 }
-    $timer.Add_Tick({ $timer.Stop(); $form.Close() }); $timer.Start()
-    $ans = [System.Windows.Forms.MessageBox]::Show($form, $msg, 'IT support', 'YesNo', 'Question')
-    $timer.Stop(); $form.Dispose()
+    $timer.Add_Tick({ $timer.Stop(); $form.DialogResult = 'No' }); $timer.Start()
+    $ans = $form.ShowDialog(); $timer.Stop(); $form.Dispose()
   } catch { Answer $a.id 'failed' $_.Exception.Message; exit 0 }
   if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { Answer $a.id 'decline'; exit 0 }
   if (-not (Answer $a.id 'accept')) { exit 0 }   # too late: the request expired while the pop-up was open
