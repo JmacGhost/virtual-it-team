@@ -112,6 +112,12 @@
         <td><div class="keys">${s.keys?.length ? s.keys.map((k) => tag(k.set ? 'ok' : 'warn', `${k.key} ${k.set ? 'set' : 'not set'}`)).join('') : '<span class="sub">None</span>'}</div></td>
         <td>${s.builtIn ? tag('ok', 'On') : `<label class="switch"><input type="checkbox" data-toggle="${esc(s.name)}"${s.enabled ? ' checked' : ''} aria-label="${esc(s.name)} on"><i></i></label>`}</td>
         <td class="end">${s.removable ? `<button class="btn danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</td></tr>`).join('');
+    const base = (S.devicePublicUrl || location.origin).replace(/\/+$/, '');
+    $('devMac').value = `curl -fsSL ${base}/device/install.sh -o /tmp/vit-install.sh && bash /tmp/vit-install.sh TOKEN company.com`;
+    $('devWin').value = `$t='TOKEN'; $d='company.com'; iex ((iwr -UseBasicParsing '${base}/device/install.ps1').Content)`;
+    $('deviceApp').textContent = S.deviceMacApp ? 'Signed Mac app ready' : 'No signed Mac app yet: Macs run the plain script';
+    $('deviceList').innerHTML = !(S.devices || []).length ? '<tr><td colspan="3" class="sub">No devices yet. They show here a minute after the helper is installed.</td></tr>'
+      : S.devices.map((d) => `<tr><td><b>${esc(d.name)}</b> ${tag('info', d.platform === 'mac' ? 'Mac' : 'Windows')}</td><td>${esc(d.user || '-')}</td><td>${d.last_seen ? esc(new Date(d.last_seen).toLocaleString()) : '-'}</td></tr>`).join('');
     $('deviceEnrol').textContent = S.deviceEnrolSet ? 'Enrolment token set' : 'Enrolment off: set VIT_DEVICE_ENROL_TOKEN under Keys';
     $('fixList').innerHTML = (S.deviceFixes || []).map((f) => `
       <tr><td><b>${esc(f.name)}</b><span class="where">${esc(f.what)}</span></td>
@@ -308,6 +314,7 @@
   $('serverList').addEventListener('change', (e) => {
     const t = e.target.closest('input[data-toggle]'); if (t) post('server-enabled', { name: t.dataset.toggle, enabled: t.checked });
   });
+  document.querySelectorAll('button[data-copy]').forEach((b) => b.addEventListener('click', () => { navigator.clipboard?.writeText($(b.dataset.copy).value); toast('Copied'); }));
   $('fixList').addEventListener('change', (e) => {
     const t = e.target.closest('input[data-fix]'); if (t) post('device-fix', { id: t.dataset.fix, enabled: t.checked });
   });

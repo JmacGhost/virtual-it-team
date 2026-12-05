@@ -204,7 +204,8 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const info = keyInfo();
       const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
-      return { agents, servers, rules, ai, keys, roles, deviceFixes: Object.entries(readJson(files.deviceFixes).fixes || {}).map(([id, f]) => ({ id, name: f.name, what: f.what, platforms: f.platforms || [], enabled: !!f.enabled })), deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
+      return { agents, servers, rules, ai, keys, roles, deviceFixes: Object.entries(readJson(files.deviceFixes).fixes || {}).map(([id, f]) => ({ id, name: f.name, what: f.what, platforms: f.platforms || [], enabled: !!f.enabled })), deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
+        devices: Object.values(readJson(p('data/devices.json')).devices || {}).map((d) => ({ name: d.name, user: d.user, platform: d.platform, last_seen: d.last_seen, version: d.helper_version })), teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
     },
 
     saveAgent(name, { description, model, effort, body }, by) {

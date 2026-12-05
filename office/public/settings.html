@@ -72,6 +72,7 @@ main > section{scroll-margin-top:400px} /* #keys in the address must not scroll 
 .panel > h3 small{font-weight:400;color:var(--muted);font-size:13.5px}
 .body{padding:18px 22px}
 .note{color:var(--muted);font-size:14px;margin:0 0 6px;max-width:90ch}
+.devline{display:flex;gap:8px;margin-bottom:10px}.devline input{flex:1;font:13px var(--mono, ui-monospace, monospace)}
 .accent{border-left:3px solid var(--blue)}
 
 /* chips, like Shadow Manager's tags */
@@ -339,6 +340,19 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
           <div class="body">
             <p class="note">The only things agents can run on a person's laptop through the device helper (the <b>devices</b> server: Editor level under Access). The person is asked before every run, and each run is written on its ticket. Install it with your MDM: see DEVICE-HELPER.md.</p>
             <div class="wrap"><table class="srv"><thead><tr><th>Fix</th><th>Works on</th><th>On</th></tr></thead><tbody id="fixList"></tbody></table></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Install the device helper<span class="grow"></span><small id="deviceApp"></small></h3>
+          <div class="body">
+            <p class="note">Push one of these with your MDM. Put your enrolment token (Keys) in place of <b>TOKEN</b> and your email domain in place of <b>company.com</b>.</p>
+            <label class="f" for="devMac">Mac (Jamf or any MDM, runs as root)</label>
+            <div class="devline"><input id="devMac" readonly spellcheck="false"><button class="btn" data-copy="devMac">Copy</button></div>
+            <label class="f" for="devWin">Windows (Intune platform script, runs as SYSTEM, 64-bit)</label>
+            <div class="devline"><input id="devWin" readonly spellcheck="false"><button class="btn" data-copy="devWin">Copy</button></div>
+            <label class="f">Enrolled devices</label>
+            <div class="wrap"><table class="srv"><thead><tr><th>Device</th><th>Person</th><th>Last check-in</th></tr></thead><tbody id="deviceList"></tbody></table></div>
+            <p class="note" style="margin-top:12px">Macs: also upload the <a id="devProfile" href="/device/macos-login-item.mobileconfig" download>login item profile</a> as a configuration profile, so the helper shows as "IT Support Helper" and can't be switched off.</p>
           </div>
         </div>
         <div class="panel accent">

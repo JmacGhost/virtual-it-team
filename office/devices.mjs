@@ -30,6 +30,11 @@ export async function handleDevice(req, res, url) {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
     return res.end(installer(kind, base));
   }
+  // the Mac login item profile for Jamf (no secrets in it)
+  if (url.pathname === '/device/macos-login-item.mobileconfig' && req.method === 'GET') {
+    res.writeHead(200, { 'content-type': 'application/x-apple-aspen-config', 'content-disposition': 'attachment; filename="it-support-helper-login-item.mobileconfig"' });
+    return fs.createReadStream(path.join(root, 'device-helper', 'mdm', 'macos-login-item.mobileconfig')).pipe(res);
+  }
   // the signed Mac app, built and notarised on a Mac with device-helper/mac-app/build.sh
   if (url.pathname === '/device/IT-Support-Helper.zip' && req.method === 'GET') {
     const f = path.join(root, 'device-helper', 'dist', 'IT-Support-Helper.zip');
