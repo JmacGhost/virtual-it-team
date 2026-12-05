@@ -261,13 +261,13 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
           <h3>Levels<span class="grow"></span><span class="tag">None</span><span class="tag info">Viewer: reads</span><span class="tag warn">Editor: reads and updates</span><span class="tag lead">Lead: every listed tool</span></h3>
           <div class="wrap"><table class="access" id="accessTable"></table></div>
         </div>
-        <p class="note">Built-in tools follow each role's own list. Servers that are switched off are faded.</p>
+        <p class="note">Each MCP server you add under Tools shows here. Servers that are switched off are faded.</p>
       </section>
 
       <section id="mcp" role="tabpanel" hidden>
-        <div class="head"><div><h2>Tools</h2><p>The vendor MCP servers the agents can reach. Switching one off takes its tools away from every agent.</p></div><div class="meta" id="mcpMeta"></div></div>
+        <div class="head"><div><h2>Tools</h2><p>The MCP servers you add for the agents. After adding one, set who can use it under Access. Switching one off takes its tools away from every agent.</p></div><div class="meta" id="mcpMeta"></div></div>
         <div class="panel">
-          <h3>MCP servers</h3>
+          <h3>Your MCP servers</h3>
           <div class="wrap"><table class="srv"><thead><tr><th>Server</th><th>Keys</th><th>On</th><th><span class="sr">Remove</span></th></tr></thead><tbody id="serverList"></tbody></table></div>
         </div>
         <div class="panel accent">

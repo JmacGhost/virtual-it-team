@@ -53,7 +53,7 @@
     $('meta-ai').textContent = aiBad ? '!' : '';
     const unset = S.keys.filter((k) => !k.set).length;
     $('meta-keys').textContent = '';
-    $('mcpMeta').innerHTML = `${on.length} of ${vendor.length} vendor servers on${missing.length ? `<br>${missing.length} missing a key` : ''}`;
+    $('mcpMeta').innerHTML = `${on.length} of ${vendor.length} on${missing.length ? `<br>${missing.length} missing a key` : ''}`;
     $('keysMeta').innerHTML = `${S.keys.length - unset} set<br>${unset} not set`;
     const busy = S.busy || [];
     $('teamStatus').textContent = busy.length ? `${busy.map(nice).join(', ')} working` : `${S.agents.length} agents, team idle`;
@@ -75,7 +75,8 @@
     $('roleToolsSum').textContent = `Tools this agent can use (${a.tools ? a.tools.split(',').length : 0})`;
   }
   function renderServers() {
-    $('serverList').innerHTML = S.servers.map((s) => `
+    const mine = S.servers.filter((s) => !s.builtIn);
+    $('serverList').innerHTML = !mine.length ? '<tr><td colspan="4" class="sub">No MCP servers yet. Add your own below.</td></tr>' : mine.map((s) => `
       <tr><td><b>${esc(s.name)}</b> ${s.builtIn ? tag('info', 'Built in') : ''}
           <span class="where">${s.builtIn ? 'Part of the team. Always on.' : esc(s.vendor)}${s.where ? `, ${esc(s.where)}` : ''}${s.auth ? `, ${esc(s.auth)}` : ''}</span></td>
         <td><div class="keys">${s.keys?.length ? s.keys.map((k) => tag(k.set ? 'ok' : 'warn', `${k.key} ${k.set ? 'set' : 'not set'}`)).join('') : '<span class="sub">None</span>'}</div></td>
@@ -87,6 +88,7 @@
   const LEVEL = { none: 'None', viewer: 'Viewer', editor: 'Editor', lead: 'Lead' };
   function renderAccess() {
     const servers = S.servers.filter((s) => !s.builtIn);
+    if (!servers.length) { $('accessTable').innerHTML = '<tbody><tr><td class="sub" style="text-align:left">No MCP servers yet. Add one under Tools and it shows here, so you can give each agent None, Viewer, Editor or Lead.</td></tr></tbody>'; return; }
     const head = `<tr><th scope="col"><span class="sr">Agent</span></th>${servers.map((s) => `<th scope="col" class="${s.enabled ? '' : 'off'}">${esc(s.name)}</th>`).join('')}</tr>`;
     const rows = S.agents.map((a) => `<tr><th scope="row">${esc(nice(a.name))}</th>${servers.map((s) => {
       const lvl = s.access[a.name] || 'none';
