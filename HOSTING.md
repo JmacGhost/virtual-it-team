@@ -119,6 +119,14 @@ then `sudo systemctl restart caddy`.
   logins. Keys are write-only, every save is backed up to `data/settings-backups/` and logged on a
   "Settings change log" change record. In Docker, mount `./claude-config` and `./CLAUDE.md` so role and
   rule edits survive a rebuild.
+- **Sign-in with your identity provider** (⚙️ Settings > Sign-in): switch on Google, GitHub, Okta, Auth0,
+  JumpCloud, Microsoft Entra or any OpenID Connect provider, several at once, plus Local accounts. Give
+  each provider the redirect address the page shows (`https://<office>/auth/callback/<provider>`), map
+  their groups to senior IT (office + Settings), IT (office) or User (the Ask IT portal at `/portal`),
+  then set "Ask everyone to sign in" to On. The page won't save a setup that leaves no senior IT way in.
+  With it on, Settings follows the signed-in role, so remove `basic_auth` from the Caddyfile to avoid
+  two logins. Locked out: `VIT_OFFICE_LOGIN=off` in `.env` and restart. Setup is in `data/sso.json`;
+  client secrets only in `.env` (`VIT_SSO_<PROVIDER>_CLIENT_SECRET`).
 - No SSH from the internet: use Session Manager, or limit port 22 to your IP.
 - Keep the VM patched: `sudo unattended-upgrades` is on by default on Ubuntu.
 

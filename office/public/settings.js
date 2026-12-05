@@ -41,7 +41,7 @@
   const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
-  const TITLES = { roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', keys: 'Keys' };
+  const TITLES = { roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'Keys' };
   function renderRail() {
     const vendor = S.servers.filter((s) => !s.builtIn), on = vendor.filter((s) => s.enabled);
     const missing = on.filter((s) => s.keys?.some((k) => !k.set));
@@ -140,13 +140,61 @@
     }).join('');
   }
 
+  // ── Sign-in: provider cards (like an identity provider page), one editor at a time, and groups → roles
+  const ROLE_NAME = { 'senior-it': 'Senior IT: office and Settings', it: 'IT: the office', user: 'User: Ask IT portal', none: 'No access' };
+  const ICON = { google: 'G', github: 'GH', okta: 'O', auth0: 'A0', jumpcloud: 'JC', entra: 'E', oidc: 'ID', local: 'L' };
+  let ssoOpen = null, roleRows = null;
+  function renderSso() {
+    const o = S.sso; if (!o) return;
+    $('ssoOn').value = String(o.on); $('ssoLocal').value = String(o.local.enabled);
+    $('ssoUrl').value = o.publicUrl; $('ssoHours').value = o.sessionHours;
+    $('ssoStatus').innerHTML = o.override ? dot(o.active, `On: VIT_OFFICE_LOGIN=${esc(o.override)} in .env`, `Off: VIT_OFFICE_LOGIN=${esc(o.override)} in .env`) : dot(o.active, 'On: the office asks everyone to sign in', 'Off');
+    const on = o.providers.filter((p) => p.enabled);
+    $('ssoMeta').innerHTML = `${on.length} provider${on.length === 1 ? '' : 's'} on<br>${o.local.accounts.length} Local account${o.local.accounts.length === 1 ? '' : 's'}`;
+    $('meta-signin').textContent = '';
+    const card = (id, name, ok, enabled) => `<div class="sso-card${ssoOpen === id ? ' sel' : ''}"><span class="ico" aria-hidden="true">${esc(ICON[id] || '?')}</span><b>${esc(name)}</b>
+      ${ok ? tag(enabled ? 'ok' : 'info', enabled ? 'On' : 'Configured, off') : tag('warn', 'Not configured')}
+      <button class="btn" data-sso="${esc(id)}">${ok ? 'Modify' : 'Configure'}</button></div>`;
+    $('ssoCards').innerHTML = o.providers.map((p) => card(p.id, p.name, p.configured, p.enabled)).join('') + card('local', 'Local', o.local.accounts.length > 0, o.local.enabled);
+    renderSsoEdit();
+    if (!roleRows) roleRows = o.roleMap.map((r) => ({ ...r }));
+    $('ssoRoleRows').innerHTML = roleRows.length ? roleRows.map((r, i) => `<tr><td><input data-rg="${i}" value="${esc(r.group)}" placeholder="it-senior" aria-label="Group"></td>
+      <td><select data-rr="${i}" aria-label="Role">${o.roles.map((x) => `<option value="${esc(x)}"${x === r.role ? ' selected' : ''}>${esc(ROLE_NAME[x])}</option>`).join('')}</select></td>
+      <td class="end"><button class="btn danger" data-rdel="${i}">Remove</button></td></tr>`).join('') : '<tr><td colspan="3" class="sub">No groups yet.</td></tr>';
+    $('ssoDefault').innerHTML = ['user', 'it', 'senior-it', 'none'].map((x) => `<option value="${esc(x)}"${x === o.defaultRole ? ' selected' : ''}>${esc(ROLE_NAME[x])}</option>`).join('');
+  }
+  function renderSsoEdit() {
+    const box = $('ssoEdit'), o = S.sso;
+    box.hidden = !ssoOpen;
+    if (!ssoOpen) return;
+    const base = (o.publicUrl || location.origin).replace(/\/+$/, '');
+    if (ssoOpen === 'local') {
+      box.innerHTML = `<h3>Local accounts<span class="grow"></span><button class="btn" data-ssoclose>Close</button></h3><div class="body">
+        <p class="note">User names and passwords kept by the office itself (only a scrypt hash is saved). Keep one senior IT account here as a way back in.</p>
+        ${o.local.accounts.length ? `<div class="wrap"><table><thead><tr><th>User</th><th>Role</th><th><span class="sr">Remove</span></th></tr></thead><tbody>${o.local.accounts.map((a) => `<tr><td>${esc(a.user)}</td><td>${esc(ROLE_NAME[a.role] || a.role)}</td><td class="end"><button class="btn danger" data-localdel="${esc(a.user)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="note">No Local accounts yet.</p>'}
+        <div class="grid2"><div><label class="f" for="locUser">User name</label><input id="locUser" autocomplete="off" /></div>
+        <div><label class="f" for="locRole">Role</label><select id="locRole">${o.roles.map((x) => `<option value="${esc(x)}">${esc(ROLE_NAME[x])}</option>`).join('')}</select></div></div>
+        <label class="f" for="locPw">Password (12 characters or more; saving the same user name again changes it)</label><input id="locPw" type="password" autocomplete="new-password" />
+        <div class="actions"><button class="btn primary" id="locAdd">Save account</button></div></div>`;
+      return;
+    }
+    const p = o.providers.find((x) => x.id === ssoOpen);
+    box.innerHTML = `<h3>${esc(p.name)}<span class="grow"></span><button class="btn" data-ssoclose>Close</button></h3><div class="body">
+      <p class="note">${esc(p.help)}</p>
+      <label class="f">Redirect (callback) address to give the provider</label><p class="callback">${esc(base + p.callback)}</p>
+      ${p.fields.map((f) => `<label class="f" for="ssof-${esc(f.key)}">${esc(f.label)}</label><input id="ssof-${esc(f.key)}" data-ssofield="${esc(f.key)}" value="${esc(f.value)}" autocomplete="off" spellcheck="false" />`).join('')}
+      <label class="f" for="ssoSecret">Client secret ${p.secretSet ? tag('ok', 'Set') : tag('warn', 'Not set')} Saved in .env as ${esc(p.secretKey)}, never shown again.</label>
+      <input id="ssoSecret" type="password" autocomplete="off" placeholder="${p.secretSet ? 'Leave empty to keep it' : 'Paste the client secret'}" />
+      <div class="actions"><div class="left checks"><label><input type="checkbox" id="ssoEnabled"${p.enabled ? ' checked' : ''}> Switched on (shows on the sign-in page)</label></div><button class="btn primary" id="ssoProvSave">Save ${esc(p.name)}</button></div></div>`;
+  }
+
   async function load(first = true) {
     const r = await fetch('/api/settings', { cache: 'no-store' });
     const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
     if (!r.ok || j.error) { $('loadMsg').textContent = j.error || `Could not load settings (HTTP ${r.status}).`; return; }
     S = j;
     $('loadMsg').hidden = true;
-    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderKeys(); renderRail();
+    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderSso(); renderKeys(); renderRail();
     // the address names a section (#keys); the browser would jump to it, under the top bar
     if (first) { $('rulesText').value = S.teamRules; requestAnimationFrame(() => setTimeout(() => window.scrollTo(0, 0), 30)); }
   }
@@ -218,6 +266,25 @@
     $('newKeyVal').value = '';
     if (j) { $('newKeyName').value = ''; $('newKeyNote').value = ''; restartWhy.add('new key added'); showRestart(); }
   });
+  $('ssoCards').addEventListener('click', (e) => { const b = e.target.closest('button[data-sso]'); if (!b) return; ssoOpen = b.dataset.sso; renderSso(); $('ssoEdit').scrollIntoView({ block: 'nearest' }); });
+  $('ssoEdit').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-ssoclose]')) { ssoOpen = null; renderSso(); return; }
+    const del = e.target.closest('button[data-localdel]');
+    if (del) { if (confirmBox(`Remove ${del.dataset.localdel}?`, del)) post('sso-local-remove', { user: del.dataset.localdel }); return; }
+    if (e.target.id === 'locAdd') { const j = await post('sso-local-add', { user: $('locUser').value, role: $('locRole').value, password: $('locPw').value }); $('locPw').value = ''; if (j) $('locUser').value = ''; return; }
+    if (e.target.id === 'ssoProvSave') {
+      const body = { id: ssoOpen, enabled: $('ssoEnabled').checked, secret: $('ssoSecret').value };
+      for (const i of document.querySelectorAll('#ssoEdit [data-ssofield]')) body[i.dataset.ssofield] = i.value;
+      await post('sso-provider', body);
+    }
+  });
+  $('ssoLoginSave').addEventListener('click', () => post('sso-login', { on: $('ssoOn').value === 'true', localEnabled: $('ssoLocal').value === 'true', publicUrl: $('ssoUrl').value, sessionHours: $('ssoHours').value }));
+  $('ssoRoleRows').addEventListener('input', (e) => { const i = e.target.dataset.rg ?? e.target.dataset.rr; if (i === undefined) return; roleRows[i][e.target.dataset.rg !== undefined ? 'group' : 'role'] = e.target.value; });
+  $('ssoRoleRows').addEventListener('change', (e) => { if (e.target.dataset.rr !== undefined) roleRows[e.target.dataset.rr].role = e.target.value; });
+  $('ssoRoleRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-rdel]'); if (b) { roleRows.splice(Number(b.dataset.rdel), 1); renderSso(); } });
+  $('ssoRoleAdd').addEventListener('click', () => { roleRows.push({ group: '', role: 'it' }); renderSso(); });
+  $('ssoRolesSave').addEventListener('click', async () => { const j = await post('sso-roles', { roleMap: roleRows, defaultRole: $('ssoDefault').value }); if (j) { roleRows = null; renderSso(); } });
+
   $('restartBtn').addEventListener('click', async () => {
     const j = await post('restart', {});
     if (j?.ok) { $('restartBanner').hidden = true; restartWhy = new Set(); setTimeout(() => location.reload(), 30000); }
