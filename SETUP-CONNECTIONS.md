@@ -40,6 +40,12 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
    - **Update feeds** need nothing: Apple releases come from the MacAdmins SOFA feed, plus Microsoft, Jamf, Okta,
      Kandji and MacAdmins blogs. Add or remove feeds in `config/update-feeds.json`.
    - Put the Entra group ids in `config/m365-group-mapping.json`.
+   - **Microsoft (Entra groups) MCP server** (built in, off until you switch it on): lets the Access Manager create groups and
+     add or remove people in your real Entra, each only after senior IT approved that exact change. It has its own keys, so the
+     rest of the team can stay simulated. Make an Entra app for it with the application permissions **Group.Create**,
+     **GroupMember.ReadWrite.All** and **User.Read.All**, grant admin consent, put `MS_TENANT_ID`, `MS_CLIENT_ID` and
+     `MS_CLIENT_SECRET` in Settings > Keys, and switch on **microsoft** in Settings > Tools. Microsoft doesn't know about
+     approvals, so keep the secret private: anyone who has it can change group members directly.
    - **Microsoft 365 MCP server** (built in, read-only): switched on automatically when you pick Microsoft. Sign in once
      with an admin account: `npx -y @softeria/ms-365-mcp-server@0.196.0 --org-mode --read-only --login`.
 

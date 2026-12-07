@@ -65,7 +65,10 @@
         "JAMF_MODE": "${JAMF_MODE:-mock}",
         "JAMF_URL": "${JAMF_URL:-}",
         "JAMF_CLIENT_ID": "${JAMF_CLIENT_ID:-}",
-        "JAMF_CLIENT_SECRET": "${JAMF_CLIENT_SECRET:-}"
+        "JAMF_CLIENT_SECRET": "${JAMF_CLIENT_SECRET:-}",
+        "MS_TENANT_ID": "${MS_TENANT_ID:-}",
+        "MS_CLIENT_ID": "${MS_CLIENT_ID:-}",
+        "MS_CLIENT_SECRET": "${MS_CLIENT_SECRET:-}"
       }
     },
     "ms365": {
