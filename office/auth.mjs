@@ -91,7 +91,19 @@ export function createAuth({ root, env: envOverride = null, now = () => Date.now
     const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (req.socket?.encrypted ? 'https' : 'http');
     return `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`;
   }
-  function user(req) { return unsign(cookies(req).vit_session); }
+  // A signed cookie is only good while what it stands for still exists: a Local account that was removed, or had its
+  // password or role changed, and a provider that was switched off, sign the person out at their next click.
+  const pwTag = (hash) => crypto.createHash('sha256').update(String(hash)).digest('base64url').slice(0, 12);
+  function user(req) {
+    const s = unsign(cookies(req).vit_session);
+    if (!s) return null;
+    const c = config();
+    if (s.provider === 'local') {
+      const a = c.local?.enabled !== false && (c.local?.accounts || []).find((x) => `local:${x.user}` === s.sub);
+      return a && a.role === s.role && pwTag(a.hash) === s.pw ? s : null;
+    }
+    return c.providers?.[s.provider]?.enabled ? s : null;
+  }
 
   // the person's role: the highest role any of their groups (or their email / domain) maps to
   function roleFor({ email = '', groups = [] }, c = config()) {
@@ -201,7 +213,7 @@ export function createAuth({ root, env: envOverride = null, now = () => Date.now
     if (!a || !checkPassword(String(password || ''), a.hash)) { t.n++; tries.set(ip, t); throw new Error('Wrong user name or password'); }
     tries.delete(ip);
     const hours = Number(c.sessionHours) || 12;
-    return { cookies: [cookie(req, 'vit_session', sign({ sub: `local:${a.user}`, name: a.user, email: a.user, role: a.role, provider: 'local', exp: now() + hours * 3600e3 }), hours * 3600)] };
+    return { cookies: [cookie(req, 'vit_session', sign({ sub: `local:${a.user}`, name: a.user, email: a.user, role: a.role, provider: 'local', pw: pwTag(a.hash), exp: now() + hours * 3600e3 }), hours * 3600)] };
   }
   const logout = (req) => [cookie(req, 'vit_session', '', 0)];
 

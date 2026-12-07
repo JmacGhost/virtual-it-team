@@ -76,8 +76,9 @@ Add each system the team should reach with **Add your own MCP server**:
 3. Which roles get it.
 4. The key it needs, if any. It's saved straight into Keys.
 
-A new server gives its agents **no tools** until you allow them in Access, so nothing can change by
-accident. Switch a server off here to take its tools away from everyone at once.
+A new server gives its agents **no tools** until you choose them, so nothing can change by accident.
+The list opens when you add the server (later: **Choose tools**). Tools that only read are suggested for
+Viewer; give the ones that change things to Editor or Lead, or to nobody. Then set who can use it in Access. Switch a server off here to take its tools away from everyone at once.
 
 ### 5. Access
 A table of **agents × your MCP servers**. Give each agent a level per server:
@@ -90,8 +91,8 @@ A table of **agents × your MCP servers**. Give each agent a level per server:
 | **Lead** | Every tool the server lists |
 
 A change saves at once and applies from the agent's next run. Start everyone at Viewer and raise
-only who needs it. For which tool names belong to each level, see `config/extra-mcp-servers.json`
-or run `npm run access` in Terminal.
+only who needs it. Which tools belong to each level is set under
+**Tools > Choose tools**.
 
 ### 6. Chat (optional)
 Where people ask IT for help. No MCP server is needed: chat is built into the team.

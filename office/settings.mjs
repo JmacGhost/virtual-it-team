@@ -9,8 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
-import { readEnv, updateEnv, addServer, loadConnections } from '../scripts/connect.mjs';
-import { agentAccess, setAccess, LEVELS } from '../scripts/access-levels.mjs';
+import { readEnv, updateEnv, addServer, loadConnections, listTools, pickReadOnly } from '../scripts/connect.mjs';
+import { agentAccess, setAccess, toolsForLevel, LEVELS } from '../scripts/access-levels.mjs';
 import { PROVIDERS, providerConfig, parseAgent } from '../scripts/agent-runner.mjs';
 import { PROVIDERS as SSO, FIELD_LABELS, ROLES as SSO_ROLES, secretKey, cleanProvider, cleanRoleMap, hashPassword } from './auth.mjs';
 
@@ -27,15 +27,15 @@ export const RULES = [
   { key: 'VIT_COMPANY_DOMAIN', label: 'Company email domain', type: 'text', group: 'Company' },
   { key: 'VIT_NAME_PREFIX', label: 'Name prefix for apps and groups', type: 'text', group: 'Company' },
   { key: 'SECURITY_NOTIFY_MIN_SEVERITY', label: 'Lowest security alert severity that notifies', type: 'select', options: ['low', 'medium', 'high', 'critical'], group: 'Security' },
-  { key: 'VIT_LISTEN_MAX_PARALLEL', label: 'Agents working at the same time', type: 'number', group: 'Schedule' },
+  { key: 'VIT_LISTEN_MAX_PARALLEL', label: 'Agents working at the same time', type: 'number', min: 1, group: 'Schedule' },
   { key: 'VIT_JOB_TIMEOUT_MIN', label: 'Stop an agent’s job after (minutes, 0 = no limit)', type: 'number', group: 'Schedule' },
   { key: 'VIT_JOB_MAX_USD', label: 'Most one job may spend (US dollars, 0 = no limit, Claude only)', type: 'number', group: 'Schedule' },
   { key: 'VIT_ASSET_REVIEW_EVERY_HOURS', label: 'Asset review every (hours, 0 = off)', type: 'number', group: 'Schedule' },
   { key: 'VIT_ENDPOINT_REVIEW_EVERY_HOURS', label: 'Endpoint review every (hours, 0 = off)', type: 'number', group: 'Schedule' },
   { key: 'VIT_NETWORK_REVIEW_EVERY_HOURS', label: 'Network review every (hours, 0 = off)', type: 'number', group: 'Schedule' },
   { key: 'VIT_SECURITY_REVIEW_EVERY_HOURS', label: 'Security review every (hours, 0 = off)', type: 'number', group: 'Schedule' },
-  { key: 'VIT_LISTEN_INTERVAL_SEC', label: 'Check for new work every (seconds)', type: 'number', group: 'Schedule', restart: true },
-  { key: 'VIT_WORKFLOW_EVERY_MIN', label: 'Move workflows along every (minutes)', type: 'number', group: 'Schedule', restart: true },
+  { key: 'VIT_LISTEN_INTERVAL_SEC', label: 'Check for new work every (seconds)', type: 'number', min: 5, group: 'Schedule', restart: true },
+  { key: 'VIT_WORKFLOW_EVERY_MIN', label: 'Move workflows along every (minutes)', type: 'number', min: 1, group: 'Schedule', restart: true },
   { key: 'VIT_SUPERVISE_EVERY_MIN', label: 'Help Desk Lead reviews the desk every (minutes)', type: 'number', group: 'Schedule', restart: true },
   { key: 'VIT_SUPERVISE_FULL_EVERY_HOURS', label: 'Help Desk Lead checks every open ticket every (hours, 0 = off)', type: 'number', group: 'Schedule' },
 ];
@@ -180,6 +180,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
 
   return {
     files,
+    customRoles: () => agentNames().map((name) => ({ name, ...parseAgent(read(path.join(files.agents, `${name}.md`))).meta })).filter((m) => String(m.custom) === 'true').map((m) => ({ name: m.name, title: m.title || '', description: m.description || '' })),
     view() {
       const e = env();
       const extras = readJson(files.extras).servers || {};
@@ -269,7 +270,8 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const note = setAccess(x, server, agent, level, agentNames());
       write(files.extras, JSON.stringify(x, null, 2) + '\n');
       const r = done(by, 'access', `${agent} → ${level} on ${server}`);
-      return { ...r, note };
+      const none = level !== 'none' && !toolsForLevel(x.servers[server], level).length;
+      return { ...r, note: none ? `${agent} still has no tools on ${server}: choose them under Tools > ${server} > Choose tools.` : note };
     },
 
     addServer(a, by) {
@@ -281,7 +283,37 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       write(files.connections, JSON.stringify({ ...readJson(files.connections), roles: res.roles }, null, 2) + '\n');
       if (Object.keys(res.envUpdates).length) writeEnv(res.envUpdates);
       const r = done(by, 'mcp', `added the ${res.name} MCP server for ${(a.roles || []).join(', ')}${keys.length ? ` (keys: ${keys.map((k) => k.key).join(', ')})` : ''}`);
-      return { ...r, name: res.name, note: 'Its agents get no tools until you list the read-only ones: run npm run connect -- --tools ' + res.name + ' on the server, or set them in config/extra-mcp-servers.json.' };
+      return { ...r, name: res.name, note: 'Its agents get no tools until you choose them: Tools > ' + res.name + ' > Choose tools.' };
+    },
+
+    // ask the server itself what it can do, with the level each tool has now (or a safe suggestion the first time)
+    async serverTools(name) {
+      const s = readJson(files.extras).servers?.[name];
+      if (!s) throw new Error(`No MCP server called ${name}`);
+      let found;
+      try { found = await listTools(s, env(), { cwd: root }); }
+      catch (e) { throw new Error(`${name} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key${s.auth && /oauth|sso/i.test(s.auth) ? '; it also needs a browser sign-in first' : ''}.`); }
+      const now = s.access ? (s.tools || {}) : { viewer: s.allow || [] };
+      const chosen = LEVELS.some((l) => now[l] === '*' || (now[l] || []).length);
+      const safe = pickReadOnly(found);
+      const level = (t) => (chosen ? LEVELS.find((l) => now[l] === '*' || (now[l] || []).includes(t.name)) || 'none' : safe.includes(t.name) ? 'viewer' : 'none');
+      return { ok: true, name, suggested: !chosen, tools: found.map((t) => ({ name: t.name, description: String(t.description || '').slice(0, 200), level: level(t), reads: safe.includes(t.name) })) };
+    },
+    // tools: { toolName: 'viewer' | 'editor' | 'lead' | 'none' }, the lowest level that gets the tool
+    setServerTools(name, tools, by) {
+      const x = readJson(files.extras);
+      const s = x.servers?.[name];
+      if (!s) throw new Error(`No MCP server called ${name}`);
+      const out = { viewer: [], editor: [], lead: [] };
+      for (const [t, l] of Object.entries(tools || {})) {
+        if (!/^[\w.:/-]{1,128}$/.test(t)) throw new Error(`Odd tool name: ${t.slice(0, 40)}`);
+        if (l !== 'none' && !LEVELS.includes(l)) throw new Error(`Level must be ${LEVELS.join(', ')} or none`);
+        if (l !== 'none') out[l].push(t);
+      }
+      if (!s.access) { s.access = agentAccess(s); delete s.agents; delete s.allow; }
+      s.tools = out;
+      write(files.extras, JSON.stringify(x, null, 2) + '\n');
+      return done(by, 'mcp', `${name} tools: ${LEVELS.map((l) => `${l} ${out[l].length}`).join(', ')}`);
     },
 
     removeServer(name, by) {
@@ -304,6 +336,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (r.type === 'bool') v = v === 'true' || v === 'on' ? 'true' : 'false';
       if (r.type === 'select' && !r.options.includes(v)) throw new Error(`${r.label}: pick one of ${r.options.join(', ')}`);
       if (r.type === 'number' && !/^\d{1,6}$/.test(v)) throw new Error(`${r.label} must be a whole number`);
+      if (r.min && Number(v) < r.min) throw new Error(`${r.label}: ${r.min} or more`);
       if (v.length > 200 || /[\n\r]/.test(v)) throw new Error('That value is too long');
       writeEnv({ [key]: v });
       return done(by, 'rule', `${key} = ${v}`, { installAgents: key === 'VIT_IDENTITY_PROVIDER', restart: !!r.restart });
@@ -419,7 +452,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const v = String(value ?? '');
       if (v.length > 8000 || /[\n\r]/.test(v)) throw new Error('Paste the key on one line');
       writeEnv({ [key]: v });
-      return done(by, 'key', `${v ? 'replaced' : 'cleared'} ${key}`, { installAgents: false });
+      return done(by, 'key', `${v ? 'replaced' : 'cleared'} ${key}`, { installAgents: false, restart: true });
     },
 
     // a key of your own, for something the list doesn't know yet: name and note in config/custom-keys.json, value in .env
@@ -437,18 +470,19 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       fs.mkdirSync(path.dirname(files.customKeys), { recursive: true });
       fs.writeFileSync(files.customKeys, JSON.stringify(all, null, 2) + '\n');
       writeEnv({ [key]: v });
-      return done(by, 'key', `added the key ${key}${all.keys[key].note ? ` (${all.keys[key].note})` : ''}`, { installAgents: false });
+      return done(by, 'key', `added the key ${key}${all.keys[key].note ? ` (${all.keys[key].note})` : ''}`, { installAgents: false, restart: true });
     },
 
-    // only a key added on this page can be removed: its name goes from config/custom-keys.json and its line from .env
+    // only a key added on this page can be removed: its name goes from config/custom-keys.json and its value from .env
     removeKey(key, by) {
       key = String(key || '').toUpperCase();
       const all = readJson(files.customKeys);
       if (!all.keys?.[key]) throw new Error(`${key} wasn't added here, so it can't be removed. You can replace its value.`);
       delete all.keys[key];
       fs.writeFileSync(files.customKeys, JSON.stringify(all, null, 2) + '\n');
-      write(files.env, read(files.env).split('\n').filter((l) => !l.match(/^\s*([A-Z][A-Z0-9_]*)=/) || l.match(/^\s*([A-Z][A-Z0-9_]*)=/)[1] !== key).join('\n'));
-      return done(by, 'key', `removed the key ${key}`, { installAgents: false });
+      // emptied, not deleted: a Docker container keeps the values it was created with, and only an empty line clears one at a restart
+      writeEnv({ [key]: '' });
+      return done(by, 'key', `removed the key ${key}`, { installAgents: false, restart: true });
     },
   };
 }

@@ -330,11 +330,12 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
       </section>
 
       <section id="mcp" role="tabpanel" hidden>
-        <div class="head"><div><h2>Tools</h2><p>The MCP servers you add for the agents. After adding one, set who can use it under Access. Switching one off takes its tools away from every agent.</p></div><div class="meta" id="mcpMeta"></div></div>
+        <div class="head"><div><h2>Tools</h2><p>The MCP servers you add for the agents. After adding one, choose its tools here, then set who can use it under Access. Switching one off takes its tools away from every agent.</p></div><div class="meta" id="mcpMeta"></div></div>
         <div class="panel">
           <h3>Your MCP servers</h3>
           <div class="wrap"><table class="srv"><thead><tr><th>Server</th><th>Keys</th><th>On</th><th><span class="sr">Remove</span></th></tr></thead><tbody id="serverList"></tbody></table></div>
         </div>
+        <div class="panel accent" id="toolPick" hidden></div>
         <div class="panel">
           <h3>Remote support<span class="grow"></span><small id="deviceEnrol"></small></h3>
           <div class="body">
@@ -351,7 +352,7 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
         <div class="panel accent">
           <h3>Add your own MCP server</h3>
           <div class="body">
-            <p class="note">A new server gives its agents no tools until its read-only tools are listed, so nothing can change through it by accident.</p>
+            <p class="note">A new server gives its agents no tools until you choose them, so nothing can change through it by accident. The list opens as soon as you add it.</p>
             <div class="grid2">
               <div><label class="f" for="addName">Short name</label><input id="addName" placeholder="freshservice" /></div>
               <div><label class="f" for="addVendor">Product</label><input id="addVendor" placeholder="Freshservice" /></div>
