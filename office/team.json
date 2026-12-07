@@ -10,7 +10,7 @@
           "id": "main",
           "name": "Source of Truth",
           "emoji": "🧭",
-          "role": "Your Claude Code session. Receives requests and hands every IT issue to the Help Desk Lead."
+          "role": "The record of your people and their equipment (HR and assets). New starters and leavers begin here and go to the Onboarding Coordinator. Tickets do not come here: every new ticket goes to Help Desk Triage, who sends it to the right agent."
         }
       ]
     },

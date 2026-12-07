@@ -9,7 +9,7 @@ The agents' working copy of this is the `itil-framework` skill.
 ## Agents, practices and lifecycle stages
 | Agent | ITIL practices | Lifecycle |
 |---|---|---|
-| Source of Truth (your Claude session) | Service desk (front door), Relationship management | Support |
+| Source of Truth (people and equipment records) | Service configuration and workforce records: where joiners and leavers begin | Support |
 | help-desk-triage | Service desk, Incident management (log, categorise, prioritise), Service request management (route), Knowledge management | Support |
 | help-desk-lead | Service desk (supervision), Service level management, Incident management (escalation), Relationship management, Continual improvement | Support, Deliver |
 | help-desk-tech | Incident management (resolve), Service request management (fulfil), Knowledge management | Support |
@@ -38,9 +38,10 @@ and the permanent fix is raised as a change for senior IT.
 
 ## Access and SSO (Service request management, Change enablement)
 The Help Desk Access Manager owns the naming rules for apps and groups (`<co>-<app>`, `<co>-app-<app>-users|admins`,
-`<co>-dept-<team>`, set by `VIT_NAME_PREFIX`) and checks them on every request. New SSO apps follow a test-first
-transition: a hidden `<co>-<app>-test` copy with a test user, the requester's "test passed", then a release change
-for senior IT. Only an approved change releases the app to its groups.
+`<co>-dept-<team>`, set by `VIT_NAME_PREFIX`) and checks them on every request. A new app starts as a change
+request that names its owner. Once senior IT approves both, it follows a test-first transition: a hidden
+`<co>-<app>-test` copy with a test user, the owner's "test passed", then a release change for senior IT. After the
+release the owner approves access. The app register (Settings, Apps and owners) keeps every owner, approval and grant.
 
 ## Working together: handoffs (Service value chain)
 One ticket, many hands. The agent who owns a ticket hands parts of the work to others with `servicedesk_handoff`

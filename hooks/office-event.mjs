@@ -26,6 +26,8 @@ process.stdin.on('end', async () => {
 function toEvent(phase, h) {
   const isDelegation = h.tool_name === 'Task' || h.tool_name === 'Agent';
   const actor = h.agent_type || 'main';
+  // a job the listener started for an agent (VIT_AGENT_JOB): the listener shows its start and end on that agent, not on the Source of Truth
+  if (process.env.VIT_AGENT_JOB && (phase === 'prompt' || phase === 'stop')) return null;
   if (phase === 'prompt') return { type: 'status', agent: 'main', status: 'briefing', text: short(h.prompt) };
   if (phase === 'pre' && isDelegation)
     return {

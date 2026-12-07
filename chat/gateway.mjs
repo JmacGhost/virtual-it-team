@@ -95,6 +95,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
   }
   async function tellUser(t, text, kind) {
     const chat = t.meta?.chat || {};
+    if (chat.provider === 'direct' && slack) await slack.dm(t.requester, text).catch((e) => log(`Slack DM failed: ${e.message}`)); // a ticket the team opened for them
     if (chat.provider === 'slack' && slack) await slack.post(chat.channel, text, chat.thread).catch((e) => log(`Slack post failed: ${e.message}`));
     if (chat.provider === 'teams' && teamsReplyHook && chat.thread) {
       // a Teams Workflow ("When an HTTP request is received" -> "Reply with a message in a channel") posts it in the thread
@@ -146,8 +147,9 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     let existing = null;
     if (!forceNew && !ticket_id) {
       const waiting = (await sd.search({ limit: 100 })).filter((t) => t.meta?.approval?.status === 'pending' && t.meta.approval.approver === from);
-      const own = await openTicketFor(from, null, thread);
-      if (waiting.length && (decide(text) || !own)) existing = await sd.getTicket(waiting[0].id);
+      const testing = /\btest(ed|s)?\b.*\b(pass(ed|es)?|fail(ed|s)?)\b/i.test(text) && (await sd.search({ requester: from, limit: 50 })).find((t) => t.meta?.app_test && t.status === 'waiting_on_user');
+      const own = testing ? await sd.getTicket(testing.id) : await openTicketFor(from, null, thread);
+      if (waiting.length && !testing && (decide(text) || !own)) existing = await sd.getTicket(waiting[0].id);
       else existing = own;
     } else if (!forceNew) existing = await openTicketFor(from, ticket_id, thread);
     const isApprover = existing?.meta?.approval?.approver === from && existing.requester !== from;

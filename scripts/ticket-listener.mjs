@@ -103,7 +103,7 @@ function runClaude(label, agent, prompt, effort) {
   running++; jobsOf[agent] = (jobsOf[agent] || 0) + 1;
   log(`starting ${agent}: ${label}`);
   return new Promise((resolve) => {
-    const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], env });
+    const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], env: { ...env, VIT_AGENT_JOB: agent } });
     let kill = null, timedOut = false;
     const timer = maxMin ? setTimeout(() => {
       timedOut = true;
@@ -147,7 +147,7 @@ function askTeam(q) {
   log(`answering a question from ${q.user}`);
   return new Promise((resolve, reject) => {
     let out = '', err = '';
-    const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });
+    const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, VIT_AGENT_JOB: 'help-desk-lead' } });
     const timer = setTimeout(() => p.kill('SIGTERM'), Number(env.VIT_ASK_TIMEOUT_SEC || 240) * 1000);
     p.stdout.on('data', (c) => { out += c; });
     p.stderr.on('data', (c) => { err += c; });
@@ -225,7 +225,7 @@ async function check() {
     people = [...hr.listNewHires(), ...hr.listLeavers()];
     for (const p of people) {
       const key = `${p.key}:${p.status}`;
-      if (!state.people.includes(key)) { state.people.push(key); peopleChanged = true; office('onboarding-coordinator', 'briefing', `${p.status === 'leaving' ? 'Leaver' : 'New starter'} in HR: ${p.name}`); }
+      if (!state.people.includes(key)) { state.people.push(key); peopleChanged = true; const what = `${p.status === 'leaving' ? 'Leaver' : 'New starter'} in HR: ${p.name}`; office('main', 'briefing', `${what}. Over to the Onboarding Coordinator`); office('onboarding-coordinator', 'briefing', what); }
     }
   } catch (e) { log(`HR check failed: ${e.message}`); }
   const due = Date.now() - (state.lastWorkflowRun || 0) > WORKFLOW_EVERY_MIN * 60000;

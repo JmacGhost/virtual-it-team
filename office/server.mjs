@@ -8,6 +8,8 @@ import { createSettings, settingsAllowed, whoFrom } from './settings.mjs';
 import { createAuth, allowed } from './auth.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 import { handleDevice } from './remote.mjs';
+import { createHr } from '../mcp/integrations/lib.mjs';
+import { appsView } from '../mcp/integrations/apps.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -156,7 +158,8 @@ async function proxyChat(req, res, url) {
 
 // ⚙️ Settings for senior IT (office/settings.mjs). Only where a login protects the office, or on this machine.
 const auth = createAuth({ root });
-const settings = createSettings({ root, auth, sd: (process.env.SERVICEDESK_BACKEND || 'local') === 'local' ? createLocalBackend({ dataDir: path.dirname(TICKETS), kbDir: path.join(root, 'kb') }) : null });
+const localDesk = (process.env.SERVICEDESK_BACKEND || 'local') === 'local' ? createLocalBackend({ dataDir: path.dirname(TICKETS), kbDir: path.join(root, 'kb') }) : null;
+const settings = createSettings({ root, auth, sd: localDesk });
 // what is waiting for a restart: kept until this process restarts, so reloading the page doesn't lose it
 const restartWhy = new Set();
 syncCustomRoles();
@@ -165,6 +168,11 @@ async function handleSettings(req, res, url) {
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (!settingsAllowed(req)) return send(403, { error: 'Settings are for senior IT: sign in to the office with a senior IT login (VIT_SETTINGS=on, VIT_SETTINGS_USERS), or open it on the server itself.' });
   if (req.method === 'GET' && url.pathname === '/api/settings') return send(200, { ...settings.view(), busy: busyAgents(), restartWhy: [...restartWhy], canRestart: fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on' });
+  // apps, owners, approvals and who has access (read-only)
+  if (req.method === 'GET' && url.pathname === '/api/settings/apps') {
+    const dataDir = path.dirname(TICKETS);
+    return send(200, await appsView({ dataDir, configDir: process.env.VIT_CONFIG_DIR || path.join(root, 'config'), sd: localDesk, hr: createHr({ env: process.env, dataDir }) }));
+  }
   if (req.method !== 'POST') return send(405, { error: 'POST only' });
   // only the Settings page itself: a custom header (no cross-site form can send it) and the same origin
   if (req.headers['x-vit-settings'] !== '1') return send(403, { error: 'missing x-vit-settings header' });

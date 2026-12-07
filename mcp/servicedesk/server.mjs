@@ -24,7 +24,12 @@ const BACKENDS = {
 };
 const backendName = process.env.SERVICEDESK_BACKEND || 'local';
 if (!BACKENDS[backendName]) throw new Error(`Unknown SERVICEDESK_BACKEND "${backendName}"`);
-const sd = BACKENDS[backendName]();
+const desk = BACKENDS[backendName]();
+// Approvals are read from people's own replies, so nothing an agent writes here can carry a person's name.
+const sd = Object.create(desk, { addComment: { value: (id, c) => {
+  if (/@|^\s*user:/i.test(String(c.author || ''))) throw new Error('Comments are signed with your agent name. Only the person themselves can write as a person.');
+  return desk.addComment(id, c);
+} } });
 const configDir = process.env.VIT_CONFIG_DIR || path.join(root, 'config');
 const wf = createWorkflowEngine(sd, configDir);
 // fix documentation goes out through the company mailbox (Microsoft 365 or Gmail; data/outbox until live)
@@ -342,7 +347,7 @@ server.registerTool(
   wrap(async ({ query }) => {
     const words = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
     const score = (text) => words.reduce((s, w) => s + (text.toLowerCase().includes(w) ? 1 : 0), 0);
-    const lessons = brainLessons().map((l) => ({ ...l, score: score(l.text) })).filter((l) => l.score > 0)
+    const lessons = brainLessons().filter((l) => l.status !== 'retired').map((l) => ({ ...l, score: score(l.text) })).filter((l) => l.score > 0)
       .sort((a, b) => b.score - a.score || b.uses - a.uses).slice(0, 5).map(({ text, score, ...l }) => ({ ...l, lesson: text.replace(/^---[\s\S]*?---\s*/, '').slice(0, 1200) }));
     const kb = (await sd.kbSearch(query)).map(({ text, score, ...a }) => ({ ...a, link: docs.linkFor(a.file) }));
     const pastAll = await sd.search({ limit: 500 });
