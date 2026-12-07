@@ -67,9 +67,11 @@ Change these in `claude-config/dot-claude/agents/*.md` (`model:` and `effort:`),
 set -a; . ./.env; set +a; npm run listen
 ```
 Checks for new tickets every 60 seconds (local store or Jira) and starts Help Desk Triage on each
-one. New HR joiners and leavers, and every 15 minutes anyway, start the Onboarding Coordinator, which
+one. New HR joiners and leavers start the Onboarding Coordinator straight away, and it checks back every
+15 minutes while any of their steps are outstanding (no joiners or leavers in progress, no run). It
 hands out steps that can run at the same time together (for example Firstbase and Microsoft 365
-groups). Up to 3 jobs run at once. Try it safely first: `node scripts/ticket-listener.mjs --once --dry-run`.
+groups). Up to 3 jobs run at once, and a job still going after 60 minutes is stopped (`VIT_JOB_TIMEOUT_MIN`).
+To cap what one job can spend, set `VIT_JOB_MAX_USD` (Claude only). Try it safely first: `node scripts/ticket-listener.mjs --once --dry-run`.
 
 ## Agents work together: handoffs and the team brain
 Agents hand parts of a ticket to each other (`servicedesk_handoff`), in any direction. Example: the Security

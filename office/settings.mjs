@@ -28,6 +28,8 @@ export const RULES = [
   { key: 'VIT_NAME_PREFIX', label: 'Name prefix for apps and groups', type: 'text', group: 'Company' },
   { key: 'SECURITY_NOTIFY_MIN_SEVERITY', label: 'Lowest security alert severity that notifies', type: 'select', options: ['low', 'medium', 'high', 'critical'], group: 'Security' },
   { key: 'VIT_LISTEN_MAX_PARALLEL', label: 'Agents working at the same time', type: 'number', group: 'Schedule' },
+  { key: 'VIT_JOB_TIMEOUT_MIN', label: 'Stop an agent’s job after (minutes, 0 = no limit)', type: 'number', group: 'Schedule' },
+  { key: 'VIT_JOB_MAX_USD', label: 'Most one job may spend (US dollars, 0 = no limit, Claude only)', type: 'number', group: 'Schedule' },
   { key: 'VIT_ASSET_REVIEW_EVERY_HOURS', label: 'Asset review every (hours, 0 = off)', type: 'number', group: 'Schedule' },
   { key: 'VIT_ENDPOINT_REVIEW_EVERY_HOURS', label: 'Endpoint review every (hours, 0 = off)', type: 'number', group: 'Schedule' },
   { key: 'VIT_NETWORK_REVIEW_EVERY_HOURS', label: 'Network review every (hours, 0 = off)', type: 'number', group: 'Schedule' },

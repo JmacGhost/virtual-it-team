@@ -79,6 +79,19 @@ export function createWorkflowEngine(sd, configDir) {
       return out;
     },
 
+    // Is there anything for the Onboarding Coordinator to do? `people` are the joiners and leavers HR lists now.
+    // Yes when someone has no workflow yet, or an open workflow has a step that isn't blocked on a human.
+    async needsPass(people = []) {
+      const tickets = await sd.search({ limit: 1000 });
+      const started = (p) => tickets.some((t) => t.type === (p.status === 'leaving' ? 'offboarding' : 'onboarding') && t.meta?.person_key === p.key);
+      if (people.some((p) => !started(p))) return true;
+      for (const t of tickets.filter((x) => ['onboarding', 'offboarding'].includes(x.type) && !DONE.includes(x.status))) {
+        const cur = currentSteps(await sd.listSubtasks(t.id));
+        if (!cur.length || cur.some((s) => s.status !== 'escalated')) return true;
+      }
+      return false;
+    },
+
     async startStep(subtaskId) {
       const sub = await sd.getTicket(subtaskId);
       await assertCurrent(sub);
