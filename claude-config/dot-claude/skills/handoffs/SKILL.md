@@ -33,7 +33,7 @@ The team works one ticket together. Whoever owns the ticket keeps it; parts of t
 4. `servicedesk_handoff_done` with the outcome, or `status: returned` with why you couldn't.
 
 ## Closing the ticket
-The owner closes it when every handoff is done and the user is helped: document the fix (`servicedesk_document_fix`), add lessons (`servicedesk_brain_learn`), resolve.
+The owner closes it when every handoff is done and the person has confirmed it works (or hasn't replied for 3 working days): document the fix (`servicedesk_document_fix`), add lessons (`servicedesk_brain_learn`), resolve.
 
 ## Example: phishing click
 1. Security Analyst: true positive. Raises a change request to reset the password and revoke sessions. Hands to `help-desk-tech` (`user_facing`): "User entered their password on a fake sign-in page. Once senior IT approves the reset, help them sign in again and re-register MFA; explain how to spot the next one. Done = user signed in, MFA working, user told."
