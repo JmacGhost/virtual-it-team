@@ -20,7 +20,7 @@
       const r = await fetch(`/api/settings/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
       if (!r.ok || j.error) { toast(j.error || `HTTP ${r.status}`, true); return null; }
-      const lines = [`Saved: ${j.detail || 'done'}`];
+      const lines = [j.ok === false ? j.detail : `Saved: ${j.detail || 'done'}`];
       if (j.ticket) lines.push(`Logged on ${j.ticket}.`);
       if (j.installed && !j.installed.ok) lines.push('Reinstalling the agents had a problem:\n' + j.installed.output);
       else if (j.installed) lines.push('Agents reinstalled: the next run uses this.');
@@ -50,7 +50,7 @@
     $('meta-roles').textContent = '';
     $('meta-mcp').textContent = missing.length || '';
     const a = S.ai;
-    const aiBad = a.provider === 'claude' ? !a.claudeSignedIn : !!a.problem || !a.keySet;
+    const aiBad = a.provider === 'claude' ? !a.claudeSignedIn : !!a.problem; // your own server may need no key
     $('meta-ai').textContent = aiBad ? '!' : '';
     // count only what the Keys page shows: the one AI key for the engine, plus server and your own keys
     const aiShown = S.ai.provider !== 'claude' ? 'VIT_AI_API_KEY' : null;
@@ -63,7 +63,7 @@
     $('keysMeta').innerHTML = `${list.length - unset} set<br>${unset} not set`;
     // setup checklist: each step goes green once it is set up properly (Roles and Team rules are optional)
     const r = (k) => (S.rules.find((x) => x.key === k) || {}).value || '';
-    const aiKeySet = a.provider === 'claude' ? a.claudeSignedIn : a.keySet && !a.problem;
+    const aiKeySet = a.provider === 'claude' ? a.claudeSignedIn : !a.problem;
     const keysOk = aiKeySet && S.keys.filter((k) => k.group === 'server').every((k) => k.set);
     const ok = {
       ai: !aiBad, keys: keysOk,
@@ -104,6 +104,22 @@
     $('roleTools').textContent = a.tools || 'none';
     $('roleToolsSum').textContent = `Tools this agent can use (${a.tools ? a.tools.split(',').length : 0})`;
   }
+  const toolCount = (s) => (Object.values(s.tools || {}).includes('*') ? 'all' : Object.values(s.tools || {}).reduce((n, x) => n + x, 0));
+  // which of a server's tools the agents may use, and from which level up
+  async function pickTools(name) {
+    const box = $('toolPick');
+    box.hidden = false; box.innerHTML = `<h3>${esc(name)}</h3><div class="body"><p class="note">Asking ${esc(name)} what it can do…</p></div>`;
+    box.scrollIntoView({ block: 'nearest' });
+    const r = await fetch('/api/settings/server-tools', { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify({ name }) });
+    const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+    if (!r.ok || j.error) { box.innerHTML = `<h3>${esc(name)}<span class="grow"></span><button class="btn" data-toolclose>Close</button></h3><div class="body"><p class="note">${esc(j.error)}</p></div>`; return; }
+    box.innerHTML = `<h3>Tools on ${esc(name)}<span class="grow"></span><button class="btn" data-toolclose>Close</button></h3>
+      <div class="body"><p class="note">${j.suggested ? 'Tools that only read are suggested for Viewer. Nothing is given to the agents until you save. ' : ''}Viewer tools go to everyone with access, Editor tools to Editors and Leads, Lead tools to Leads only.</p></div>
+      <div class="wrap"><table><thead><tr><th>Tool</th><th>Who gets it</th></tr></thead><tbody>${j.tools.map((t) => `<tr><td><b>${esc(t.name)}</b> ${t.reads ? tag('info', 'Reads') : tag('warn', 'May change things')}<div class="sub">${esc(t.description)}</div></td>
+        <td><select class="port ${esc(t.level)}" data-tool="${esc(t.name)}" aria-label="Level for ${esc(t.name)}"><option value="none"${t.level === 'none' ? ' selected' : ''}>Nobody</option>${['viewer', 'editor', 'lead'].map((l) => `<option value="${l}"${l === t.level ? ' selected' : ''}>${LEVEL[l]}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+      <div class="body"><div class="actions"><span class="left">Then set each agent's level under Access.</span><button class="btn primary" id="toolSave" data-server="${esc(name)}">Save tools</button></div></div>`;
+    box.scrollIntoView({ block: 'nearest' });
+  }
   function renderServers() {
     const mine = S.servers.filter((s) => !s.builtIn);
     $('serverList').innerHTML = !mine.length ? '<tr><td colspan="4" class="sub">No MCP servers yet. Add your own below.</td></tr>' : mine.map((s) => `
@@ -111,7 +127,7 @@
           <span class="where">${s.builtIn ? 'Part of the team. Always on.' : esc(s.vendor)}${s.where ? `, ${esc(s.where)}` : ''}${s.auth ? `, ${esc(s.auth)}` : ''}</span></td>
         <td><div class="keys">${s.keys?.length ? s.keys.map((k) => tag(k.set ? 'ok' : 'warn', `${k.key} ${k.set ? 'set' : 'not set'}`)).join('') : '<span class="sub">None</span>'}</div></td>
         <td>${s.builtIn ? tag('ok', 'On') : `<label class="switch"><input type="checkbox" data-toggle="${esc(s.name)}"${s.enabled ? ' checked' : ''} aria-label="${esc(s.name)} on"><i></i></label>`}</td>
-        <td class="end">${s.removable ? `<button class="btn danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</td></tr>`).join('');
+        <td class="end">${s.builtIn ? '' : `<button class="btn" data-tools="${esc(s.name)}">${toolCount(s) ? `Tools (${toolCount(s)})` : 'Choose tools'}</button> `}${s.removable ? `<button class="btn danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</td></tr>`).join('');
     const base = (S.devicePublicUrl || location.origin).replace(/\/+$/, '');
     $('devMac').value = `curl -fsSL ${base}/device/install.sh -o /tmp/vit-install.sh && bash /tmp/vit-install.sh TOKEN company.com`;
     $('devWin').value = `$t='TOKEN'; $d='company.com'; iex ((iwr -UseBasicParsing '${base}/device/install.ps1').Content)`;
@@ -152,7 +168,7 @@
     $('aiModel').value = a.model; $('aiFast').value = a.modelFast; $('aiBase').value = a.baseUrl;
     $('aiStatus').innerHTML = a.provider === 'claude'
       ? dot(a.claudeSignedIn, 'Claude is signed in on the server', 'No Claude token or API key yet: add CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY under Keys')
-      : a.problem ? dot(false, '', esc(a.problem)) : dot(a.keySet, 'Ready: the API key is set', 'The API key is not set yet: add VIT_AI_API_KEY under Keys');
+      : a.problem ? dot(false, '', esc(a.problem)) : dot(true, a.keySet ? 'Ready: the API key is set' : 'Ready: no API key needed', '');
   }
   const KEY_GROUPS = [
     ['ai', 'AI sign-in', ''],
@@ -281,8 +297,9 @@
     const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
     if (!r.ok || j.error) { $('loadMsg').textContent = j.error || `Could not load settings (HTTP ${r.status}).`; return; }
     S = j;
+    for (const why of S.restartWhy || []) restartWhy.add(why);
     $('loadMsg').hidden = true;
-    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderSso(); renderChat(); renderKeys(); renderRail();
+    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderSso(); renderChat(); renderKeys(); renderRail(); showRestart();
     // the address names a section (#keys); the browser would jump to it, under the top bar
     if (first) { $('rulesText').value = S.teamRules; requestAnimationFrame(() => setTimeout(() => window.scrollTo(0, 0), 30)); }
   }
@@ -320,7 +337,15 @@
   $('rulesSave').addEventListener('click', () => post('rules', { text: $('rulesText').value }));
   $('serverList').addEventListener('click', (e) => {
     const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.tools) pickTools(t.dataset.tools);
     if (t.dataset.remove && confirmBox(`Remove ${t.dataset.remove}?`, t)) post('server-remove', { name: t.dataset.remove });
+  });
+  $('toolPick').addEventListener('change', (e) => { if (e.target.dataset.tool) e.target.className = 'port ' + e.target.value; });
+  $('toolPick').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-toolclose]')) { $('toolPick').hidden = true; return; }
+    if (e.target.id !== 'toolSave') return;
+    const tools = Object.fromEntries([...document.querySelectorAll('#toolPick select[data-tool]')].map((x) => [x.dataset.tool, x.value]));
+    if (await post('server-tools-save', { name: e.target.dataset.server, tools })) $('toolPick').hidden = true;
   });
   // a second click confirms (the page can't use confirm())
   function confirmBox(msg, btn) {
@@ -336,7 +361,7 @@
     const key = $('addKeyName').value.trim();
     const j = await post('server-add', { name: $('addName').value, vendor: $('addVendor').value, roles, oauth: $('addOauth').checked,
       ...(/^https?:\/\//.test(where) ? { url: where } : { command: where }), keys: key ? [{ key, value: $('addKeyVal').value }] : [] });
-    if (j) { for (const id of ['addName', 'addVendor', 'addWhere', 'addKeyName', 'addKeyVal']) $(id).value = ''; }
+    if (j) { for (const id of ['addName', 'addVendor', 'addWhere', 'addKeyName', 'addKeyVal']) $(id).value = ''; if (j.name) pickTools(j.name); }
   });
   $('accessTable').addEventListener('change', (e) => {
     const s = e.target.closest('select'); if (s) s.className = 'port ' + s.value; if (s) post('access', { server: s.dataset.server, agent: s.dataset.agent, level: s.value });
@@ -393,7 +418,10 @@
   });
   $('restartBtn2').addEventListener('click', () => $('restartBtn').click());
   $('restartBtn').addEventListener('click', async () => {
-    const j = await post('restart', {});
+    // agents still working: the first click says who, a second one restarts anyway
+    const force = !!$('restartBtn').dataset.force;
+    const j = await post('restart', { force });
+    if (j?.busy) { for (const id of ['restartBtn', 'restartBtn2']) { const b = $(id); b.dataset.force = '1'; b.textContent = 'Restart anyway'; setTimeout(() => { delete b.dataset.force; b.textContent = 'Restart the team'; }, 10000); } }
     if (j?.ok) { $('restartBanner').hidden = true; restartWhy = new Set(); setTimeout(() => location.reload(), 30000); }
   });
 

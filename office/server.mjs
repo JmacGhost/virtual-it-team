@@ -25,6 +25,17 @@ for (const d of team.departments)
     agents.set(a.id, { ...a, department: d.id, role: a.role || readRole(a.id), status: 'idle', activity: [] });
 
 const feed = [];
+// roles added in Settings show in the office straight away, and leave it when they are removed
+const customIds = new Set();
+function syncCustomRoles() {
+  const now = new Map(settings.customRoles().map((r) => [r.name, r]));
+  for (const id of customIds) if (!now.has(id)) { agents.delete(id); customIds.delete(id); }
+  for (const [id, r] of now) {
+    customIds.add(id);
+    const label = r.title || id.replace(/-/g, ' ').replace(/\b./g, (c) => c.toUpperCase());
+    agents.set(id, { emoji: '🧩', status: 'idle', activity: [], ...agents.get(id), id, name: label, department: 'helpdesk', role: r.description });
+  }
+}
 const clients = new Set();
 
 function readRole(id) {
@@ -62,6 +73,8 @@ function applyEvent(ev) {
       a.activity = a.activity.slice(-20);
     }
     feed.push({ at, agent: a.id, status: a.status, text: ev.text || a.status });
+  } else if (ev.type === 'team-idle') {
+    for (const a of agents.values()) if (['briefing', 'working', 'reporting'].includes(a.status)) a.status = 'idle';
   } else if (ev.type === 'ticket') {
     const t = ev.ticket;
     feed.push({ at, agent: t.assignee, status: 'ticket', text: `${t.id} ${ev.action}: ${t.summary} [${t.priority} · ${t.status}]` });
@@ -125,8 +138,9 @@ async function proxyChat(req, res, url) {
   try {
     let body;
     if (req.method === 'POST') { body = ''; for await (const c of req) { body += c; if (body.length > 64e3) return res.writeHead(413).end(); } }
-    // someone signed in with the user role only ever reads and writes as themselves
-    if (req.vitUser?.role === 'user') {
+    // only senior IT may use the test chat as someone else: everyone else reads and writes as themselves,
+    // so nobody can approve a change by typing "Senior IT" or a manager's name
+    if (req.vitUser && req.vitUser.role !== 'senior-it') {
       const me = String(req.vitUser.email || req.vitUser.name).toLowerCase();
       url.searchParams.set('user', me);
       if (body) { const j = JSON.parse(body); body = JSON.stringify({ ...j, from: me, user: me }); }
@@ -143,11 +157,14 @@ async function proxyChat(req, res, url) {
 // ⚙️ Settings for senior IT (office/settings.mjs). Only where a login protects the office, or on this machine.
 const auth = createAuth({ root });
 const settings = createSettings({ root, auth, sd: (process.env.SERVICEDESK_BACKEND || 'local') === 'local' ? createLocalBackend({ dataDir: path.dirname(TICKETS), kbDir: path.join(root, 'kb') }) : null });
+// what is waiting for a restart: kept until this process restarts, so reloading the page doesn't lose it
+const restartWhy = new Set();
+syncCustomRoles();
 const busyAgents = () => [...agents.values()].filter((a) => ['briefing', 'working'].includes(a.status)).map((a) => a.id);
 async function handleSettings(req, res, url) {
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (!settingsAllowed(req)) return send(403, { error: 'Settings are for senior IT: sign in to the office with a senior IT login (VIT_SETTINGS=on, VIT_SETTINGS_USERS), or open it on the server itself.' });
-  if (req.method === 'GET' && url.pathname === '/api/settings') return send(200, { ...settings.view(), busy: busyAgents(), canRestart: fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on' });
+  if (req.method === 'GET' && url.pathname === '/api/settings') return send(200, { ...settings.view(), busy: busyAgents(), restartWhy: [...restartWhy], canRestart: fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on' });
   if (req.method !== 'POST') return send(405, { error: 'POST only' });
   // only the Settings page itself: a custom header (no cross-site form can send it) and the same origin
   if (req.headers['x-vit-settings'] !== '1') return send(403, { error: 'missing x-vit-settings header' });
@@ -167,6 +184,8 @@ async function handleSettings(req, res, url) {
       'server-enabled': () => settings.setServerEnabled(j.name, j.enabled, by),
       access: () => settings.setAccess(j.server, j.agent, j.level, by),
       'server-add': () => settings.addServer(j, by),
+      'server-tools': () => settings.serverTools(j.name),
+      'server-tools-save': () => settings.setServerTools(j.name, j.tools, by),
       'server-remove': () => settings.removeServer(j.name, by),
       rule: () => settings.setRule(j.key, j.value, by),
       ai: () => settings.setAi(j, by),
@@ -181,13 +200,16 @@ async function handleSettings(req, res, url) {
       restart: () => {
         if (!(fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on')) return { ok: false, detail: 'Restart it yourself here: stop and start npm run office and npm run listen.' };
         const busy = busyAgents();
-        if (busy.length && !j.force) return { ok: false, busy, detail: `Not restarting: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish.` };
+        if (busy.length && !j.force) return { ok: false, busy, detail: `Not restarting: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish, or press Restart anyway: their work stops, and the Help Desk Lead picks up open tickets.` };
         setTimeout(() => process.exit(0), 500); // start-all.sh stops the listener too and Docker starts both again
         return { ok: true, detail: 'Restarting the team. The office comes back in about 30 seconds.' };
       },
     }[action];
     if (!out) return send(404, { error: 'unknown setting' });
-    return send(200, out());
+    const r = await out();
+    if (r.restart) restartWhy.add(r.detail);
+    if (action === 'role-add' || action === 'role-remove' || action === 'agent') { syncCustomRoles(); broadcast(); }
+    return send(200, r);
   } catch (e) {
     return send(400, { error: e.message });
   }
@@ -250,7 +272,14 @@ const server = http.createServer((req, res) => {
   }
   // the Ask IT portal: the test chat page, talking through the office
   if (url.pathname === '/portal') {
-    const page = fs.readFileSync(path.join(root, 'chat', 'chat.html'), 'utf8').replace(/'\/api\//g, "'/chat/api/");
+    let page = fs.readFileSync(path.join(root, 'chat', 'chat.html'), 'utf8').replace(/'\/api\//g, "'/chat/api/");
+    // signed in: it's the real Ask IT page, and you are who you signed in as
+    if (req.vitUser) {
+      const me = esc(String(req.vitUser.email || req.vitUser.name).toLowerCase());
+      page = page.replace(/<title>[^<]*/, () => '<title>Ask IT').replace(/<h1>[^<]*/, () => '<h1>Ask IT')
+        .replace(/<label>You are <input[^>]*><\/label>/, () => `<span>${me} <input id="who" type="hidden" value="${me}"> <a href="/auth/logout">Sign out</a></span>`)
+        .replace(/^.*localStorage\.getItem.*$/m, '').replace(/<p class="hint">[^<]*/, () => '<p class="hint">Replies from the IT team appear here.');
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     return res.end(page);
   }

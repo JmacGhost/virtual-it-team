@@ -52,6 +52,7 @@ const readReviews = () => { try { return { reviewedAt: 0, fullAt: 0, ...JSON.par
 const writeReviews = (r) => fs.writeFileSync(reviewsFile, JSON.stringify(r, null, 2));
 const log = (...m) => console.log(new Date().toLocaleTimeString(), ...m);
 const office = (agent, status, text) => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'status', agent, status, text }) }).catch(() => {});
+const teamIdle = () => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'team-idle' }) }).catch(() => {});
 
 // ---- the service desk ----
 const isJira = (env.SERVICEDESK_BACKEND || 'local') === 'jira';
@@ -72,6 +73,7 @@ async function newJiraTickets() {
 
 // ---- running an agent ----
 let running = 0;
+const jobsOf = {}; // agent -> jobs running now
 // Limits for each job, read every time so a change in Settings applies to the next one. 0 = no limit.
 const limit = (key, fallback) => { const n = Number(env[key] || fallback); return Number.isFinite(n) && n > 0 ? n : 0; };
 const KILL_GRACE_MS = 10000;
@@ -98,7 +100,7 @@ function runClaude(label, agent, prompt, effort) {
   if (maxUsd && !useRunner) cmd.push('--max-budget-usd', String(maxUsd));
   const maxMin = limit('VIT_JOB_TIMEOUT_MIN', 60);
   if (DRY) { log(`[dry-run] would start ${agent}: ${label}`); return Promise.resolve(0); }
-  running++;
+  running++; jobsOf[agent] = (jobsOf[agent] || 0) + 1;
   log(`starting ${agent}: ${label}`);
   return new Promise((resolve) => {
     const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], env });
@@ -109,11 +111,16 @@ function runClaude(label, agent, prompt, effort) {
       p.kill('SIGTERM');
       kill = setTimeout(() => p.kill('SIGKILL'), KILL_GRACE_MS); // it ignored the polite stop
     }, Math.min(maxMin * 60000, 2 ** 31 - 1)) : null;
-    const end = () => { clearTimeout(timer); clearTimeout(kill); running--; };
-    p.on('error', (e) => { end(); log(`could not start ${useRunner ? 'the agent runner' : 'claude'}: ${e.message}`); resolve(1); });
+    // say so when the job ends, however it ends: Claude's own hooks don't report a failed run (no sign-in, weekly limit),
+    // and an agent left as "working" would stop Settings > Restart. With no jobs left, nobody is working.
+    const end = (text) => {
+      clearTimeout(timer); clearTimeout(kill); running--; jobsOf[agent]--;
+      if (!jobsOf[agent]) office(agent, 'idle', text);
+      if (!running && !asking) teamIdle();
+    };
+    p.on('error', (e) => { end(`Could not start: ${label}`); log(`could not start ${useRunner ? 'the agent runner' : 'claude'}: ${e.message}`); resolve(1); });
     p.on('exit', (code) => {
-      end();
-      if (timedOut) office(agent, 'idle', `Stopped after ${maxMin} min: ${label} needs a look`);
+      end(timedOut ? `Stopped after ${maxMin} min: ${label} needs a look` : code === 0 ? `Finished ${label}` : `Could not finish ${label}`);
       log(`${agent} ${timedOut ? 'was stopped on' : 'finished'} ${label} (exit ${code})`);
       resolve(code);
     });
