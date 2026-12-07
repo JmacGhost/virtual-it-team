@@ -206,6 +206,7 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, apps = null, 
         const ot = await sd.createTicket({ summary: `Test ${app_name} before it goes live`, description: `${governed.owner_name} owns ${app_name} (senior IT approved it on ${governed.change}) and tests it before anyone else gets it. First asked for on ${origin}.`, requester: governed.owner, priority: 'P3', category: 'access', assignee: 'help-desk-access-manager', channel: 'portal' });
         ticket_id = ot.id;
         await sd.updateTicket(ot.id, { status: 'waiting_on_user', meta: { itil: 'service_request', app_test: key, chat: { provider: 'direct', channel: null, thread: null, delivered_at: now() } } });
+        await new Promise((f) => setTimeout(f, 5)); // the message below must be later than delivered_at to be sent
       }
       const testGroupName = naming.testGroup(app_name);
       const testGroup = await p.createGroup(testGroupName, `Test users for ${app_name} SSO (staging). Created by the Virtual IT Team for ${ticket_id}.`);
@@ -267,6 +268,8 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, apps = null, 
       await apps.releaseRaised(r.app, c.id, v.test.by);
       return { change: c.id, next: 'Waiting for senior IT. Tell the owner the test result is in and the release is with senior IT. You are woken when they decide.' };
     },
+    // The access group on its own, for an app that is already in use. Finds it first, so it's never made twice.
+    async makeGroup(name, description) { const p = P(); return (await p.findGroup(name)) || p.createGroup(name, description); },
     // Used when ownership moves to someone else.
     async setOwner(app, email) {
       const r = state().apps[slug(app)];

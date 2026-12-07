@@ -12,6 +12,7 @@ import { createApps, appsView } from '../mcp/integrations/apps.mjs';
 import { createSso } from '../mcp/integrations/sso.mjs';
 import { decideChange } from '../mcp/servicedesk/change-decision.mjs';
 import { createGateway } from '../chat/gateway.mjs';
+import { retire } from '../scripts/brain.mjs';
 import { findTicketWork } from '../mcp/servicedesk/conversation.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -103,6 +104,34 @@ test('new app, start to finish: owner named, senior IT approves twice, the owner
   assert.deepEqual([v.status, v.owner, v.group, v.needs_you.length], ['released', AMIR, 'acme-app-figma-users', 0]);
   assert.deepEqual(v.access.map((x) => [x.person, x.approved_by, x.ticket]), [[MAYA, AMIR, id]]);
   assert.equal(v.history.filter((h) => h.by === 'Senior IT (jermaine)').length, 2);
+});
+
+test('an app already in use: senior IT approves the group and owner once, and the group is created', async (t) => {
+  const w = await world(t);
+  const tk = w.sd.createTicket({ summary: 'Create a new group please for jira access', requester: 'senior@it.example' });
+  const p = await w.call('app_propose', { ticket_id: tk.id, app_name: 'Jira Service Desk', owner: AMIR, setup: 'group', for_requester: false, description: 'IT tickets', reason: 'Access group' });
+  assert.match(w.sd.getTicket(p.change).description, /acme-app-jira-service-desk-users/);
+  await assert.rejects(w.call('app_create_group', { app_name: 'Jira Service Desk' }), /hasn't decided/);
+  await approve(w, p.change);
+  await assert.rejects(w.call('sso_stage_app', { ticket_id: tk.id, app_name: 'Jira Service Desk', ...SAML }), /app_create_group/);
+  const g = await w.call('app_create_group', { app_name: 'Jira Service Desk' });
+  assert.deepEqual([g.group, g.owner, g.simulated, g.waiting_requests.length], ['acme-app-jira-service-desk-users', AMIR, true, 0]);
+  assert.equal(w.sd.getTicket(p.change).status, 'resolved');
+  const ask = w.sd.createTicket({ summary: 'Jira', requester: MAYA });
+  assert.equal((await w.call('access_request_approval', { ticket_id: ask.id, requester: MAYA, access: 'Jira Service Desk' })).approver, AMIR);
+  // approved for a test-first setup is not approved for a group on its own
+  await approve(w, (await propose(w, ask.id)).change);
+  await assert.rejects(w.call('app_create_group', { app_name: 'Figma' }), /sso_stage_app/);
+});
+
+test('team brain: a retired lesson is kept but agents no longer see it', async (t) => {
+  const w = await world(t), desk = await w.desk();
+  const l = await desk('servicedesk_brain_learn', { title: 'Figma needs a human admin', lesson: 'A human must add it', by: 'help-desk-access-manager' });
+  assert.equal((await desk('servicedesk_brain_recall', { query: 'figma' })).lessons.length, 1);
+  assert.throws(() => retire(l.id, {}, w.env), /--why/);
+  retire(l.id, { why: 'Agents do this now' }, w.env);
+  assert.equal((await desk('servicedesk_brain_recall', { query: 'figma' })).lessons.length, 0);
+  assert.match(fs.readFileSync(path.join(w.d, 'kb/brain', `${l.id}.md`), 'utf8'), /A human must add it[\s\S]*retired by a person: Agents do this now/);
 });
 
 test('a rejected app is never set up, and can be proposed again with another owner', async (t) => {

@@ -19,6 +19,8 @@ description: How a new app is added (named owner, senior IT approval, test, rele
 
 Each tool refuses until the step before it is really done. An approval only counts for the app, owner and groups written on that change request.
 
+**The company already uses the app and only needs a group?** `app_propose` with `setup: "group"`, senior IT approves, `app_create_group`. That's all: steps 3 to 7 are skipped and the owner approves access (step 8).
+
 ## Choosing the owner
 The owner answers for the app: who uses it, whether it's still needed, and who gets access. Normally the head of the team that will use it. They must be active in HR and can't be the requester. When an owner asks for their own access, their manager approves it. When an owner leaves, nobody new gets access until senior IT approves a new owner (`app_request_owner_change`).
 

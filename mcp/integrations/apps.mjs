@@ -1,6 +1,7 @@
 // The app register: which apps the team set up, who owns each one, and who approved what.
 //   propose -> senior IT approves the app AND its owner -> stage (hidden test copy) -> the owner tests it
 //   -> senior IT approves the release -> live, with the owner approving access from then on.
+// An app the company already uses only needs its access group: propose (setup 'group') -> senior IT approves -> group, owner, live.
 // Guardrails live here, not in the agent's prompt:
 //  - the owner is someone active in HR, and not the person who asked for the app
 //  - an approval only counts for the exact app, owner and groups written on that change request
@@ -9,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, now } from './lib.mjs';
+import { createNaming } from './naming.mjs';
 
 export const appKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const ME = 'help-desk-access-manager';
@@ -34,6 +36,7 @@ export function logAccess(dataDir, entry) {
 }
 
 export function createApps({ env = {}, dataDir, configDir, sd, hr }) {
+  const naming = createNaming(env, configDir);
   const load = () => readRegister(dataDir);
   const save = (r) => writeAtomic(registerFile(dataDir), r);
   const get = (r, name) => r.apps[appKey(name)];
@@ -73,14 +76,14 @@ export function createApps({ env = {}, dataDir, configDir, sd, hr }) {
     await sd.addComment(id, { body, visibility: 'internal', author: ME });
     await sd.updateTicket(id, { status: 'resolved' });
   }
-  const newAppBind = (a) => ({ kind: 'new_app', app: a.key, owner: a.owner });
+  const newAppBind = (a) => ({ kind: 'new_app', app: a.key, owner: a.owner, setup: a.setup });
   const approvalOf = (a) => decision(a.change, newAppBind(a));
 
   return {
     get: (name) => get(load(), name) || null,
     finish, decision, raiseChange,
 
-    async propose({ ticket_id, app_name, owner, description, reason, risk = 'medium', cost, data }) {
+    async propose({ ticket_id, app_name, owner, setup = 'sso', for_requester = true, description, reason, risk = 'medium', cost, data }) {
       const t = await sd.getTicket(ticket_id), key = appKey(app_name);
       if (!key) throw new Error('App name is empty.');
       if (requestableItems({ configDir, dataDir }).some((x) => appKey(x.name) === key)) throw new Error(`${app_name} is already on the list. Use access_request_approval.`);
@@ -88,26 +91,30 @@ export function createApps({ env = {}, dataDir, configDir, sd, hr }) {
       if (cur) {
         const verdict = cur.status === 'proposed' ? await approvalOf(cur) : null;
         if (verdict?.status !== 'rejected') {
-          if (!cur.waiting.includes(ticket_id)) { cur.waiting.push(ticket_id); note(cur, ME, `${mail(t.requester)} asked for it too`, ticket_id); save(r); }
+          if (for_requester && !cur.waiting.includes(ticket_id)) { cur.waiting.push(ticket_id); note(cur, ME, `${mail(t.requester)} asked for it too`, ticket_id); save(r); }
           return { already_in_progress: true, app: cur.name, status: cur.status, owner: cur.owner, change: cur.change, next: 'This ticket is on the waiting list. Tell the requester the app is being set up; their request carries on by itself when it goes live.' };
         }
       }
       const o = ownerFromHr(owner, t.requester);
-      const a = { key, name: app_name.trim(), description: description.trim(), owner: mail(o.work_email), owner_name: o.name, status: 'proposed', proposed_at: now(), ticket: ticket_id, waiting: [...new Set([...(cur?.waiting || []), ticket_id])], history: cur?.history || [] };
+      const group = naming.appGroup(app_name, 'users');
+      const a = { key, setup, name: app_name.trim(), description: description.trim(), owner: mail(o.work_email), owner_name: o.name, status: 'proposed', proposed_at: now(), ticket: ticket_id, waiting: [...new Set([...(cur?.waiting || []), ...(for_requester ? [ticket_id] : [])])], history: cur?.history || [] };
       const c = await raiseChange({
-        ticket: ticket_id, risk, bind: newAppBind(a), summary: `New app ${a.name}, owned by ${o.name}`,
+        ticket: ticket_id, risk, bind: newAppBind(a), summary: setup === 'group' ? `Access group for ${a.name}, owned by ${o.name}` : `New app ${a.name}, owned by ${o.name}`,
         lines: [`App: ${a.name}. ${a.description}`, `Owner: ${o.name} (${o.job_title || 'no job title'}, ${a.owner})`, `Reason: ${reason}`, `Cost: ${cost || 'not known'}`, `Company data in it: ${data || 'not known'}`,
-          'If you approve: the Access Manager sets up a hidden test copy and the owner tests it. You are asked again before it goes live. After that the owner approves who gets access.', 'Rollback: nothing is live yet; the test copy is switched off.'],
+          ...(setup === 'group'
+            ? [`If you approve: the Access Manager creates the group ${group} and puts ${a.name} on the request list. The owner approves who gets access. Nobody is added by this change. You are not asked again.`, 'Rollback: take it off the request list; the group is empty.']
+            : ['If you approve: the Access Manager sets up a hidden test copy and the owner tests it. You are asked again before it goes live. After that the owner approves who gets access.', 'Rollback: nothing is live yet; the test copy is switched off.'])],
       });
       a.change = c.id;
       note(a, ME, `Proposed to senior IT with ${o.name} as owner`, c.id);
       r.apps[key] = a; save(r);
-      return { app: a.name, owner: a.owner, change: c.id, status: 'waiting for senior IT', next: 'Tell the requester it is with senior IT. You are woken when they decide; then run sso_stage_app.' };
+      return { app: a.name, owner: a.owner, change: c.id, status: 'waiting for senior IT', next: `Tell the requester it is with senior IT. You are woken when they decide; then run ${setup === 'group' ? 'app_create_group' : 'sso_stage_app'}.` };
     },
 
     // Called by sso_stage_app before anything is created. Throws unless senior IT approved this app with this owner.
-    async assertApproved(name) {
+    async assertApproved(name, setup = 'sso') {
       const r = load(), a = must(r, name);
+      if (a.setup !== setup) throw new Error(`Senior IT was asked for ${a.setup === 'group' ? 'an access group only: use app_create_group' : 'a full app setup with a test: use sso_stage_app'}.`);
       if (a.status === 'released') throw new Error(`${a.name} is already live. Use access_request_approval.`);
       const v = await approvalOf(a);
       if (v.status !== 'approved') throw new Error(`${a.name} can't be set up yet: ${v.status === 'waiting' ? `senior IT hasn't decided ${a.change}` : `senior IT ${v.status} ${a.change}${v.reason ? `: ${v.reason}` : ''}`}.`);
@@ -115,6 +122,22 @@ export function createApps({ env = {}, dataDir, configDir, sd, hr }) {
       if (p.status !== 'active') throw new Error(`${p.name} is no longer active in HR. Name a new owner with app_request_owner_change first.`);
       if (a.status === 'proposed') { Object.assign(a, { status: 'approved', approved_by: v.by, approved_at: v.at }); note(a, v.by, `Approved the app and ${a.owner_name} as owner`, a.change); save(r); }
       return a;
+    },
+    // An app already in use: create its access group and hand it to the owner. `makeGroup(name)` returns the group's id.
+    async createGroup({ app_name }, makeGroup) {
+      if (get(load(), app_name)?.status === 'released') return { already_live: true };
+      const ok = await this.assertApproved(app_name, 'group'), group = naming.appGroup(app_name, 'users');
+      const id = await makeGroup(group, `People who can use ${ok.name}. Created by the Virtual IT Team, change ${ok.change}.`);
+      const r = load(), a = must(r, app_name);
+      const ot = await sd.createTicket({ summary: `You now own access to ${a.name}`, description: `Senior IT approved ${a.owner_name} as the owner of ${a.name} on ${a.change}.`, requester: a.owner, priority: 'P3', category: 'access', assignee: ME, channel: 'portal' });
+      await sd.updateTicket(ot.id, { status: 'in_progress', meta: { itil: 'service_request', doc: { none: 'App handover: see the app register' }, chat: { provider: 'direct', channel: null, thread: null, delivered_at: now() } } });
+      await new Promise((f) => setTimeout(f, 5)); // the message must be later than delivered_at to be sent
+      await sd.addComment(ot.id, { author: ME, visibility: 'public', body: `Hi ${a.owner_name.split(' ')[0]}, you now own access to ${a.name}. When someone asks for it, I'll message you and you reply "approve" or "reject". If you want someone else to own it, just tell me.` });
+      await sd.updateTicket(ot.id, { status: 'resolved' });
+      Object.assign(a, { status: 'released', released_at: now(), owner_ticket: ot.id, group: { name: group, id } });
+      note(a, ME, `Created ${group} and handed ${a.name} to ${a.owner_name}, who now approves access`, ot.id); save(r);
+      await finish(a.change, `${group} is created and ${a.name} is on the request list. ${a.owner_name} approves who gets access. Nobody was added.`);
+      return { app: a.name, group, owner: a.owner, owner_told: `The handover message is on ${ot.id}. Don't send another.` };
     },
     async staged(name, { project, owner_ticket }) {
       const r = load(), a = must(r, name);

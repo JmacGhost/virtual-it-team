@@ -85,6 +85,7 @@ they've learned and grow the skills:
 ```bash
 npm run brain                                   # list lessons, most used first
 npm run brain -- promote <id> --by "Your name"   # add it to that skill's "Learned on the job"
+npm run brain -- retire <id> --why "out of date"  # kept, but agents no longer see it
 ```
 Then `npm run install-config` to give the updated skill to the agents.
 

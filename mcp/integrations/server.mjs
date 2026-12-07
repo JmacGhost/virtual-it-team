@@ -93,11 +93,23 @@ reg('access_approval_status', "Check the approver's answer on an access-request 
 reg('access_grant', `Grant the requested access in ${IDP} once the approver has replied approve on the ticket. Refuses anything not approved.`, { ticket_id: z.string() }, (a) => access.grant(a));
 reg('access_record_rejection', 'Record that the approver rejected the request.', { ticket_id: z.string() }, (a) => access.reject(a));
 
+// People who asked before the app was live: ask its owner about each. Safe to run again for any that had a problem.
+const resumeRequests = (app) => apps.resumeWaiting(app, async (t, a) => {
+  const ap = await access.requestApproval({ ticket_id: t.id, requester: String(t.requester).replace(/^user:/, ''), access: a.name });
+  await sd.addComment(t.id, { author: 'help-desk-access-manager', visibility: 'public', body: `Good news: ${a.name} is set up. I've asked ${ap.approver === a.owner ? `${a.owner_name}, who owns it,` : ap.approver} to approve your access, and I'll tell you as soon as they answer.` });
+  return { approver: ap.approver, told_requester: true };
+});
 // New apps: proposed with a named owner, approved by senior IT, then owned (app register)
-reg('app_propose', "Someone needs an app the company doesn't have. Proposes it to senior IT together with a named owner, as one change request. The owner must be active in HR and not the requester: normally the head of the team that will use it. If the app is already being set up, adds the ticket to its waiting list.", {
+reg('app_propose', "Someone needs an app the company doesn't have, or an app already in use needs an access group. Proposes it to senior IT together with a named owner, as one change request. The owner must be active in HR and not the requester: normally the head of the team that will use it. If the app is already being set up, adds the ticket to its waiting list.", {
   ticket_id: z.string(), app_name: z.string().describe("The vendor's name, e.g. Figma"), owner: z.string().describe("Owner's work email, checked against HR"), description: z.string().describe('What the app is for, one line'), reason: z.string().describe('Who needs it and why'),
+  setup: z.enum(['sso', 'group']).default('sso').describe('sso: a new app, set up and tested first. group: the company already uses the app and only needs an access group people can request'),
+  for_requester: z.boolean().default(true).describe('false when the requester only wants the app or group set up and did not ask for access themselves (for example a senior IT task)'),
   cost: z.string().optional().describe('Only if known'), data: z.string().optional().describe('What company data would be in it'), risk: z.enum(['low', 'medium', 'high']).default('medium'),
 }, (a) => apps.propose(a));
+reg('app_create_group', `For an app proposed with setup "group": create its access group in ${IDP}, put the app on the request list, hand it to its owner, and ask the owner about every request that was waiting. Refuses unless senior IT approved it. Adds nobody.`, { app_name: z.string() }, async (a) => {
+  const done = await apps.createGroup(a, (name, description) => sso.makeGroup(name, description));
+  return { ...done, simulated: /^simulated/.test(sso.mode), waiting_requests: await resumeRequests(a.app_name) };
+});
 reg('app_register', 'The app register: each app, its owner, every approval, who has access and who approved them, and which tickets are waiting.', {}, () => apps.view());
 reg('app_request_owner_change', 'Ask senior IT to approve a new owner for an app (the owner is leaving, moved team or asked to hand it over).', { ticket_id: z.string(), app_name: z.string(), new_owner: z.string(), reason: z.string() }, (a) => apps.requestOwnerChange(a));
 reg('app_apply_owner_change', 'Move an app to its new owner. Refuses unless senior IT approved that person.', { app_name: z.string() }, (a) => apps.applyOwnerChange(a, (app, email) => sso.setOwner(app.name, email)));
@@ -124,13 +136,7 @@ reg('sso_release_status', 'Where a staged SSO app is: test pending/passed/failed
 reg('sso_request_release', "Once the owner's test passed: ask senior IT to approve the release, as one change request. Use this, not servicedesk_change_request: only this one counts.", { app: z.string() }, (a) => sso.requestRelease(a));
 reg('sso_release', `Release a tested app in ${IDP}: rename it <co>-<app>, create and assign its group, disable the test user, hand it to its owner, make it requestable, and ask the owner about every request that was waiting. Refuses unless the test passed AND senior IT approved the release.`, { app: z.string() }, async ({ app }) => {
   const done = await sso.release({ app });
-  // also when it was already released: picks up any waiting request that failed the first time
-  const waiting = await apps.resumeWaiting(app, async (t, a) => {
-    const ap = await access.requestApproval({ ticket_id: t.id, requester: String(t.requester).replace(/^user:/, ''), access: a.name });
-    await sd.addComment(t.id, { author: 'help-desk-access-manager', visibility: 'public', body: `Good news: ${a.name} is set up. I've asked ${ap.approver === a.owner ? `${a.owner_name}, who owns it,` : ap.approver} to approve your access, and I'll tell you as soon as they answer.` });
-    return { approver: ap.approver, told_requester: true };
-  });
-  return { ...done, waiting_requests: waiting };
+  return { ...done, waiting_requests: await resumeRequests(app) };
 });
 reg('integrations_sso_mode', 'Show whether SSO setup is live or simulated, and whether live changes are switched on.', {}, () => ({ sso: sso.mode }));
 

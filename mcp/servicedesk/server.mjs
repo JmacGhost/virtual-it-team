@@ -347,7 +347,7 @@ server.registerTool(
   wrap(async ({ query }) => {
     const words = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
     const score = (text) => words.reduce((s, w) => s + (text.toLowerCase().includes(w) ? 1 : 0), 0);
-    const lessons = brainLessons().map((l) => ({ ...l, score: score(l.text) })).filter((l) => l.score > 0)
+    const lessons = brainLessons().filter((l) => l.status !== 'retired').map((l) => ({ ...l, score: score(l.text) })).filter((l) => l.score > 0)
       .sort((a, b) => b.score - a.score || b.uses - a.uses).slice(0, 5).map(({ text, score, ...l }) => ({ ...l, lesson: text.replace(/^---[\s\S]*?---\s*/, '').slice(0, 1200) }));
     const kb = (await sd.kbSearch(query)).map(({ text, score, ...a }) => ({ ...a, link: docs.linkFor(a.file) }));
     const pastAll = await sd.search({ limit: 500 });
