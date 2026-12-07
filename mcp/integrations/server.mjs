@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Onboarding integrations MCP server: HR source of truth, Firstbase, and identity + email
 // (Microsoft 365, or Okta + Google Workspace, chosen by VIT_IDENTITY_PROVIDER).
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -9,6 +10,7 @@ import { z } from 'zod';
 import { createHr, createFirstbase, createIdentity } from './lib.mjs';
 import { createAccess } from './access.mjs';
 import { createApps } from './apps.mjs';
+import { createEntra } from '../microsoft/entra.mjs';
 import { createAssets } from './assets.mjs';
 import { createEndpoints, openEndpointProject } from './endpoints.mjs';
 import { createSso } from './sso.mjs';
@@ -25,7 +27,18 @@ const idp = createIdentity({ ...opts, hrLookup: (e) => hr.getPerson(e) });
 const IDP = idp.provider === 'okta' ? 'Okta' : 'Microsoft 365';
 const sdDirs = { dataDir: opts.dataDir, kbDir: env.SERVICEDESK_KB_DIR || path.join(root, 'kb') };
 const sd = env.SERVICEDESK_BACKEND === 'jira' ? createJiraBackend(env, sdDirs) : createLocalBackend(sdDirs);
-const access = createAccess({ configDir: opts.configDir, dataDir: opts.dataDir, sd, idp, hr });
+// The Microsoft MCP server (Settings > Tools) works on the real Entra while everything else is simulated. When it's on,
+// an approved app's group is created there, and people who exist there are really added. Others stay simulated.
+const entra = createEntra({ env });
+const msOn = () => { try { return entra.configured && idp.provider !== 'okta' && env.M365_MODE !== 'live' && !!JSON.parse(fs.readFileSync(path.join(opts.configDir, 'extra-mcp-servers.json'), 'utf8')).servers?.microsoft?.enabled; } catch { return false; } };
+const accessIdp = Object.create(idp, { addToGroup: { value: async (email, group) => {
+  if (msOn() && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(group.id || '')) {
+    const u = await entra.findUser(email);
+    if (u) return { group: group.name, result: `${await entra.addMember(group.id, u.id)} in Microsoft Entra` };
+  }
+  return idp.addToGroup(email, group);
+} } });
+const access = createAccess({ configDir: opts.configDir, dataDir: opts.dataDir, sd, idp: accessIdp, hr });
 const apps = createApps({ ...opts, sd, hr });
 const assets = createAssets({ env, dataDir: opts.dataDir, hr, firstbase: fb });
 const endpoints = createEndpoints(opts);
@@ -107,8 +120,11 @@ reg('app_propose', "Someone needs an app the company doesn't have, or an app alr
   cost: z.string().optional().describe('Only if known'), data: z.string().optional().describe('What company data would be in it'), risk: z.enum(['low', 'medium', 'high']).default('medium'),
 }, (a) => apps.propose(a));
 reg('app_create_group', `For an app proposed with setup "group": create its access group in ${IDP}, put the app on the request list, hand it to its owner, and ask the owner about every request that was waiting. Refuses unless senior IT approved it. Adds nobody.`, { app_name: z.string() }, async (a) => {
-  const done = await apps.createGroup(a, (name, description) => sso.makeGroup(name, description));
-  return { ...done, simulated: /^simulated/.test(sso.mode), waiting_requests: await resumeRequests(a.app_name) };
+  const done = await apps.createGroup(a, async (name, description) => {
+    if (!msOn()) return sso.makeGroup(name, description);
+    return ((await entra.findGroup(name)) || (await entra.createGroup({ name, description }))).id;
+  });
+  return { ...done, simulated: !msOn() && /^simulated/.test(sso.mode), waiting_requests: await resumeRequests(a.app_name) };
 });
 reg('app_register', 'The app register: each app, its owner, every approval, who has access and who approved them, and which tickets are waiting.', {}, () => apps.view());
 reg('app_request_owner_change', 'Ask senior IT to approve a new owner for an app (the owner is leaving, moved team or asked to hand it over).', { ticket_id: z.string(), app_name: z.string(), new_owner: z.string(), reason: z.string() }, (a) => apps.requestOwnerChange(a));

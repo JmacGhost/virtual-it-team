@@ -28,6 +28,37 @@
         ],
         "lead": []
       }
+    },
+    "microsoft": {
+      "vendor": "Microsoft (Entra groups, built in)",
+      "docs": "SETUP-CONNECTIONS.md",
+      "enabled": false,
+      "command": "node",
+      "args": [
+        "mcp/microsoft/server.mjs"
+      ],
+      "env": {
+        "MS_TENANT_ID": "${MS_TENANT_ID:-}",
+        "MS_CLIENT_ID": "${MS_CLIENT_ID:-}",
+        "MS_CLIENT_SECRET": "${MS_CLIENT_SECRET:-}"
+      },
+      "access": {
+        "help-desk-access-manager": "editor",
+        "help-desk-lead": "viewer"
+      },
+      "tools": {
+        "viewer": [
+          "ms_status",
+          "ms_find_user",
+          "ms_find_groups",
+          "ms_group_members"
+        ],
+        "editor": [
+          "ms_request_change",
+          "ms_apply_change"
+        ],
+        "lead": []
+      }
     }
   },
   "_access_help": "Access levels per agent (optional, replaces agents + allow for a server). 'access' maps each agent to viewer, editor or lead. 'tools' lists the tools each level adds: editor also gets the viewer tools, lead gets everything below it, and \"*\" means every tool of that server. Agents not in 'access' get nothing from that server. See and change levels with: npm run access. Tool names below are a starting point; check them with npm run connect -- --tools <name>."
