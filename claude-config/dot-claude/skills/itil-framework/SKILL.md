@@ -38,7 +38,7 @@ Think and work holistically · Keep it simple and practical · Optimize and auto
 ## Practices and owners
 | Practice | Owner(s) |
 |---|---|
-| Service desk | help-desk-triage, help-desk-lead (Source of Truth is the front door) |
+| Service desk | help-desk-triage (the front door: every new ticket), help-desk-lead |
 | Incident management | help-desk-tech (resolve), help-desk-lead (escalate), incident-manager (major incidents) |
 | Problem management | incident-manager (weekly trend review, root cause, known errors) |
 | Service request management | onboarding-coordinator, help-desk-access-manager, it-asset-manager |
@@ -51,7 +51,7 @@ Think and work holistically · Keep it simple and practical · Optimize and auto
 | Deployment management | endpoint-engineer (updates and profiles, through change requests) |
 | Infrastructure and platform management, Availability, Capacity and performance | network-engineer, endpoint-engineer |
 | Information security management, Risk management | head-of-security, security-engineer, security-analyst, help-desk-access-manager (access control) |
-| Relationship management | help-desk-lead, Source of Truth (user comms) |
+| Relationship management | help-desk-lead (user comms) |
 | Continual improvement | incident-manager (post-incident reviews, problem trends), help-desk-lead |
 
 ## AI governance (we are AI agents)

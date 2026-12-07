@@ -66,8 +66,8 @@ $('#close-board').onclick = () => $('#board').close();
 const post = (ev) => fetch('/events', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ev) });
 $('#btn-demo').onclick = async () => {
   const steps = [
-    { type: 'status', agent: 'main', status: 'briefing', text: '"Outlook keeps saying Working offline" from sam@contoso.com' },
-    { type: 'status', agent: 'help-desk-lead', status: 'briefing', text: 'Triage: email-calendar, P3, one user' },
+    { type: 'status', agent: 'help-desk-triage', status: 'briefing', text: '"Outlook keeps saying Working offline" from sam@contoso.com' },
+    { type: 'status', agent: 'help-desk-triage', status: 'briefing', text: 'Triage: email-calendar, P3, one user' },
     { type: 'status', agent: 'help-desk-lead', status: 'working', text: 'KB search: outlook offline' },
     { type: 'status', agent: 'help-desk-tech', status: 'briefing', text: 'Assigned DEMO ticket: Outlook offline' },
     { type: 'status', agent: 'help-desk-tech', status: 'working', text: 'Runbook: Outlook not syncing, step 2' },

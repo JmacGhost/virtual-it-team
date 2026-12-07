@@ -9,7 +9,7 @@ The agents' working copy of this is the `itil-framework` skill.
 ## Agents, practices and lifecycle stages
 | Agent | ITIL practices | Lifecycle |
 |---|---|---|
-| Source of Truth (your Claude session) | Service desk (front door), Relationship management | Support |
+| Source of Truth (people and equipment records) | Service configuration and workforce records: where joiners and leavers begin | Support |
 | help-desk-triage | Service desk, Incident management (log, categorise, prioritise), Service request management (route), Knowledge management | Support |
 | help-desk-lead | Service desk (supervision), Service level management, Incident management (escalation), Relationship management, Continual improvement | Support, Deliver |
 | help-desk-tech | Incident management (resolve), Service request management (fulfil), Knowledge management | Support |
