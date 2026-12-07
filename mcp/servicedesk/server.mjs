@@ -24,7 +24,12 @@ const BACKENDS = {
 };
 const backendName = process.env.SERVICEDESK_BACKEND || 'local';
 if (!BACKENDS[backendName]) throw new Error(`Unknown SERVICEDESK_BACKEND "${backendName}"`);
-const sd = BACKENDS[backendName]();
+const desk = BACKENDS[backendName]();
+// Approvals are read from people's own replies, so nothing an agent writes here can carry a person's name.
+const sd = Object.create(desk, { addComment: { value: (id, c) => {
+  if (/@|^\s*user:/i.test(String(c.author || ''))) throw new Error('Comments are signed with your agent name. Only the person themselves can write as a person.');
+  return desk.addComment(id, c);
+} } });
 const configDir = process.env.VIT_CONFIG_DIR || path.join(root, 'config');
 const wf = createWorkflowEngine(sd, configDir);
 // fix documentation goes out through the company mailbox (Microsoft 365 or Gmail; data/outbox until live)

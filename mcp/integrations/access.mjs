@@ -1,24 +1,24 @@
 // Access requests: someone asks for an app or group, their approver says yes, then it's granted.
 // Guardrails live here, not in the agent's prompt:
-//  - only items in config/requestable-access.json can be requested
-//  - the approver is the requester's manager from HR (or a named person), never the requester
+//  - only items in config/requestable-access.json, and apps the team released (mcp/integrations/apps.mjs), can be requested
+//  - the approver is the app's owner, the requester's manager from HR, or a named person; never the requester
 //  - access is only granted after the approver's own reply on the ticket says approve
-import path from 'node:path';
-import { readJson, now } from './lib.mjs';
+import { now } from './lib.mjs';
+import { requestableItems, logAccess } from './apps.mjs';
 
 export const APPROVE = /\b(approve[ds]?|yes|ok|okay|go ahead|granted?)\b/i;
 export const REJECT = /\b(reject(ed)?|deny|denied|decline[ds]?|no|not approved?)\b/i;
 export const decide = (text) => (REJECT.test(text) ? 'rejected' : APPROVE.test(text) ? 'approved' : null);
 
-export function createAccess({ configDir, sd, idp, hr }) {
-  const items = () => readJson(path.join(configDir, 'requestable-access.json'), { items: [] }).items || [];
+export function createAccess({ configDir, dataDir, sd, idp, hr }) {
+  const items = () => requestableItems({ configDir, dataDir });
   const find = (name) => {
     const n = String(name || '').trim().toLowerCase();
     const it = items().find((x) => x.name.toLowerCase() === n);
-    if (!it) throw new Error(`"${name}" isn't on the requestable list (config/requestable-access.json). Options: ${items().map((x) => x.name).join(', ') || 'none yet'}. Anything else needs a human.`);
+    if (!it) throw new Error(`"${name}" isn't on the requestable list (config/requestable-access.json). Options: ${items().map((x) => x.name).join(', ') || 'none yet'}. An app that isn't here yet is proposed to senior IT with app_propose.`);
     return it;
   };
-  const groupFor = (it) => ({ name: it.name, id: idp.provider === 'okta' ? it.okta_group_id : it.m365_group_id });
+  const groupFor = (it) => ({ name: it.group_name || it.name, id: idp.provider === 'okta' ? it.okta_group_id : it.m365_group_id });
 
   // Approver's verdict, read from their own replies on the ticket after the request was sent.
   function verdict(t) {
@@ -36,7 +36,13 @@ export function createAccess({ configDir, sd, idp, hr }) {
     async requestApproval({ ticket_id, requester, access }) {
       const it = find(access);
       const person = hr.getPerson(requester);
-      const approver = (it.approver === 'manager' ? person.manager_email : it.approver || '').toLowerCase();
+      let approver = (it.approver === 'manager' ? person.manager_email : it.approver || '').toLowerCase();
+      if (it.governed) {
+        let owner = null; try { owner = hr.getPerson(approver); } catch {}
+        if (owner?.status !== 'active') throw new Error(`${approver} owns ${it.name} but isn't active in HR. Name a new owner with app_request_owner_change before anyone is given access.`);
+        // owners can't approve themselves: their own request goes to their manager
+        if (approver === String(person.work_email).toLowerCase()) approver = String(person.manager_email || '').toLowerCase();
+      }
       if (!approver) throw new Error(`${person.name} has no manager in HR, so nobody can approve this. Ask a human to set the manager or approve it.`);
       if (approver === String(person.work_email).toLowerCase()) throw new Error('The approver is the requester. A human must approve this one.');
       const t = await sd.getTicket(ticket_id);
@@ -62,6 +68,7 @@ export function createAccess({ configDir, sd, idp, hr }) {
       const result = await idp.addToGroup(ap.requester, groupFor(find(ap.access)));
       const done = { ...ap, status: 'granted', approved_by: v.by, approved_at: v.at, granted_at: now(), result: result.result };
       await sd.updateTicket(ticket_id, { approval_needed: false, meta: { approval: done } });
+      if (dataDir) logAccess(dataDir, { access: ap.access, person: ap.requester, approved_by: v.by, ticket: ticket_id, result: result.result });
       await sd.addComment(ticket_id, { body: `Granted ${ap.access} to ${ap.requester} (${result.result}). Approved by ${v.by}: "${v.said}"`, visibility: 'internal', author: 'help-desk-access-manager' });
       return done;
     },

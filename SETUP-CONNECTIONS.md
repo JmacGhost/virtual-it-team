@@ -68,7 +68,7 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
 4. **Firstbase**: set `FIRSTBASE_API_KEY` (Firstbase Settings > API).
 5. **HR (source of truth)**: put your export or API mapping in `config/` (see `data-examples/` for the
    shape). The demo company lives in `data/hr/people.json`.
-6. **Access requests and assets**: list what people can request in `config/requestable-access.json` (real group ids, and who approves: `manager` or an email). Put your device list in `data/assets.json` (shape in `data-examples/assets.json`; export from Firstbase or your MDM).
+6. **Access requests and assets**: list what people can request in `config/requestable-access.json` (real group ids, and who approves: `manager` or an email). Apps the team sets up itself are added automatically with their owner as approver (`data/app-register.json`). Put your device list in `data/assets.json` (shape in `data-examples/assets.json`; export from Firstbase or your MDM).
 7. **Groups and packages**: map departments to groups (Microsoft 365 or Okta) and device packages in `config/`.
 8. **Your domain**: `VIT_COMPANY_DOMAIN`.
    **Your naming prefix**: `VIT_NAME_PREFIX`, your short company name for app and group names (`acme` is only the example). The patterns themselves (`<co>-<app>`, `<co>-app-<app>-users|admins`, `<co>-dept-<team>`, `<co>-all-staff`) are a template in `config/naming.json`: change them to suit your company.

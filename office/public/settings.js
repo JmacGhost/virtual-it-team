@@ -42,7 +42,7 @@
   const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
-  const TITLES = { chat: 'Chat', restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'Keys' };
+  const TITLES = { apps: 'Apps and owners', chat: 'Chat', restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'Keys' };
   function renderRail() {
     const vendor = S.servers.filter((s) => !s.builtIn), on = vendor.filter((s) => s.enabled);
     const missing = on.filter((s) => s.keys?.some((k) => !k.set));
@@ -292,6 +292,30 @@
     if (document.activeElement?.id !== 'chatStaff') $('chatStaff').value = c.staff;
   }
 
+  const APP_STATUS = { proposed: ['warn', 'Waiting for senior IT'], approved: ['info', 'Approved, being set up'], testing: ['info', 'Owner is testing'], released: ['ok', 'Live'], rejected: ['bad', 'Rejected'] };
+  const when = (d) => new Date(d).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const people = (list) => !list.length ? '<span class="sub">Nobody yet</span>' : list.map((g) => `<div>${esc(g.person)} <span class="sub">approved by ${esc(g.approved_by)}, ${esc(when(g.at))}, ${esc(g.ticket)}</span></div>`).join('');
+  async function loadApps() {
+    const r = await fetch('/api/settings/apps', { cache: 'no-store' }).catch(() => null);
+    const j = r && await r.json().catch(() => null);
+    if (!r?.ok || !j) { $('appList').innerHTML = '<p class="note">Could not load the apps. Reload the page to try again.</p>'; return; }
+    const todo = (a) => a.needs_you.length + (a.owner_status !== 'active' ? 1 : 0);
+    $('meta-apps').textContent = j.apps.reduce((n, a) => n + todo(a), 0) || '';
+    $('appList').innerHTML = !j.apps.length ? '<div class="panel"><div class="body"><p class="note">No apps yet. When someone asks for an app you don\'t have, the Access Manager proposes it here with an owner.</p></div></div>' : j.apps.map((a) => `
+      <div class="panel${todo(a) ? ' accent' : ''}"><h3>${esc(a.name)}<span class="grow"></span>${tag(...(APP_STATUS[a.status] || ['', a.status]))}</h3><div class="body">
+        <p class="note">${esc(a.description)}</p>
+        ${a.needs_you.map((c) => `<p><b>Needs your decision:</b> ${esc(c.summary)}. In the chat, as senior IT, write <b>approve ${esc(c.id)}</b> or <b>reject ${esc(c.id)} because …</b></p>`).join('')}
+        ${a.owner_status !== 'active' ? `<p><b>Needs a new owner:</b> ${esc(a.owner_name)} is ${a.owner_status === 'not in HR' ? 'not in HR' : `marked "${esc(a.owner_status)}" in HR`}. Ask the Access Manager to change the owner.</p>` : ''}
+      </div><div class="wrap"><table class="srv"><tbody>
+        <tr><td>Owner</td><td>${esc(a.owner_name)} <span class="sub">${esc(a.owner)}${a.owner_in_idp ? `, ${esc(a.owner_in_idp)}` : ''}</span></td></tr>
+        ${a.group ? `<tr><td>Group</td><td>${esc(a.group)}</td></tr>` : ''}
+        <tr><td>Has access</td><td>${people(a.access)}</td></tr>
+        ${a.waiting.length ? `<tr><td>Waiting for it</td><td>${a.waiting.map(esc).join(', ')}</td></tr>` : ''}
+        <tr><td>History</td><td>${a.history.map((h) => `<div><span class="sub">${esc(when(h.at))}</span> ${esc(/@|\s/.test(h.by) ? h.by : nice(h.by))}: ${esc(h.what)}${h.ref ? ` <span class="sub">${esc(h.ref)}</span>` : ''}</div>`).join('')}</td></tr>
+      </tbody></table></div></div>`).join('');
+    $('appListed').innerHTML = j.listed.map((x) => `<tr><td><b>${esc(x.name)}</b><span class="where">${esc(x.description)}</span></td><td>${x.approver === 'manager' ? "The person's manager" : esc(x.approver)}</td><td>${people(x.access)}</td></tr>`).join('') || '<tr><td colspan="3" class="sub">Nothing listed.</td></tr>';
+  }
+
   async function load(first = true) {
     const r = await fetch('/api/settings', { cache: 'no-store' });
     const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
@@ -299,7 +323,7 @@
     S = j;
     for (const why of S.restartWhy || []) restartWhy.add(why);
     $('loadMsg').hidden = true;
-    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderSso(); renderChat(); renderKeys(); renderRail(); showRestart();
+    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderSso(); renderChat(); renderKeys(); renderRail(); showRestart(); loadApps();
     // the address names a section (#keys); the browser would jump to it, under the top bar
     if (first) { $('rulesText').value = S.teamRules; requestAnimationFrame(() => setTimeout(() => window.scrollTo(0, 0), 30)); }
   }
@@ -311,6 +335,7 @@
     for (const b of tabs) { b.classList.toggle('on', b.dataset.tab === id); b.setAttribute('aria-selected', String(b.dataset.tab === id)); }
     for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== id;
     $('pageTitle').textContent = TITLES[id] || 'Settings';
+    if (id === 'apps' && S) loadApps(); // always the latest
     window.scrollTo(0, 0);
   }
   for (const b of tabs) b.addEventListener('click', () => { history.replaceState(null, '', '#' + b.dataset.tab); show(b.dataset.tab); });

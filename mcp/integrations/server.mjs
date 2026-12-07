@@ -8,6 +8,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { createHr, createFirstbase, createIdentity } from './lib.mjs';
 import { createAccess } from './access.mjs';
+import { createApps } from './apps.mjs';
 import { createAssets } from './assets.mjs';
 import { createEndpoints, openEndpointProject } from './endpoints.mjs';
 import { createSso } from './sso.mjs';
@@ -24,10 +25,11 @@ const idp = createIdentity({ ...opts, hrLookup: (e) => hr.getPerson(e) });
 const IDP = idp.provider === 'okta' ? 'Okta' : 'Microsoft 365';
 const sdDirs = { dataDir: opts.dataDir, kbDir: env.SERVICEDESK_KB_DIR || path.join(root, 'kb') };
 const sd = env.SERVICEDESK_BACKEND === 'jira' ? createJiraBackend(env, sdDirs) : createLocalBackend(sdDirs);
-const access = createAccess({ configDir: opts.configDir, sd, idp, hr });
+const access = createAccess({ configDir: opts.configDir, dataDir: opts.dataDir, sd, idp, hr });
+const apps = createApps({ ...opts, sd, hr });
 const assets = createAssets({ env, dataDir: opts.dataDir, hr, firstbase: fb });
 const endpoints = createEndpoints(opts);
-const sso = createSso({ ...opts, sd, idp });
+const sso = createSso({ ...opts, sd, idp, apps });
 
 const ok = (d) => ({ content: [{ type: 'text', text: JSON.stringify(d, null, 2) }] });
 const wrap = (fn) => async (a) => { try { return ok(await fn(a)); } catch (e) { return { isError: true, content: [{ type: 'text', text: String(e.message || e) }] }; } };
@@ -86,13 +88,22 @@ reg('assets_request_replacement', 'Replace a broken, lost or out-of-date (3+ yea
 
 // Access requests (apps and groups), approved by the requester's manager
 reg('access_list_requestable', 'List the apps and groups people can request, and who approves each.', {}, () => access.listRequestable());
-reg('access_request_approval', "Start an access request on a ticket: checks the item is requestable, finds the approver (the requester's manager in HR, or a named person) and asks them. The approver is messaged automatically.", { ticket_id: z.string(), requester: z.string().describe('Requester work email or HR key'), access: z.string().describe('Exact name from access_list_requestable') }, (a) => access.requestApproval(a));
+reg('access_request_approval', "Start an access request on a ticket: checks the item is requestable, finds the approver (the app's owner, the requester's manager in HR, or a named person) and asks them. The approver is messaged automatically.", { ticket_id: z.string(), requester: z.string().describe('Requester work email or HR key'), access: z.string().describe('Exact name from access_list_requestable') }, (a) => access.requestApproval(a));
 reg('access_approval_status', "Check the approver's answer on an access-request ticket: pending, approved, rejected or granted.", { ticket_id: z.string() }, (a) => access.approvalStatus(a));
 reg('access_grant', `Grant the requested access in ${IDP} once the approver has replied approve on the ticket. Refuses anything not approved.`, { ticket_id: z.string() }, (a) => access.grant(a));
 reg('access_record_rejection', 'Record that the approver rejected the request.', { ticket_id: z.string() }, (a) => access.reject(a));
 
-// SSO app setup: staged behind a test user, released only after the requester's approval
-reg('sso_stage_app', `Set up single sign-on for an app in ${IDP} from its admin guide, test first: the app is created hidden as <co>-<app>-test and assigned ONLY to the test group <co>-app-<app>-test-users with a test user for the requester. Release groups must follow the naming rules (default <co>-app-<app>-users). Opens a project ticket with check-and-pass subtasks and the values to paste into the app. Nobody else gets it until the test passes AND senior IT approves the release.`, {
+// New apps: proposed with a named owner, approved by senior IT, then owned (app register)
+reg('app_propose', "Someone needs an app the company doesn't have. Proposes it to senior IT together with a named owner, as one change request. The owner must be active in HR and not the requester: normally the head of the team that will use it. If the app is already being set up, adds the ticket to its waiting list.", {
+  ticket_id: z.string(), app_name: z.string().describe("The vendor's name, e.g. Figma"), owner: z.string().describe("Owner's work email, checked against HR"), description: z.string().describe('What the app is for, one line'), reason: z.string().describe('Who needs it and why'),
+  cost: z.string().optional().describe('Only if known'), data: z.string().optional().describe('What company data would be in it'), risk: z.enum(['low', 'medium', 'high']).default('medium'),
+}, (a) => apps.propose(a));
+reg('app_register', 'The app register: each app, its owner, every approval, who has access and who approved them, and which tickets are waiting.', {}, () => apps.view());
+reg('app_request_owner_change', 'Ask senior IT to approve a new owner for an app (the owner is leaving, moved team or asked to hand it over).', { ticket_id: z.string(), app_name: z.string(), new_owner: z.string(), reason: z.string() }, (a) => apps.requestOwnerChange(a));
+reg('app_apply_owner_change', 'Move an app to its new owner. Refuses unless senior IT approved that person.', { app_name: z.string() }, (a) => apps.applyOwnerChange(a, (app, email) => sso.setOwner(app.name, email)));
+
+// SSO app setup: staged behind a test user, released only after the owner's test and senior IT's approval
+reg('sso_stage_app', `Set up single sign-on for an app in ${IDP} from its admin guide, test first: the app is created hidden as <co>-<app>-test and assigned ONLY to the test group <co>-app-<app>-test-users with a test user for the app's owner, who is asked to test it on their own ticket. Refuses unless senior IT approved the app and owner (app_propose). Release groups must follow the naming rules (default <co>-app-<app>-users). Opens a project ticket with check-and-pass subtasks and the values to paste into the app. Nobody else gets it until the test passes AND senior IT approves the release.`, {
   ticket_id: z.string(), app_name: z.string(), protocol: z.enum(['saml', 'oidc']),
   saml: z.object({ acs_url: z.string(), entity_id: z.string(), nameid_format: z.string().optional(), relay_state: z.string().optional(), logout_url: z.string().optional(), attributes: z.array(z.object({ name: z.string(), value: z.string().describe('e.g. user.email, user.firstName') })).default([]) }).optional(),
   oidc: z.object({ redirect_uris: z.array(z.string()), logout_uris: z.array(z.string()).optional(), login_url: z.string().optional() }).optional(),
@@ -110,7 +121,17 @@ reg('naming_audit', 'Find existing app and group names that break the naming rul
 reg('sso_status', 'Show a staged or released SSO app: values, test group, test user, project ticket.', { app: z.string() }, (a) => sso.status(a));
 reg('sso_list', 'List SSO apps set up by the team and their status.', {}, () => sso.list());
 reg('sso_release_status', 'Where a staged SSO app is: test pending/passed/failed, then the senior IT release change (not raised, waiting, approved, rejected), and what to do next.', { app: z.string() }, (a) => sso.releaseStatus(a));
-reg('sso_release', `Release a tested SSO app in ${IDP}: rename it <co>-<app>, assign its real groups and disable the test user. Refuses unless the test passed AND senior IT approved the release change request.`, { app: z.string(), groups: z.array(z.string()).optional() }, (a) => sso.release(a));
+reg('sso_request_release', "Once the owner's test passed: ask senior IT to approve the release, as one change request. Use this, not servicedesk_change_request: only this one counts.", { app: z.string() }, (a) => sso.requestRelease(a));
+reg('sso_release', `Release a tested app in ${IDP}: rename it <co>-<app>, create and assign its group, disable the test user, hand it to its owner, make it requestable, and ask the owner about every request that was waiting. Refuses unless the test passed AND senior IT approved the release.`, { app: z.string() }, async ({ app }) => {
+  const done = await sso.release({ app });
+  // also when it was already released: picks up any waiting request that failed the first time
+  const waiting = await apps.resumeWaiting(app, async (t, a) => {
+    const ap = await access.requestApproval({ ticket_id: t.id, requester: String(t.requester).replace(/^user:/, ''), access: a.name });
+    await sd.addComment(t.id, { author: 'help-desk-access-manager', visibility: 'public', body: `Good news: ${a.name} is set up. I've asked ${ap.approver === a.owner ? `${a.owner_name}, who owns it,` : ap.approver} to approve your access, and I'll tell you as soon as they answer.` });
+    return { approver: ap.approver, told_requester: true };
+  });
+  return { ...done, waiting_requests: waiting };
+});
 reg('integrations_sso_mode', 'Show whether SSO setup is live or simulated, and whether live changes are switched on.', {}, () => ({ sso: sso.mode }));
 
 reg(

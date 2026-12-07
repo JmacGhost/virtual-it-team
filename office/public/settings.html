@@ -220,6 +220,7 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
       <button role="tab" data-tab="rules"><span class="num" id="step-rules" aria-hidden="true">8</span><span class="lbl">Team rules</span></button>
       <button role="tab" data-tab="signin"><span class="num" id="step-signin" aria-hidden="true">9</span><span class="lbl">Sign-in</span><span class="count bad" id="meta-signin"></span></button>
       <button role="tab" data-tab="restart"><span class="num" id="step-restart" aria-hidden="true">10</span><span class="lbl">Restart</span></button>
+      <button role="tab" data-tab="apps"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span class="lbl">Apps and owners</span><span class="count bad" id="meta-apps"></span></button>
     </nav>
     <div class="foot"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><a href="/">Back to the office</a></div>
   </aside>
@@ -430,6 +431,14 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
             <div class="actions"><span class="left"><button class="btn" id="ssoRoleAdd">Add a group</button></span><button class="btn primary" id="ssoRolesSave">Save roles</button></div>
           </div>
         </div>
+      </section>
+
+      <section id="apps" role="tabpanel" hidden>
+        <div class="head"><div><h2>Apps and owners</h2><p>Every app the team set up: who owns it, who approved it, and who has access. You approve each new app and its owner, and again before it goes live. After that the owner approves access.</p></div></div>
+        <div id="appList"></div>
+        <div class="panel"><h3>Other things people can request</h3>
+          <div class="wrap"><table class="srv"><thead><tr><th>Name</th><th>Approved by</th><th>Given by the team</th></tr></thead><tbody id="appListed"></tbody></table></div></div>
+        <p class="note">This shows access given by the Virtual IT Team. Anyone added by hand in the identity provider isn't listed here.</p>
       </section>
 
       <section id="restart" role="tabpanel" hidden>

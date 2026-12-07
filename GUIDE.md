@@ -66,7 +66,7 @@ Values live only in the server's `.env` file, never in tickets, logs or git.
 ### 3. Guard rails
 - **Company:** your email domain, the name prefix for apps and groups (like `acme-`), and your identity provider (Microsoft 365, or Okta + Google).
 - **Safety:** what agents may do on their own. Leave **Simulate connectors** on while you test: nothing real is changed. Switch it off when you're ready.
-- **Approvals:** who approves change requests, the senior IT email, and who releases SSO apps.
+- **Approvals:** who approves change requests, the senior IT email, and who tests SSO apps that have no owner.
 - **Schedule:** how often the reviews run (see section 5).
 
 ### 4. Tools
@@ -133,6 +133,12 @@ Some changes (the AI engine, keys, a few guard rails) apply after a restart. Pre
 team** here or on the banner. Running work finishes first if you wait for the team to be idle.
 
 ---
+
+### Apps and owners (not a setup step: look here any time)
+Every app the team set up, its owner, each approval with who and when, who has access, and who is waiting. It's read-only.
+A red number means something needs you: a new app or release to decide, or an app whose owner is leaving.
+
+How a new app is added: someone asks for it, the Access Manager proposes it with an owner, **you approve**, the owner tests a hidden copy, **you approve the release**, and from then on the owner approves who gets access.
 
 ## 4. Day to day
 
