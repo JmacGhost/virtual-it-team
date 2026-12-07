@@ -37,6 +37,7 @@ export const RULES = [
   { key: 'VIT_LISTEN_INTERVAL_SEC', label: 'Check for new work every (seconds)', type: 'number', group: 'Schedule', restart: true },
   { key: 'VIT_WORKFLOW_EVERY_MIN', label: 'Move workflows along every (minutes)', type: 'number', group: 'Schedule', restart: true },
   { key: 'VIT_SUPERVISE_EVERY_MIN', label: 'Help Desk Lead reviews the desk every (minutes)', type: 'number', group: 'Schedule', restart: true },
+  { key: 'VIT_SUPERVISE_FULL_EVERY_HOURS', label: 'Help Desk Lead checks every open ticket every (hours, 0 = off)', type: 'number', group: 'Schedule' },
 ];
 const RULE_KEYS = new Set(RULES.map((r) => r.key));
 const AI_KEYS = ['VIT_AI_PROVIDER', 'VIT_AI_MODEL', 'VIT_AI_MODEL_FAST', 'VIT_AI_BASE_URL'];

@@ -47,7 +47,7 @@ Try: *"sam@contoso.com says Outlook keeps saying Working offline"*.
 | Agent | Model | Effort | Does |
 |---|---|---|---|
 | help-desk-triage | Haiku | low | First look at every new ticket: answers how-tos from the KB, routes the rest to the right agent |
-| help-desk-lead | Sonnet | medium | Supervises the desk every 30 minutes: right owner, nothing stuck, escalates to a human. Also P1 and sensitive tickets |
+| help-desk-lead | Sonnet | medium | Supervises the desk: every 30 minutes checks tickets that changed or waited too long (no run if there are none), and every open ticket once a day. Right owner, nothing stuck, escalates to a human. Also P1 and sensitive tickets |
 | help-desk-tech | Sonnet | medium | Device, software and everyday issues |
 | help-desk-access-manager | Sonnet | low | Requests for apps and groups: manager approval, then grants (only from `config/requestable-access.json`). Sets up SSO (SAML/OIDC) for new apps from the vendor's admin guide, staged behind a test user, test first (`<co>-<app>-test`), released only after the test passes and senior IT approves. Owns the app and group naming rules |
 | onboarding-coordinator | Sonnet | low | Joiners and leavers, hands out steps |
