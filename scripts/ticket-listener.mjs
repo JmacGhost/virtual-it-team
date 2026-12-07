@@ -5,7 +5,8 @@
 //  - New joiners/leavers in HR -> the Onboarding Coordinator starts their workflow straight away.
 //  - Every WORKFLOW_EVERY_MIN  -> one workflow pass, to move waiting steps along (orders shipping, returns).
 //    Skipped when no joiner or leaver has anything outstanding, so an empty pass costs nothing.
-//  - Every SUPERVISE_EVERY_MIN -> the Help Desk Lead reviews open tickets: right owner, not stuck, human needed?
+//  - Every SUPERVISE_EVERY_MIN -> the Help Desk Lead reviews tickets that changed or waited too long: right owner, not stuck,
+//    human needed? Skipped when there are none. Every VIT_SUPERVISE_FULL_EVERY_HOURS (daily) it checks all open tickets.
 //  - Every VIT_ASSET_REVIEW_EVERY_HOURS (weekly) -> the IT Asset Manager reviews the asset register.
 //  - Every VIT_ENDPOINT_REVIEW_EVERY_HOURS (weekly) -> the Endpoint Engineer reviews devices and configurations.
 //  - Every VIT_NETWORK_REVIEW_EVERY_HOURS (weekly) -> the Network Engineer checks every site and its Wi-Fi.
@@ -23,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 import { createJiraBackend } from '../mcp/servicedesk/backends/jira.mjs';
 import { createWorkflowEngine } from '../mcp/servicedesk/workflow.mjs';
+import { reviewDue } from '../mcp/servicedesk/supervision.mjs';
 import { findTicketWork } from '../mcp/servicedesk/conversation.mjs';
 import { createGateway } from '../chat/gateway.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
@@ -44,6 +46,10 @@ const OFFICE_URL = env.OFFICE_URL || 'http://localhost:4317';
 
 const readState = () => { let s; try { s = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { s = {}; } return { tickets: [], people: [], replies: {}, lastWorkflowRun: 0, ...s }; };
 const writeState = (s) => { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(s, null, 2)); };
+// kept apart from listener-state.json: it is written when a review finishes, which can be in the middle of a check
+const reviewsFile = path.join(dataDir, 'supervision-state.json');
+const readReviews = () => { try { return { reviewedAt: 0, fullAt: 0, ...JSON.parse(fs.readFileSync(reviewsFile, 'utf8')) }; } catch { return { reviewedAt: 0, fullAt: 0 }; } };
+const writeReviews = (r) => fs.writeFileSync(reviewsFile, JSON.stringify(r, null, 2));
 const log = (...m) => console.log(new Date().toLocaleTimeString(), ...m);
 const office = (agent, status, text) => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'status', agent, status, text }) }).catch(() => {});
 
@@ -272,12 +278,21 @@ async function check() {
   // 3. the Help Desk Lead reviews the desk: right owners, nothing stuck, humans brought in when needed
   if (SUPERVISE_EVERY_MIN > 0 && Date.now() - (state.lastSupervision || 0) > SUPERVISE_EVERY_MIN * 60000 && !queued('supervision')) {
     try {
-      const open = (await sd.search({ limit: 100 })).filter((t) => !t.parent && ['new', 'triaged', 'in_progress', 'waiting_on_user', 'escalated'].includes(t.status) && !['onboarding', 'offboarding', 'workflow', 'subtask', 'project', 'change'].includes(t.type));
-      if (open.length) {
-        state.lastSupervision = Date.now();
-        office('help-desk-lead', 'briefing', `Reviewing ${open.length} open ticket(s)`);
-        enqueue({ ticket: 'supervision', run: () => runClaude('desk review', 'help-desk-lead',
-          `Do a supervision pass of the help desk now, following your instructions. There are ${open.length} open tickets. Check each has the right owner, is moving, and goes to a human when it should. Finish with a short report.`, 'low') });
+      state.lastSupervision = Date.now();
+      const last = readReviews();
+      const { full, tickets } = reviewDue(await sd.search({ limit: 1000 }), { ...last, fullEveryMs: limit('VIT_SUPERVISE_FULL_EVERY_HOURS', 24) * 3600e3 });
+      if (tickets.length) {
+        office('help-desk-lead', 'briefing', `Reviewing ${tickets.length} ${full ? 'open' : 'changed or waiting'} ticket(s)`);
+        const scope = full ? `This is the full review: check all ${tickets.length} open tickets.`
+          : `Check only these tickets, which changed or have waited too long since your last review: ${tickets.map((t) => t.id).join(', ')}. Leave the other open tickets alone.`;
+        enqueue({ ticket: 'supervision', run: async () => {
+          const startedAt = Date.now();
+          const code = await runClaude(full ? 'full desk review' : `desk review (${tickets.length} ticket(s))`, 'help-desk-lead',
+            `Do a supervision pass of the help desk now, following your instructions. ${scope} Check each has the right owner, is moving, and goes to a human when it should. Finish with a short report.`, 'low');
+          // counted from when it finishes, so the Lead's own notes don't start another review; a failed review is tried again
+          if (code === 0 && !DRY) { const at = Date.now(); writeReviews({ startedAt, reviewedAt: at, fullAt: full ? at : last.fullAt }); }
+          return code;
+        } });
         n++;
       }
     } catch (e) { log(`supervision check failed: ${e.message}`); }
