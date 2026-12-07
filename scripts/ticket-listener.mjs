@@ -4,6 +4,7 @@
 //  - A user replies on a ticket -> the agent who owns it picks the conversation up again and answers.
 //  - New joiners/leavers in HR -> the Onboarding Coordinator starts their workflow straight away.
 //  - Every WORKFLOW_EVERY_MIN  -> one workflow pass, to move waiting steps along (orders shipping, returns).
+//    Skipped when no joiner or leaver has anything outstanding, so an empty pass costs nothing.
 //  - Every SUPERVISE_EVERY_MIN -> the Help Desk Lead reviews open tickets: right owner, not stuck, human needed?
 //  - Every VIT_ASSET_REVIEW_EVERY_HOURS (weekly) -> the IT Asset Manager reviews the asset register.
 //  - Every VIT_ENDPOINT_REVIEW_EVERY_HOURS (weekly) -> the Endpoint Engineer reviews devices and configurations.
@@ -14,12 +15,14 @@
 //         npm run listen -- --dry-run --once  (show what it would start, start nothing)
 // It also starts the chat + webhook gateway (chat/gateway.mjs) unless CHAT_GATEWAY=off.
 // Jobs run side by side (VIT_LISTEN_MAX_PARALLEL at once) and never two at once on the same ticket.
+// A job still going after VIT_JOB_TIMEOUT_MIN is stopped, so a stuck agent can't hold its slot.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 import { createJiraBackend } from '../mcp/servicedesk/backends/jira.mjs';
+import { createWorkflowEngine } from '../mcp/servicedesk/workflow.mjs';
 import { findTicketWork } from '../mcp/servicedesk/conversation.mjs';
 import { createGateway } from '../chat/gateway.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
@@ -47,6 +50,7 @@ const office = (agent, status, text) => fetch(`${OFFICE_URL}/events`, { method: 
 // ---- the service desk ----
 const isJira = (env.SERVICEDESK_BACKEND || 'local') === 'jira';
 const sd = isJira ? createJiraBackend(env, { dataDir, kbDir: path.join(root, 'kb') }) : createLocalBackend({ dataDir, kbDir: path.join(root, 'kb') });
+const workflows = createWorkflowEngine(sd, path.join(root, 'config'));
 
 // Jira: tickets people raise in Jira itself (not made by the agents) also count as new.
 async function newJiraTickets() {
@@ -62,6 +66,9 @@ async function newJiraTickets() {
 
 // ---- running an agent ----
 let running = 0;
+// Limits for each job, read every time so a change in Settings applies to the next one. 0 = no limit.
+const limit = (key, fallback) => { const n = Number(env[key] || fallback); return Number.isFinite(n) && n > 0 ? n : 0; };
+const KILL_GRACE_MS = 10000;
 // Vendors' own MCP servers (config/extra-mcp-servers.json): each agent gets only the tools for its access level.
 function extraTools(agent) {
   try {
@@ -81,13 +88,29 @@ function agentCommand(agent, prompt, allowed, { effort, builtins } = {}) {
 }
 function runClaude(label, agent, prompt, effort) {
   const [bin, cmd] = agentCommand(agent, prompt, ['mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(agent), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'], { effort });
+  const maxUsd = limit('VIT_JOB_MAX_USD', 0);
+  if (maxUsd && !useRunner) cmd.push('--max-budget-usd', String(maxUsd));
+  const maxMin = limit('VIT_JOB_TIMEOUT_MIN', 60);
   if (DRY) { log(`[dry-run] would start ${agent}: ${label}`); return Promise.resolve(0); }
   running++;
   log(`starting ${agent}: ${label}`);
   return new Promise((resolve) => {
     const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], env });
-    p.on('error', (e) => { log(`could not start ${useRunner ? 'the agent runner' : 'claude'}: ${e.message}`); running--; resolve(1); });
-    p.on('exit', (code) => { running--; log(`${agent} finished ${label} (exit ${code})`); resolve(code); });
+    let kill = null, timedOut = false;
+    const timer = maxMin ? setTimeout(() => {
+      timedOut = true;
+      log(`${agent} is still on ${label} after ${maxMin} min: stopping it (VIT_JOB_TIMEOUT_MIN)`);
+      p.kill('SIGTERM');
+      kill = setTimeout(() => p.kill('SIGKILL'), KILL_GRACE_MS); // it ignored the polite stop
+    }, Math.min(maxMin * 60000, 2 ** 31 - 1)) : null;
+    const end = () => { clearTimeout(timer); clearTimeout(kill); running--; };
+    p.on('error', (e) => { end(); log(`could not start ${useRunner ? 'the agent runner' : 'claude'}: ${e.message}`); resolve(1); });
+    p.on('exit', (code) => {
+      end();
+      if (timedOut) office(agent, 'idle', `Stopped after ${maxMin} min: ${label} needs a look`);
+      log(`${agent} ${timedOut ? 'was stopped on' : 'finished'} ${label} (exit ${code})`);
+      resolve(code);
+    });
   });
 }
 
@@ -183,9 +206,11 @@ async function check() {
 
   // 2. new joiners/leavers in HR -> start their workflow now; otherwise a regular pass for waiting steps
   let peopleChanged = false;
+  let people = null; // stays null if HR can't be read
   try {
     const hr = createHr({ env, dataDir });
-    for (const p of [...hr.listNewHires(), ...hr.listLeavers()]) {
+    people = [...hr.listNewHires(), ...hr.listLeavers()];
+    for (const p of people) {
       const key = `${p.key}:${p.status}`;
       if (!state.people.includes(key)) { state.people.push(key); peopleChanged = true; office('onboarding-coordinator', 'briefing', `${p.status === 'leaving' ? 'Leaver' : 'New starter'} in HR: ${p.name}`); }
     }
@@ -193,9 +218,14 @@ async function check() {
   const due = Date.now() - (state.lastWorkflowRun || 0) > WORKFLOW_EVERY_MIN * 60000;
   if ((peopleChanged || due) && !queued('workflows')) {
     state.lastWorkflowRun = Date.now();
-    enqueue({ ticket: 'workflows', run: () => runClaude(peopleChanged ? 'new HR changes' : 'scheduled pass', 'onboarding-coordinator',
+    // a regular pass only starts the agent when something is outstanding; if we can't tell, it runs
+    let needed = true;
+    if (!peopleChanged && people) {
+      try { needed = await workflows.needsPass(people); } catch (e) { log(`workflow check failed, running the pass anyway: ${e.message}`); }
+    }
+    if (needed) { enqueue({ ticket: 'workflows', run: () => runClaude(peopleChanged ? 'new HR changes' : 'scheduled pass', 'onboarding-coordinator',
       'Run the onboarding and offboarding workflows now, following the onboarding-workflow skill. Hand steps that run at the same time to their agents together. Finish with a short report.') });
-    n++;
+    n++; }
   }
   // 2b. senior IT decided a change request -> wake the agent that raised it, so the work carries on (or stops)
   try {
