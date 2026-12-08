@@ -106,7 +106,7 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
      in Confluence, SharePoint, Notion or Google Drive and replies `{"url": "<link>"}`; that link goes on the ticket.
    - `DOCS_PUBLISH_EMAIL`: one or more addresses (a docs team, a distribution list, or a Confluence/SharePoint email-in
      address). It's sent from the company mailbox and saved to `data/outbox/` until email is live.
-   - `DOCS_LINK_BASE`: the folder or space people read the docs in; the link becomes `<DOCS_LINK_BASE>/<article>.md`.
+   - `DOCS_LINK_BASE`: the folder or space people read the docs in; the link becomes `<DOCS_LINK_BASE>/<article>.md`. Until articles have a web address, people get the steps in the message and no link.
    - None set: articles stay in `kb/` and the ticket links `kb/<article>.md`.
 
 10. **Chat and webhooks (optional)**. All of these run inside `npm run listen`.
