@@ -340,9 +340,15 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
         <div class="panel">
           <h3>Remote support<span class="grow"></span><small id="deviceEnrol"></small></h3>
           <div class="body">
-            <p class="note">Lets help desk agents request a remote session on a person's computer; the person clicks Accept first and can end it at any time, and everything is written on the ticket. Switch on the <b>remote</b> server above and set who can use it under Access (Editor can connect). Install the helper by pushing one of these with your MDM. Put your enrolment token (Keys) in place of <b>TOKEN</b> and your email domain in place of <b>company.com</b>.</p>
-            <label class="f" for="devMacHand">One Mac, by hand (asks for the token and the Mac's admin password)</label>
-            <div class="devline"><input id="devMacHand" readonly spellcheck="false"><button class="btn" data-copy="devMacHand">Copy</button></div>
+            <p class="note">Lets help desk agents request a remote session on a person's computer; the person clicks Accept first and can end it at any time, and everything is written on the ticket. Switch on the <b>remote</b> server above and set who can use it under Access (Editor can connect).</p>
+            <h4>One computer, by hand</h4>
+            <p class="note">Give the email of the person whose computer it is, and copy the command. The token is already in it: it works once, within an hour. A Mac then asks for its own password.</p>
+            <label class="f" for="devUser">Whose computer is it?</label>
+            <div class="devline"><input id="devUser" type="email" placeholder="name@company.com" autocomplete="off"><button class="btn primary" data-devcode="mac">Mac command</button><button class="btn" data-devcode="windows">Windows command</button></div>
+            <div id="devOnce" hidden><label class="f" for="devOnceCmd" id="devOnceHow"></label>
+            <div class="devline"><input id="devOnceCmd" readonly spellcheck="false"><button class="btn" data-copy="devOnceCmd">Copy</button></div></div>
+            <h4>Many computers, with your MDM</h4>
+            <p class="note">Put your enrolment token in place of <b>TOKEN</b> and your email domain in place of <b>company.com</b>. Saved tokens are never shown again: if you didn't keep it, save a new <b>VIT_DEVICE_ENROL_TOKEN</b> under Keys. Computers that already joined carry on.</p>
             <label class="f" for="devMac">Mac (Jamf or any MDM, runs as root)</label>
             <div class="devline"><input id="devMac" readonly spellcheck="false"><button class="btn" data-copy="devMac">Copy</button></div>
             <label class="f" for="devWin">Windows (Intune platform script, runs as SYSTEM, 64-bit)</label>

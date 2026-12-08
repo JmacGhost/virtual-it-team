@@ -129,13 +129,12 @@
         <td>${s.builtIn ? tag('ok', 'On') : `<label class="switch"><input type="checkbox" data-toggle="${esc(s.name)}"${s.enabled ? ' checked' : ''} aria-label="${esc(s.name)} on"><i></i></label>`}</td>
         <td class="end">${s.builtIn ? '' : `<button class="btn" data-tools="${esc(s.name)}">${toolCount(s) ? `Tools (${toolCount(s)})` : 'Choose tools'}</button> `}${s.removable ? `<button class="btn danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</td></tr>`).join('');
     const base = (S.devicePublicUrl || location.origin).replace(/\/+$/, '');
-    $('devMacHand').value = `curl -fsSL ${base}/device/install.sh -o /tmp/vit-install.sh && read -rs "T?Paste token, then press Enter: " && sudo bash /tmp/vit-install.sh "$T" company.com`;
     $('devMac').value = `curl -fsSL ${base}/device/install.sh -o /tmp/vit-install.sh && bash /tmp/vit-install.sh TOKEN company.com`;
     $('devWin').value = `$t='TOKEN'; $d='company.com'; iex ((iwr -UseBasicParsing '${base}/device/install.ps1').Content)`;
     $('deviceApp').textContent = S.deviceMacApp ? '(signed Mac app ready)' : '(no signed Mac app yet: Macs run the plain script)';
     $('deviceList').innerHTML = !(S.devices || []).length ? '<tr><td colspan="3" class="sub">No devices yet. They show here a minute after the helper is installed.</td></tr>'
       : S.devices.map((d) => `<tr><td><b>${esc(d.name)}</b> ${tag('info', d.platform === 'mac' ? 'Mac' : 'Windows')}</td><td>${esc(d.user || '-')}</td><td>${d.last_seen ? esc(new Date(d.last_seen).toLocaleString()) : '-'}</td></tr>`).join('');
-    $('deviceEnrol').textContent = S.deviceEnrolSet ? 'Enrolment token set' : 'Enrolment off: set VIT_DEVICE_ENROL_TOKEN under Keys';
+    $('deviceEnrol').textContent = S.deviceEnrolSet ? 'Enrolment token set' : 'No MDM enrolment token yet (VIT_DEVICE_ENROL_TOKEN under Keys)';
     const picked = new Set([...document.querySelectorAll('#addRoles input:checked')].map((x) => x.value));
     $('addRoles').innerHTML = S.roles.map((r) => `<label><input type="checkbox" value="${esc(r.id)}"${picked.has(r.id) ? ' checked' : ''}> ${esc(r.name)}</label>`).join('');
   }
@@ -353,7 +352,21 @@
   $('serverList').addEventListener('change', (e) => {
     const t = e.target.closest('input[data-toggle]'); if (t) post('server-enabled', { name: t.dataset.toggle, enabled: t.checked });
   });
-  document.querySelectorAll('button[data-copy]').forEach((b) => b.addEventListener('click', () => { navigator.clipboard?.writeText($(b.dataset.copy).value); toast('Copied'); }));
+  document.querySelectorAll('button[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+    const box = $(b.dataset.copy);
+    // the clipboard only works over https; on the local address the old way does
+    try { await navigator.clipboard.writeText(box.value); } catch { box.select(); if (!document.execCommand('copy')) return toast('Select the text and copy it yourself', true); }
+    toast('Copied');
+  }));
+  document.querySelectorAll('button[data-devcode]').forEach((b) => b.addEventListener('click', async () => {
+    const r = await post('device-code', { user: $('devUser').value });
+    if (!r?.code) return;
+    const base = (S.devicePublicUrl || location.origin).replace(/\/+$/, ''), mac = b.dataset.devcode === 'mac';
+    $('devOnceHow').textContent = mac ? 'Paste this in Terminal on that Mac and press Enter:' : 'Paste this in PowerShell (Run as administrator) on that PC and press Enter:';
+    $('devOnceCmd').value = mac ? `curl -fsSL ${base}/device/install.sh -o /tmp/vit-install.sh && sudo bash /tmp/vit-install.sh ${r.code}`
+      : `$t='${r.code}'; $d=''; iex ((iwr -UseBasicParsing '${base}/device/install.ps1').Content)`;
+    $('devOnce').hidden = false;
+  }));
   $('roleSave').addEventListener('click', () => post('agent', { name: $('roleSel').value, description: $('roleDesc').value, model: $('roleModel').value, effort: $('roleEffort').value || undefined, body: $('roleBody').value }));
   $('addRole').addEventListener('click', async () => {
     const j = await post('role-add', { name: $('newRoleName').value, title: $('newRoleTitle').value, description: $('newRoleDesc').value, model: $('newRoleModel').value, effort: $('newRoleEffort').value, body: $('newRoleBody').value });

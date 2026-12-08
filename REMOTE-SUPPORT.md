@@ -22,7 +22,10 @@ When a person needs hands-on help (they ask for a remote session, or the help de
 
 The help desk's `remote-support` skill says when to offer a session and how to work in one.
 
-## Set it up
+## One computer, by hand
+Switch on the `remote` server under **Settings > Tools**. Further down, under **Remote support**, type the email of the person whose computer it is and press **Mac command** or **Windows command**. Copy the command and run it on that computer (Terminal, or PowerShell as administrator). The token is already in it; it works once, within an hour. The computer shows under that person a minute later.
+
+## Many computers, with your MDM
 1. Make an enrolment token (16+ random characters, e.g. `openssl rand -hex 24`) and save it as `VIT_DEVICE_ENROL_TOKEN` under **Settings > Keys**. Set `VIT_PUBLIC_URL` to the office's https address if computers reach it under a different name.
 2. Switch on the `remote` server under **Settings > Tools**, and check the levels under **Settings > Access**.
 3. Push the helper with your MDM. **Settings > Tools > Remote support** shows both lines with your office address filled in.

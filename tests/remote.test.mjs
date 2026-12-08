@@ -108,3 +108,20 @@ test('the remote server is in Access: viewers look, editors connect', () => {
   assert.ok(g['help-desk-triage'].includes('mcp__remote__remote_devices'));
   assert.ok(!g['help-desk-triage'].includes('mcp__remote__remote_run'));
 });
+
+test('a one-time install code works once, within the hour, and the computer belongs to the person it was made for', () => {
+  const { dir, store, tick } = fixture();
+  for (const bad of ['', 'sam', 'sam@co', 'a b@co.com', "x'; rm@co.com"]) assert.throws(() => store.installCode({ user: bad }), /email address/);
+  const { code } = store.installCode({ user: 'Sam@Co.com' });
+  assert.match(code, /^once-[0-9a-f]{36}$/, 'safe to paste in a terminal');
+  assert.ok(!fs.readFileSync(path.join(dir, 'devices.json'), 'utf8').includes(code), 'only its hash is kept');
+  const d = store.enrol({ token: code, name: 'MAC-2', user: 'sams-mac-login', platform: 'mac' });
+  store.poll(d.id, d.key, { user: 'sams-mac-login@other.com' });
+  assert.equal(store.list({ user: 'sam@co.com' })[0].name, 'MAC-2', 'not the name of the Mac account');
+  assert.throws(() => store.enrol({ token: code, platform: 'mac' }), /Wrong enrolment token/);
+  const late = store.installCode({ user: 'sam@co.com' }).code; tick(61 * 60e3);
+  assert.throws(() => store.enrol({ token: late, platform: 'mac' }), /expired/);
+  const off = createDeviceStore({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'vit-remote-')), env: {} });
+  assert.ok(off.enrol({ token: off.installCode({ user: 'sam@co.com' }).code, platform: 'windows' }).key, 'works without an MDM token');
+  for (const t of ['', undefined, 'constructor', '__proto__']) assert.throws(() => off.enrol({ token: t, platform: 'mac' }), /Enrolment is off/);
+});

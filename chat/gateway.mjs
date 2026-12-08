@@ -26,7 +26,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const now = () => new Date().toISOString();
 const firstName = (email) => (email.split('@')[0].split(/[._-]/)[0] || '').replace(/^./, (c) => c.toUpperCase());
 
-export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = () => {}, office = () => {}, onMessage = () => {}, onAsk = null }) {
+export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = () => {}, office = () => {}, onMessage = () => {}, onAsk = null, tasks = null }) {
   const transcriptFile = path.join(dataDir, 'chat', 'messages.json');
   const readT = () => (fs.existsSync(transcriptFile) ? JSON.parse(fs.readFileSync(transcriptFile, 'utf8')) : []);
   const record = (m) => { const all = readT(); all.push({ at: now(), ...m }); fs.mkdirSync(path.dirname(transcriptFile), { recursive: true }); fs.writeFileSync(transcriptFile, JSON.stringify(all.slice(-2000), null, 2)); };
@@ -408,6 +408,12 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
             const j = JSON.parse(body || '{}');
             return send(200, await askQuestion({ from: j.from, question: j.question }));
           }
+        }
+        // "Push tasks": what is waiting for the AI, and trying it now
+        if (url.pathname === '/api/tasks' && ['GET', 'POST'].includes(req.method)) {
+          if (!isLocal(req)) return send(403, { error: 'local only' });
+          if (!tasks) return send(404, { error: 'The ticket listener is not running' });
+          return send(200, req.method === 'POST' ? tasks.push() : tasks.state());
         }
         // "Stop demos": are demos off, and switching them
         if (url.pathname === '/api/demos' && ['GET', 'POST'].includes(req.method)) {

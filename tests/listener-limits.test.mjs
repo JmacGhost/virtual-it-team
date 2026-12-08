@@ -177,3 +177,21 @@ test('listener: while it keeps running, waiting work is tried one at a time and 
     assert.equal(out.match(/the team's work waits/g).length, 1, 'said once');
   } finally { p.kill('SIGKILL'); }
 });
+
+test('push tasks: what waits for the AI is shown, and one press tries it now', async () => {
+  const { d, sd } = desk();
+  sd.createTicket({ summary: 'a', requester: 'maya@contoso.com' }); sd.createTicket({ summary: 'b', requester: 'maya@contoso.com' });
+  const bin = path.join(d, 'claude.sh'), ok = path.join(d, 'ok'), port = 20000 + Math.floor(Math.random() * 20000);
+  fs.writeFileSync(bin, `#!/bin/sh\n[ -f "${ok}" ] && exit 0\necho "You've hit your limit · resets 9pm"; exit 1\n`, { mode: 0o755 });
+  const off = Object.fromEntries(['ASSET_REVIEW', 'ENDPOINT_REVIEW', 'NETWORK_REVIEW', 'SECURITY_BRIEFING', 'SECURITY_REVIEW', 'PROBLEM_REVIEW'].map((k) => [`VIT_${k}_EVERY_HOURS`, '0']));
+  const p = spawn(process.execPath, [path.join(root, 'scripts/ticket-listener.mjs')], { stdio: 'ignore', env: { PATH: process.env.PATH, HOME: d, SERVICEDESK_DATA_DIR: d, CLAUDE_BIN: bin, OFFICE_URL: 'http://127.0.0.1:9', CHAT_PORT: String(port), VIT_SUPERVISE_EVERY_MIN: '0', VIT_AI_RETRY_MIN: '60', ...off } });
+  const ask = async (method = 'GET') => { try { return await (await fetch(`http://127.0.0.1:${port}/api/tasks`, { method })).json(); } catch { return {}; } };
+  const until = async (f) => { let t; for (let i = 0; i < 100; i++) { t = await ask(); if (f(t)) return t; await new Promise((r) => setTimeout(r, 100)); } assert.fail(JSON.stringify(t)); };
+  try {
+    const t = await until((x) => x.problem && !x.working);
+    assert.ok(t.waiting >= 2); assert.match(t.problem, /limit reached, resets 9pm/); assert.ok(Date.parse(t.retry_at) > Date.now() + 50 * 60e3);
+    await ask('POST'); await until((x) => x.problem && !x.working && x.retry_at); assert.ok((await ask()).waiting >= 2, 'still at the limit: nothing is lost');
+    fs.writeFileSync(ok, ''); await ask('POST');
+    await until((x) => !x.problem && !x.working && x.waiting === 0);
+  } finally { p.kill('SIGKILL'); }
+});
