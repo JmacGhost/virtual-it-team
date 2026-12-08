@@ -41,7 +41,7 @@ async function live(w) {
   const t = w.sd.createTicket({ summary: 'Figma please', requester: MAYA }); w.sd.updateTicket(t.id, { status: 'in_progress', assignee: 'help-desk-access-manager' });
   await approve(w, (await propose(w, t.id)).change);
   const s = await w.call('sso_stage_app', { ticket_id: t.id, app_name: 'Figma', ...SAML });
-  await w.gw.handleInbound({ from: AMIR, text: 'test passed' });
+  await w.gw.handleInbound({ from: AMIR, text: 'test pass' });
   await approve(w, (await w.call('sso_request_release', { app: 'Figma' })).change);
   return { t, s, rel: await w.call('sso_release', { app: 'Figma' }) };
 }
@@ -73,6 +73,7 @@ test('new app, start to finish: owner named, senior IT approves twice, the owner
   await assert.rejects(w.call('sso_request_release', { app: 'Figma' }), /Waiting for amir/);
   w.sd.addComment(id, { body: 'test passed', author: `user:${MAYA}` });
   await assert.rejects(w.call('sso_request_release', { app: 'Figma' }), /Waiting for amir/);
+  for (const no of ['the test did not pass', "It didn't pass", 'test isn’t passing']) { w.sd.addComment(s.ticket, { body: no, author: `user:${AMIR}` }); await assert.rejects(w.call('sso_request_release', { app: 'Figma' }), /Waiting for amir/); await new Promise((f) => setTimeout(f, 3)); }
   const said = await w.gw.handleInbound({ from: AMIR, text: 'Test passed, all good' });
   assert.equal(said.ticket.id, s.ticket);
   assert.equal((await findTicketWork(w.sd, { tickets: [id, t2.id], replies: {} })).find((x) => x.ticket.id === s.ticket).agent, 'help-desk-access-manager');

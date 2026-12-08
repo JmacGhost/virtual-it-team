@@ -16,6 +16,16 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
 1. **Claude Code**: install it (`npm install -g @anthropic-ai/claude-code`) and sign in with `claude`.
 2. **Service desk (Jira)**: in `.env` set `SERVICEDESK_BACKEND=jira`, `JIRA_BASE_URL`, `JIRA_EMAIL`,
    `JIRA_API_TOKEN` (id.atlassian.com > Security > API tokens), `JIRA_PROJECT_KEY`, `JIRA_SUBTASK_TYPE`.
+   **Jira Service Management MCP server** (built in, off until you switch it on) is something else: tickets stay in the team's own
+   service desk, and the agents can also look up requests, alerts and on-call in Jira Service Management. It uses Atlassian's own
+   MCP server and passes on only a safe list of tools: agents can't approve requests there.
+   1. Atlassian Administration > Rovo > Rovo MCP server > Authentication: allow API tokens.
+   2. id.atlassian.com > Security > API tokens > **Create API token with scopes**, app **Rovo MCP**: `read:jsm:agent-interface`,
+      `read:jira:agent-interface`, `search:jira:agent-interface`. Add `write:jsm:agent-interface` and `write:jira:agent-interface`
+      only if agents may change requests.
+   3. Put `ATLASSIAN_SITE`, `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN` in Settings > Keys and switch on **jsm** in Settings > Tools.
+   Agents start as Viewer (look things up). Editor can raise, move and comment on requests; what they write can reach your customers,
+   under the name of the account that made the token.
 3. **Identity provider: pick one, set it up in one place.** `npm run connect` asks this first (or set
    `VIT_IDENTITY_PROVIDER=microsoft` or `okta` in `.env`), then asks only for that side's keys and MCP servers, and every role
    uses them: Help Desk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs).
