@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDeviceStore } from '../mcp/remote/store.mjs';
-import { installer } from '../office/remote.mjs';
+import { installer, officeUrl } from '../office/remote.mjs';
 import { grants } from '../scripts/access-levels.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -124,4 +124,11 @@ test('a one-time install code works once, within the hour, and the computer belo
   const off = createDeviceStore({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'vit-remote-')), env: {} });
   assert.ok(off.enrol({ token: off.installCode({ user: 'sam@co.com' }).code, platform: 'windows' }).key, 'works without an MDM token');
   for (const t of ['', undefined, 'constructor', '__proto__']) assert.throws(() => off.enrol({ token: t, platform: 'mac' }), /Enrolment is off/);
+});
+
+test('computers are told the https address', () => {
+  assert.equal(officeUrl({ host: 'team.tail1.ts.net', 'x-forwarded-proto': 'http' }, ''), 'https://team.tail1.ts.net');
+  assert.equal(officeUrl({ host: 'it.example.com', 'x-forwarded-proto': 'https' }, ''), 'https://it.example.com');
+  assert.equal(officeUrl({ host: '192.168.1.5:4317' }, ''), 'http://192.168.1.5:4317');
+  assert.equal(officeUrl({ host: '192.168.1.5:4317' }, 'https://it.example.com/'), 'https://it.example.com');
 });
