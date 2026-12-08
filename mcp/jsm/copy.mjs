@@ -144,8 +144,9 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () =
     }
     const known = new Set(Object.values(s.tickets).flatMap((c) => [c.key, ...(c.before || [])]));
     const halfway = Object.entries(s.tickets).filter(([, c]) => c.creating).map(([id]) => `[${id}]`); // copies of ours we haven't got the number of yet
-    const fresh = (await search(jsm, `project = "${p}" AND id > ${s.intake.after} AND created >= -7d AND "Request Type" is not EMPTY AND statusCategory != Done ORDER BY id ASC`, ['summary']))
-      .filter((i) => !known.has(i.key) && !halfway.some((h) => String(i.fields?.summary || '').startsWith(h)));
+    // the number is compared here: Jira refuses "id > 123" once request 123 has been deleted
+    const fresh = (await search(jsm, `project = "${p}" AND created >= -7d AND "Request Type" is not EMPTY AND statusCategory != Done ORDER BY id ASC`, ['summary']))
+      .filter((i) => Number(i.id) > s.intake.after && !known.has(i.key) && !halfway.some((h) => String(i.fields?.summary || '').startsWith(h)));
     const perHour = Math.max(1, Number(env.VIT_JIRA_INTAKE_PER_HOUR) || 20);
     for (const i of fresh) {
       s.intake.at = s.intake.at.filter((x) => x > Date.now() - 3600e3);
@@ -215,6 +216,16 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () =
     if (!problems.length) { s.intake.looked = from; save(s); }
   }
 
+  // Deleted in Jira? "Doesn't exist" can also mean we lost access, so only when the project itself still answers.
+  async function deleted(jsm, s, t, c, e) {
+    if (!c.key || !/does not exist|doesn't exist|not found|no longer exists/i.test(e.message)) return false;
+    try { if ((await search(jsm, `project = "${c.key.replace(/-\d+$/, '')}" AND created >= -30d`, ['summary'])).some((i) => i.key === c.key)) return false; read(await jsm.call('getJsmRequestCreationOptions', { projectKey: c.key.replace(/-\d+$/, '') })); } catch { return false; }
+    c.gone = true; save(s);
+    log(`${c.key} was deleted in Jira, so ${t.id} isn't copied any more`);
+    await sd.addComment(t.id, { body: `${c.key} was deleted in Jira, so this ticket isn't copied there any more. The team carries on here.`, visibility: 'internal', author: 'jira-copy' });
+    return true;
+  }
+
   return {
     // quick: only what changed here, without asking Jira for news.
     // Run after each check. Never throws and never holds up the team: whatever fails is tried again next time.
@@ -228,11 +239,11 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () =
         const problems = [];
         if (intakeOn() && !quick) { const jsm = await jira(); await intake(jsm, s, problems); await changes(jsm, s, problems); }
         const wanted = (t) => (t.meta?.jira ? intakeOn() && !!s.tickets[t.id] : copyOn() && t.created_at >= s.since);
-        const due = (await sd.search({ limit: 1000 })).filter((t) => (isDemo(t) ? env.VIT_JIRA_DEMO === 'true' : !isWorkflow(t)) && t.type !== 'handoff' && wanted(t) && (s.tickets[t.id]?.seen !== t.updated_at || (t.status === 'closed' && s.tickets[t.id]?.stage === 'done' && s.tickets[t.id].origin !== 'jira'))).reverse(); // oldest first
+        const due = (await sd.search({ limit: 1000 })).filter((t) => (isDemo(t) ? env.VIT_JIRA_DEMO === 'true' : !isWorkflow(t)) && t.type !== 'handoff' && wanted(t) && !s.tickets[t.id]?.gone && (s.tickets[t.id]?.seen !== t.updated_at || (t.status === 'closed' && s.tickets[t.id]?.stage === 'done' && s.tickets[t.id].origin !== 'jira'))).reverse(); // oldest first
         const jsm = due.length ? await jira() : null;
         for (const t of due) {
           const c = (s.tickets[t.id] ||= {});
-          try { if (!c.key) await create(jsm, s, t, c); await follow(jsm, s, t, c); done.push(c.key); } catch (e) { problems.push(`${t.id}: ${e.message}`); }
+          try { if (!c.key) await create(jsm, s, t, c); await follow(jsm, s, t, c); done.push(c.key); } catch (e) { if (!(await deleted(jsm, s, t, c, e))) problems.push(`${t.id}: ${e.message}`); }
         }
         if (problems.length) throw new Error(problems.join('; ').slice(0, 600));
         if (quick && !due.length) return { copied: done, error: lastError || null };

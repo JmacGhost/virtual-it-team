@@ -22,11 +22,14 @@ export function installer(kind, baseUrl) {
   return read(inst).replace('__HELPER__', () => read(helper)).replaceAll('__VIT_URL__', () => baseUrl) + '\n';
 }
 
+/** the address computers use. A Tailscale address is always https, also when the proxy in front of us forgets to say so */
+export const officeUrl = (headers, set = process.env.VIT_PUBLIC_URL) => (set || `${headers['x-forwarded-proto'] === 'https' || /\.ts\.net$/.test(headers.host || '') ? 'https' : 'http'}://${headers.host}`).replace(/\/+$/, '');
+
 export async function handleDevice(req, res, url) {
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   const kind = { '/device/install.sh': 'sh', '/device/install.ps1': 'ps1' }[url.pathname];
   if (kind && req.method === 'GET') {
-    const base = (process.env.VIT_PUBLIC_URL || `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}`).replace(/\/+$/, '');
+    const base = officeUrl(req.headers);
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
     return res.end(installer(kind, base));
   }

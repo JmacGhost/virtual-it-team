@@ -16,6 +16,7 @@ function setup(env = { VIT_JIRA_COPY: 'true' }) {
   const call = async (name, a) => {
     jira.calls.push(name); if (jira.fail === name) throw new Error('Jira is down');
     const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify({ data }) }] }), i = jira.issues.find((x) => x.key === a.issueIdOrKey);
+    if (a.issueIdOrKey && !i) return ok({ error: true, message: 'Issue does not exist or you do not have permission to see it.' });
     if (name === 'getJsmRequestCreationOptions') return ok({ serviceDesk: { id: '1' }, requestTypes: [{ id: '4', name: 'Onboard new employees' }, { id: '1', name: 'Get IT help' }] });
     if (name === 'createJsmRequest') { const x = { key: `IT-${jira.issues.length + 1}`, type: a.requestTypeId, ...a.requestFieldValues, comments: [], status: 'Waiting for support' }; jira.issues.push(x); if (jira.lose) { jira.lose = false; throw new Error('connection lost'); } return ok({ issueKey: x.key, agentUrl: `https://j/${x.key}` }); }
     if (name === 'searchJiraIssuesUsingJql') return ok({ issues: jira.issues.map((x) => ({ key: x.key, fields: { summary: x.summary } })) });
@@ -86,9 +87,11 @@ function world(env = { VIT_JIRA_INTAKE: 'true' }) {
   const ways = (i) => (i.status === 'Closed' ? [] : i.status === 'Resolved' ? ['931', '941'] : ['891', '851', '761']);
   const call = async (name, a) => {
     const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify({ data }) }] }), i = jira.issues.find((x) => x.key === a.issueIdOrKey);
+    if (a.issueIdOrKey && !i) return ok({ error: true, message: 'Issue does not exist or you do not have permission to see it.' });
     if (name === 'searchJiraIssuesUsingJql') {
       jira.jql.push(a.jql); let l = jira.issues; const after = a.jql.match(/id > (\d+)/);
-      if (after) l = l.filter((x) => Number(x.id) > Number(after[1]) && !['Resolved', 'Closed'].includes(x.status));
+      if (after && !l.some((x) => x.id === after[1])) return ok({ error: true, message: 'JQL validation failed: Issue does not exist or you do not have permission to see it.' }); // like the real one
+      if (/statusCategory != Done/.test(a.jql)) l = l.filter((x) => !['Resolved', 'Closed'].includes(x.status));
       if (/ORDER BY id DESC/.test(a.jql)) l = l.slice(-1);
       return ok({ isLast: true, issues: l.map((x) => ({ id: x.id, key: x.key, fields: { summary: x.summary, status: { name: x.status, statusCategory: { name: ['Resolved', 'Closed'].includes(x.status) ? 'Done' : 'In Progress' } } } })) });
     }
@@ -212,4 +215,23 @@ test('Jira copy: opened again after Jira closed it for good', async () => {
   assert.match(now.description, /after IT-1 was closed/); assert.equal(now.status, 'In Progress'); assert.equal(now.comments.length, 1); assert.match(now.comments[0].commentBody, /It broke again/);
   assert.match(old.comments.at(-1).commentBody, /continues in IT-2/); assert.equal(old.comments.at(-1).jsmCommentType, 'internalNote');
   await wait(); sd.updateTicket(t.id, { status: 'closed' }); await fast.pass(); assert.deepEqual([old.status, now.status], ['Closed', 'Closed']);
+});
+
+test('from Jira: deleting requests there never stops new ones or replies from coming in', async () => {
+  const { jira, raise, say, copy, tickets, logs } = world();
+  raise('Old'); const newest = raise('Newest when it was switched on'); await copy.pass();
+  jira.issues.splice(jira.issues.indexOf(newest), 1);
+  const i = raise('Printer is jammed'); const r = await copy.pass();
+  assert.equal(r.error, null, logs.join()); assert.deepEqual(tickets().map((t) => t.summary), ['Printer is jammed'], 'and not the old one');
+  await wait(); say(i, REP, 'Any news?'); await copy.pass(); assert.equal(tickets()[0].comments.at(-1).body, 'Any news?');
+});
+
+test('Jira copy: a request deleted in Jira is let go, once, but not when we only lost access', async () => {
+  const { sd, jira, copy, logs } = setup(); await copy.pass(); await wait(); const a = ticket(sd); await copy.pass(); await wait();
+  jira.issues.length = 0; sd.addComment(a.id, { body: 'Hello', visibility: 'public', author: 'help-desk-tech' });
+  jira.fail = 'getJsmRequestCreationOptions'; assert.match((await copy.pass()).error, /does not exist/, 'no access to the project: keep trying'); jira.fail = null;
+  assert.equal((await copy.pass()).error, null); assert.match(sd.getTicket(a.id).comments.at(-1).body, /IT-1 was deleted in Jira/);
+  const n = sd.getTicket(a.id).comments.length; await copy.pass(); await copy.pass();
+  assert.equal(sd.getTicket(a.id).comments.length, n); assert.equal(jira.issues.length, 0, 'and not made again');
+  assert.equal(logs.filter((l) => /was deleted in Jira/.test(l)).length, 1);
 });
