@@ -5,6 +5,7 @@
 // (data/settings-audit.jsonl + a comment on the "Settings change log" change record),
 // then reinstalls the agents' config (.claude/, .mcp.json) so the next agent run uses it.
 // Secret values are never read back: keys show only "set" / "not set".
+import { createDeviceStore } from '../mcp/remote/store.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -451,6 +452,11 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     },
 
     // write-only: the value is saved, never returned or logged
+    // remote support on one computer, by hand: a command with a one-time code in it (the code is never logged)
+    deviceCode({ user }, by) {
+      const c = createDeviceStore({ dataDir: p('data'), env: {} }).installCode({ user });
+      return { ...done(by, 'device', `made a one-time remote support install command for ${c.user}`, { installAgents: false }), code: c.code, minutes: c.minutes };
+    },
     setKey(key, value, by) {
       key = String(key || '').toUpperCase();
       if (!ENV_KEY.test(key) || NEVER.has(key) || (!keyNames().includes(key) && !SECRET.test(key))) throw new Error(`${key} isn't a key that can be set here`);

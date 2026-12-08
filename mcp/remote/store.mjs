@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 
 export const PLATFORMS = ['mac', 'windows'];
 export const SESSION_MINUTES = 30;
+export const CODE_MINUTES = 60; // a one-time install code works once, within the hour
 const ASK_TTL_MS = 30 * 60e3; // a request not picked up in 30 minutes expires
 const ANSWER_TTL_MS = 12 * 60e3; // the person has 10 minutes to answer the pop-up (+ slack)
 const LOG_OUTPUT = 1500; // how much of a command's output goes on the ticket
@@ -23,7 +24,7 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
   const shots = path.join(dataDir, 'remote-screens');
   const load = () => {
     const db = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
-    return { devices: db.devices || {}, sessions: db.sessions || [] };
+    return { devices: db.devices || {}, sessions: db.sessions || [], codes: db.codes || {} };
   };
   const save = (db) => { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(db, null, 2)); fs.renameSync(file + '.tmp', file); };
   const iso = (t = now()) => new Date(t).toISOString();
@@ -49,16 +50,30 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
   }
 
   return {
-    /** the helper's first call: the MDM enrolment token in, a device id and its own key out */
+    /** for one computer, installed by hand: a code that works once, and whose computer it is */
+    installCode({ user }) {
+      const email = String(user || '').trim().toLowerCase();
+      if (!/^[\w.+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email) || email.length > 120) throw err('Give the email address of the person whose computer it is', 400);
+      const db = load(), code = 'once-' + crypto.randomBytes(18).toString('hex');
+      for (const [h, c] of Object.entries(db.codes)) if (now() > Date.parse(c.expires)) delete db.codes[h];
+      db.codes[hash(code)] = { user: email, expires: iso(now() + CODE_MINUTES * 60e3) };
+      save(db);
+      return { code, user: email, minutes: CODE_MINUTES };
+    },
+
+    /** the helper's first call: the MDM enrolment token (or a one-time code) in, a device id and its own key out */
     enrol({ token, name, user, platform, version }) {
-      const want = env.VIT_DEVICE_ENROL_TOKEN || '';
-      if (!want || want.length < 16) throw err('Enrolment is off: set VIT_DEVICE_ENROL_TOKEN (16+ characters)', 403);
-      if (!token || !same(hash(token), hash(want))) throw err('Wrong enrolment token', 401);
       if (!PLATFORMS.includes(platform)) throw err('platform must be mac or windows', 400);
-      const db = load();
+      const db = load(), h = hash(token || ''), once = Object.hasOwn(db.codes, h) ? db.codes[h] : null;
+      const want = env.VIT_DEVICE_ENROL_TOKEN || '';
+      if (once) {
+        delete db.codes[h]; // used or too late: it's gone either way
+        if (now() > Date.parse(once.expires)) { save(db); throw err('This install command has expired: make a new one in Settings', 401); }
+      } else if (!want || want.length < 16) throw err('Enrolment is off: set VIT_DEVICE_ENROL_TOKEN (16+ characters)', 403);
+      else if (!token || !same(hash(token), hash(want))) throw err('Wrong enrolment token', 401);
       const id = 'dev-' + crypto.randomBytes(6).toString('hex');
       const key = crypto.randomBytes(32).toString('base64url');
-      db.devices[id] = { id, name: clean(name) || id, user: clean(user).toLowerCase(), platform, key_hash: hash(key), enrolled_at: iso(), last_seen: iso(), helper_version: clean(version, 20) };
+      db.devices[id] = { id, name: clean(name) || id, user: once ? once.user : clean(user).toLowerCase(), ...(once ? { user_set: true } : {}), platform, key_hash: hash(key), enrolled_at: iso(), last_seen: iso(), helper_version: clean(version, 20) };
       save(db);
       return { id, key };
     },
@@ -68,7 +83,7 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
       const db = load();
       const d = mine(db, id, key);
       d.last_seen = iso(); if (version) d.helper_version = clean(version, 20);
-      if (user && clean(user).includes('@')) d.user = clean(user).toLowerCase(); // follows the person's sign-in
+      if (!d.user_set && user && clean(user).includes('@')) d.user = clean(user).toLowerCase(); // follows the person's sign-in
       tidy(db);
       const s = db.sessions.find((x) => x.device === id && OPEN.includes(x.status));
       let out = { session: null };

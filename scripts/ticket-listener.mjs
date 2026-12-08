@@ -87,6 +87,18 @@ function pause(t) {
 }
 function works() { if (trouble) { log('The AI is working again: carrying on'); trouble = null; pausedUntil = 0; setTimeout(pump, 0); } }
 
+// "Push tasks" in the office: what is waiting, and trying it now instead of at the next retry
+const tasks = {
+  state: () => ({ working: active, waiting: queue.length, problem: trouble?.short || null, retry_at: trouble && pausedUntil > Date.now() ? new Date(pausedUntil).toISOString() : null }),
+  push() {
+    log(`Push tasks: ${queue.length} waiting`);
+    pausedUntil = 0;
+    pump();
+    tick().catch((e) => log(`check: ${e.message}`)); // and anything new on the desk
+    return tasks.state();
+  },
+};
+
 // ---- running an agent ----
 let running = 0;
 const jobsOf = {}; // agent -> jobs running now
@@ -441,7 +453,7 @@ if (!ONCE && !DRY && env.CHAT_GATEWAY !== 'off') {
   // a chat or webhook message starts the agents straight away instead of waiting for the next check
   let soon = null;
   const wake = () => { clearTimeout(soon); soon = setTimeout(() => tick(), 300); };
-  await createGateway({ env, sd, dataDir, log, onMessage: wake, onAsk: askTeam, office: (e) => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'chat', ...e }) }).catch(() => {}) }).start();
+  await createGateway({ env, sd, dataDir, log, onMessage: wake, onAsk: askTeam, tasks, office: (e) => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'chat', ...e }) }).catch(() => {}) }).start();
 }
 let checking = false;
 let again = false;

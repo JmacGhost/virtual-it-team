@@ -1317,6 +1317,31 @@ else {
   };
   checkDemos(); setInterval(checkDemos, 4000);
 }
+// ---------- push tasks: work waiting for the AI (scripts/ticket-listener.mjs) ----------
+let pushSaid = 0; // keep the answer to a press on screen for a moment
+const nTasks = (n) => `${n} task${n === 1 ? '' : 's'}`;
+function showTasks(t, pressed = false) {
+  const b = $('#btn-push'), note = $('#tasksNote');
+  b.classList.toggle('waiting', t.waiting > 0);
+  b.textContent = t.waiting ? `🚀 Push tasks (${t.waiting})` : '🚀 Push tasks';
+  const at = t.retry_at && new Date(t.retry_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  let text = '';
+  if (pressed) { pushSaid = Date.now() + 5000; text = t.working || t.waiting ? `Pushed. ${nTasks(t.working)} running, ${t.waiting} waiting.` : 'Nothing is waiting. The team is up to date.'; }
+  else if (Date.now() < pushSaid) return;
+  else if (t.problem) text = `⏸ ${t.problem[0].toUpperCase()}${t.problem.slice(1)}. ${t.waiting ? `${nTasks(t.waiting)} waiting` : 'Nothing is waiting'}.${at ? ` The team tries again at ${at}.` : ' Trying now…'}`;
+  note.textContent = text; note.hidden = !text;
+}
+if (STATIC) $('#btn-push').remove();
+else {
+  const ask = async (method) => { const r = await fetch('/chat/api/tasks', { method }); if (!r.ok) throw new Error(); return r.json(); };
+  const look = async () => { try { showTasks(await ask('GET')); } catch { /* restarting */ } };
+  $('#btn-push').onclick = async () => {
+    $('#btn-push').disabled = true;
+    try { showTasks(await ask('POST'), true); } catch { $('#tasksNote').textContent = 'Could not reach the team. Try again in a moment.'; $('#tasksNote').hidden = false; pushSaid = Date.now() + 5000; }
+    $('#btn-push').disabled = false;
+  };
+  look(); setInterval(look, 4000);
+}
 // the agents a stopped office demo had moved go back to waiting
 const demoIdle = (ids) => Promise.all([...new Set(ids)].map((agent) => post({ type: 'status', agent, status: 'idle', text: 'Waiting for the next request' })));
 $('#btn-demo').onclick = async () => {
