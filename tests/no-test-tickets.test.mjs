@@ -84,3 +84,36 @@ test('a page from before the update cannot turn a demo into real work', async ()
     assert.notEqual(sd.getTicket(own.ticket_id).type, 'demo');
   } finally { srv.close(); srv.closeAllConnections?.(); }
 });
+
+test('stop demos: what plays stops at once, nothing starts until they are on again, and a restart keeps it', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-stop-')), sd = createLocalBackend({ dataDir: d, kbDir: path.join(d, 'kb') });
+  const make = (stepMs) => createDemo({ sd, dataDir: d, stepMs });
+  const demo = make(60000), from = 'maya@contoso.com';
+  const { ticket_id } = await demo.start({ kind: 'project', from });
+  assert.deepEqual(demo.state(), { off: false, playing: true });
+  assert.deepEqual(await demo.set(true), { off: true, playing: false }, 'does not wait for the next step');
+  assert.equal(sd.getTicket(ticket_id).status, 'closed');
+  await assert.rejects(demo.start({ kind: 'issue', from }), /Demos are off/);
+  const later = make(1);
+  assert.equal(later.state().off, true, 'after a restart');
+  await later.set(false);
+  await later.start({ kind: 'issue', from }); await later.finished();
+  assert.deepEqual(sd.search({ limit: 10 }).map((t) => t.status), ['closed', 'closed']);
+});
+
+test('stop demos: an old page cannot start one either, and your own words still reach the team', async () => {
+  const { d, sd } = desk();
+  const srv = createGateway({ env: { CHAT_PORT: '0' }, sd, dataDir: d }).listen();
+  await new Promise((r) => { if (srv.listening) r(); else srv.once('listening', r); });
+  const call = async (p, body) => { const r = await fetch(`http://127.0.0.1:${srv.address().port}${p}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); return [r.status, await r.json()]; };
+  try {
+    assert.equal((await call('/api/demos', { off: 'yes' }))[0], 400);
+    assert.equal((await call('/api/demos', { off: true }))[1].off, true);
+    assert.equal((await call('/api/demos'))[1].off, true);
+    assert.equal((await call('/api/demo', { from: 'tom@contoso.com', demo: 'issue' }))[0], 400);
+    assert.equal((await call('/api/send', { from: 'tom@contoso.com', text: `new: ${DEMOS.issue.text}` }))[0], 400);
+    assert.equal(sd.search({ limit: 10 }).length, 0);
+    assert.equal((await call('/api/send', { from: 'tom@contoso.com', text: 'My mouse is broken' }))[0], 200);
+    assert.deepEqual(sd.search({ limit: 10 }).map((t) => t.type), ['ticket']);
+  } finally { srv.close(); srv.closeAllConnections?.(); }
+});

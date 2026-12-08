@@ -295,7 +295,7 @@ const server = http.createServer((req, res) => {
     return res.end(page);
   }
   if (url.pathname === '/api/settings' || url.pathname.startsWith('/api/settings/')) return handleSettings(req, res, url).catch((e) => { res.writeHead(500).end(String(e.message)); });
-  if (url.pathname === '/chat/api/messages' || url.pathname === '/chat/api/people' || url.pathname === '/chat/api/workflow' || url.pathname === '/chat/api/ask' || (req.method === 'POST' && ['/chat/api/send', '/chat/api/demo'].includes(url.pathname))) return proxyChat(req, res, url);
+  if (url.pathname === '/chat/api/messages' || url.pathname === '/chat/api/people' || url.pathname === '/chat/api/workflow' || url.pathname === '/chat/api/ask' || url.pathname === '/chat/api/demos' || (req.method === 'POST' && ['/chat/api/send', '/chat/api/demo'].includes(url.pathname))) return proxyChat(req, res, url);
   if (req.method === 'POST' && url.pathname === '/events') {
     let body = '';
     req.on('data', (c) => {

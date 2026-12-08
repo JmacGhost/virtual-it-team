@@ -77,7 +77,8 @@ $('#btn-demo').onclick = async () => {
     { type: 'status', agent: 'help-desk-lead', status: 'done', text: 'Ticket resolved, waiting on user confirmation' },
     { type: 'status', agent: 'main', status: 'idle', text: 'Waiting for the next request' },
   ];
-  for (const s of steps) { await post(s); await new Promise((r) => setTimeout(r, 1200)); }
+  const off = async () => { try { return (await (await fetch('/chat/api/demos')).json()).off; } catch { return false; } }; // "Stop demos" in the 3D office
+  for (const s of steps) { if (await off()) { $('#btn-demo').textContent = 'Demos are off'; setTimeout(() => { $('#btn-demo').textContent = '▶ Play demo'; }, 4000); break; } await post(s); await new Promise((r) => setTimeout(r, 1200)); }
 };
 
 function connect() {
