@@ -140,8 +140,8 @@ export function createSso({ env = {}, dataDir, configDir, sd, idp, apps = null, 
     const approver = (app.owner || env.VIT_SSO_RELEASE_APPROVER || app.requester || '').toLowerCase();
     const theirs = (t.comments || []).filter((c) => [`user:${approver}`, approver].includes(String(c.author).toLowerCase()) && c.at >= app.staged_at);
     for (const c of theirs.slice().reverse()) {
-      if (/\b(fail(ed|s)?|doesn'?t work|didn'?t work|error|broken)\b/i.test(c.body)) return { status: 'failed', by: approver, said: c.body };
-      if (/test(ed|s)? (passed|ok|good|fine|works)|\bpassed\b|works|all good|approve release|go ahead/i.test(c.body)) return { status: 'passed', by: approver, said: c.body };
+      if (/\b(fail(ed|s)?|(not|never|cannot|\w+n['’]?t) (pass|work)(ed|ing)?|error|broken)\b/i.test(c.body)) return { status: 'failed', by: approver, said: c.body };
+      if (/test(ed|s)? (passed|ok|good|fine|works)|\bpass(ed|es)?\b|works|all good|approve release|go ahead/i.test(c.body)) return { status: 'passed', by: approver, said: c.body };
       const d = decide(c.body); if (d) return { status: d === 'approved' ? 'passed' : 'failed', by: approver, said: c.body };
     }
     return { status: 'pending', approver };

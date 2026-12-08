@@ -129,6 +129,7 @@
         <td>${s.builtIn ? tag('ok', 'On') : `<label class="switch"><input type="checkbox" data-toggle="${esc(s.name)}"${s.enabled ? ' checked' : ''} aria-label="${esc(s.name)} on"><i></i></label>`}</td>
         <td class="end">${s.builtIn ? '' : `<button class="btn" data-tools="${esc(s.name)}">${toolCount(s) ? `Tools (${toolCount(s)})` : 'Choose tools'}</button> `}${s.removable ? `<button class="btn danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</td></tr>`).join('');
     const base = (S.devicePublicUrl || location.origin).replace(/\/+$/, '');
+    $('devMacHand').value = `curl -fsSL ${base}/device/install.sh -o /tmp/vit-install.sh && read -rs "T?Paste token, then press Enter: " && sudo bash /tmp/vit-install.sh "$T" company.com`;
     $('devMac').value = `curl -fsSL ${base}/device/install.sh -o /tmp/vit-install.sh && bash /tmp/vit-install.sh TOKEN company.com`;
     $('devWin').value = `$t='TOKEN'; $d='company.com'; iex ((iwr -UseBasicParsing '${base}/device/install.ps1').Content)`;
     $('deviceApp').textContent = S.deviceMacApp ? '(signed Mac app ready)' : '(no signed Mac app yet: Macs run the plain script)';

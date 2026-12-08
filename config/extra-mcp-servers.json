@@ -59,6 +59,50 @@
         ],
         "lead": []
       }
+    },
+    "jsm": {
+      "vendor": "Jira Service Management (Atlassian, built in)",
+      "docs": "SETUP-CONNECTIONS.md",
+      "enabled": false,
+      "command": "node",
+      "args": [
+        "mcp/jsm/server.mjs"
+      ],
+      "env": {
+        "ATLASSIAN_SITE": "${ATLASSIAN_SITE:-}",
+        "ATLASSIAN_EMAIL": "${ATLASSIAN_EMAIL:-}",
+        "ATLASSIAN_API_TOKEN": "${ATLASSIAN_API_TOKEN:-}"
+      },
+      "access": {
+        "help-desk-triage": "viewer",
+        "help-desk-tech": "viewer",
+        "help-desk-lead": "viewer",
+        "help-desk-access-manager": "viewer",
+        "incident-manager": "viewer"
+      },
+      "tools": {
+        "viewer": [
+          "jsm_status",
+          "searchJsmRequests",
+          "getJsmRequest",
+          "getJsmRequestActionMetadata",
+          "getJsmRequestCreationOptions",
+          "getJsmRequestTypeFields",
+          "getJsmAgentAvailability",
+          "getJsmOpsAlerts",
+          "getJsmOpsScheduleInfo",
+          "getJsmOpsTeamInfo",
+          "getJiraIssue",
+          "listJiraIssueComments",
+          "searchJiraIssuesUsingJql"
+        ],
+        "editor": [
+          "createJsmRequest",
+          "transitionJsmRequest",
+          "addOrEditJiraIssueComment"
+        ],
+        "lead": []
+      }
     }
   },
   "_access_help": "Access levels per agent (optional, replaces agents + allow for a server). 'access' maps each agent to viewer, editor or lead. 'tools' lists the tools each level adds: editor also gets the viewer tools, lead gets everything below it, and \"*\" means every tool of that server. Agents not in 'access' get nothing from that server. See and change levels with: npm run access. Tool names below are a starting point; check them with npm run connect -- --tools <name>."
