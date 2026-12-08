@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 import { createWorkflowEngine } from '../mcp/servicedesk/workflow.mjs';
@@ -89,4 +89,48 @@ test('listener: a stuck job is stopped, even one that ignores the first signal',
 
 test('listener: the spending limit is passed to Claude when set', () => {
   assert.match(listen(desk([joiner]).d, { env: { VIT_JOB_MAX_USD: '2' } }).calls, /--max-budget-usd 2/);
+});
+
+// a listener that is killed while its agent is still working, like a restart
+async function cutOff(d) {
+  const bin = path.join(d, 'slow.sh');
+  fs.writeFileSync(bin, '#!/bin/sh\nexec sleep 20\n', { mode: 0o755 });
+  const off = Object.fromEntries(['ASSET_REVIEW', 'ENDPOINT_REVIEW', 'NETWORK_REVIEW', 'SECURITY_BRIEFING', 'SECURITY_REVIEW', 'PROBLEM_REVIEW'].map((k) => [`VIT_${k}_EVERY_HOURS`, '0']));
+  const p = spawn(process.execPath, [path.join(root, 'scripts/ticket-listener.mjs'), '--once'], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, HOME: d, SERVICEDESK_DATA_DIR: d, CLAUDE_BIN: bin, OFFICE_URL: 'http://127.0.0.1:9', VIT_SUPERVISE_EVERY_MIN: '0', ...off } });
+  const gone = new Promise((r) => p.on('exit', r));
+  const read = (f) => { try { return JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')); } catch { return null; } };
+  for (let i = 0; i < 100 && !(read('listener-jobs.json')?.some((j) => j.started) && (read('listener-state.json')?.lastWorkflowRun)); i++) await new Promise((r) => setTimeout(r, 100));
+  process.kill(-p.pid, 'SIGKILL'); await gone;
+  return read('listener-jobs.json');
+}
+
+test('listener: a reply that a restart cut off is picked up again, once', async () => {
+  const { d, sd } = desk();
+  const t = sd.createTicket({ summary: 'Monitor', requester: 'maya@contoso.com', assignee: 'help-desk-tech' });
+  sd.updateTicket(t.id, { status: 'waiting_on_user' });
+  sd.addComment(t.id, { body: 'Yes, it works', visibility: 'public', author: 'user:maya@contoso.com' });
+  assert.equal((await cutOff(d)).length, 1, 'written down while it runs');
+  const next = listen(d);
+  assert.match(next.out, /picking up after the restart: HD-\d+ \(user replied\)/);
+  assert.match(next.calls, /--agent help-desk-tech/);
+  assert.match(next.calls, /when the team was restarted[\s\S]*Yes, it works/);
+  assert.equal(next.calls.match(/--agent/g).length, 1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, 'listener-jobs.json'), 'utf8')), [], 'nothing left over');
+  assert.doesNotMatch(listen(d).out, /picking up/);
+});
+
+test('listener: finished tickets are not picked up again, and a job that keeps being cut off goes to a person', () => {
+  const { d, sd } = desk();
+  const mk = (s) => { const t = sd.createTicket({ summary: s, requester: 'maya@contoso.com' }); sd.updateTicket(t.id, { status: 'in_progress' }); return t.id; };
+  const [done, loop, waiting] = [mk('a'), mk('b'), mk('c')];
+  sd.updateTicket(done, { status: 'closed' });
+  const job = (id) => [id, 'help-desk-triage', 'Triage it', 'low'];
+  fs.writeFileSync(path.join(d, 'listener-jobs.json'), JSON.stringify([
+    { ticket: done, job: job(done), started: true, resumed: 0 }, { ticket: loop, job: job(loop), started: true, resumed: 2 }, { ticket: waiting, job: job(waiting), started: false, resumed: 2 },
+    { ticket: waiting, job: [waiting, 'help-desk-lead', 'A second one with the same name'], started: false, resumed: 0 }]));
+  const r = listen(d);
+  assert.deepEqual([...r.out.matchAll(/picking up after the restart: (\S+)/g)].map((m) => m[1]), [waiting, waiting], 'one that never started is not counted');
+  assert.match(r.calls, /--agent help-desk-triage[\s\S]*--agent help-desk-lead/, 'both ran');
+  assert.match(sd.getTicket(loop).comments.at(-1).body, /Please check it/);
+  assert.equal(sd.getTicket(loop).comments.at(-1).visibility, 'internal');
 });

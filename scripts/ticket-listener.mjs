@@ -16,6 +16,7 @@
 //         npm run listen -- --dry-run --once  (show what it would start, start nothing)
 // It also starts the chat + webhook gateway (chat/gateway.mjs) unless CHAT_GATEWAY=off.
 // Jobs run side by side (VIT_LISTEN_MAX_PARALLEL at once) and never two at once on the same ticket.
+// Jobs a restart cut off are picked up again when it starts (data/listener-jobs.json).
 // A job still going after VIT_JOB_TIMEOUT_MIN is stopped, so a stuck agent can't hold its slot.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -168,7 +169,53 @@ function askTeam(q) {
 const queue = [];
 const busyTickets = new Set();
 let active = 0;
-function enqueue(job) { queue.push(job); pump(); }
+// What is queued or running is also written down, so a restart in the middle doesn't lose it (a ticket is marked as
+// handed out when its job is queued). The desk review isn't: it's due again soon anyway.
+const jobsFile = path.join(dataDir, 'listener-jobs.json');
+const MAX_RESUMES = 2; // a job that was cut off more often than this goes to a person
+const jobs = new Map(); // label + prompt (two handoffs back on one ticket share a label) -> { ticket, job: [label, agent, prompt, effort], started, resumed }
+const saveJobs = () => {
+  try { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(`${jobsFile}.tmp`, JSON.stringify([...jobs.values()], null, 2)); fs.renameSync(`${jobsFile}.tmp`, jobsFile); }
+  catch (e) { log(`can't write down the jobs, so a restart would lose them: ${e.message}`); } // the work itself goes on
+};
+function enqueue({ ticket, job, run, resumed = 0 }) {
+  if (!job || DRY) queue.push({ ticket, run: run || (() => runClaude(...job)) });
+  else {
+    const [label, agent, prompt, effort] = job, key = `${label}\n${prompt}`;
+    if (jobs.has(key)) return; // the same job is already being picked up again
+    const entry = { ticket, job, started: false, resumed };
+    jobs.set(key, entry); saveJobs();
+    queue.push({ ticket, run: async () => {
+      entry.started = true; saveJobs();
+      try {
+        return await runClaude(label, agent, resumed ? 'You were working on this when the team was restarted, so part of it may be done already. Read the ticket and its comments first, do only what is still missing, ' +
+          `and don't send the same message or raise the same request twice. The job was:\n${prompt}` : prompt, effort);
+      } finally { jobs.delete(key); saveJobs(); }
+    } });
+  }
+  pump();
+}
+// At the start: carry on with what a restart cut off.
+async function resumeJobs() {
+  let left;
+  try { left = JSON.parse(fs.readFileSync(jobsFile, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') log(`unfinished jobs can't be read: ${e.message}`); return; }
+  const again = [];
+  for (const e of left) {
+    const isTicket = /-\d+$/.test(e.ticket || '');
+    let t = null;
+    if (isTicket) { try { t = await sd.getTicket(e.ticket); } catch { /* can't tell: carry on with it */ } }
+    if (t && (t.status === 'closed' || (t.type === 'handoff' && t.status === 'resolved'))) continue; // finished after all
+    const resumed = (e.resumed || 0) + (e.started ? 1 : 0);
+    if (resumed > MAX_RESUMES) {
+      log(`${e.job[0]} was cut off ${resumed} times, so it isn't started again`);
+      if (t) { try { await sd.addComment(t.id, { body: `The team was restarted ${resumed} times while ${e.job[1]} was working on this, so it has stopped. Please check it.`, visibility: 'internal', author: 'listener' }); } catch { /* it's in the log */ } }
+      continue;
+    }
+    again.push({ ...e, resumed });
+  }
+  jobs.clear(); saveJobs();
+  for (const e of again) { log(`picking up after the restart: ${e.job[0]}`); enqueue(e); }
+}
 function pump() {
   while (active < MAX_PARALLEL) {
     const i = queue.findIndex((j) => !j.ticket || !busyTickets.has(j.ticket));
@@ -196,25 +243,25 @@ async function check() {
         state.tickets.push(t.id);
         if (t.meta?.senior_it_task) { // senior IT gave the team a task: the Help Desk Lead splits it up, not triage
           office('help-desk-lead', 'briefing', `Task from senior IT ${t.id}: ${t.summary}`);
-          enqueue({ ticket: t.id, run: () => runClaude(`${t.id} senior IT task`, 'help-desk-lead',
+          enqueue({ ticket: t.id, job: [`${t.id} senior IT task`, 'help-desk-lead',
             `Senior IT (${t.requester}) has given the IT team a task on ticket ${t.id}: "${t.description.slice(0, 1500)}". ` +
             'First recall what the team knows (servicedesk_brain_recall). Set the ITIL record type, then plan the work and hand each part to the right agent with servicedesk_handoff ' +
             '(parts that can run at the same time go out together). Reply to senior IT with one short public comment on the ticket: who is doing what and when they will hear back. ' +
             'Anything that changes a system still needs its own change request (servicedesk_change_request) for senior IT to approve. ' +
-            'When the handoffs come back, send senior IT a short summary as a public comment, document it (servicedesk_document_fix, or no_doc_reason) and resolve the ticket.', 'medium') });
+            'When the handoffs come back, send senior IT a short summary as a public comment, document it (servicedesk_document_fix, or no_doc_reason) and resolve the ticket.', 'medium'] });
           n++;
           continue;
         }
         office('help-desk-triage', 'briefing', `New ticket ${t.id}: ${t.summary}`);
-        enqueue({ ticket: t.id, run: () => runClaude(t.id, 'help-desk-triage', `New ticket ${t.id} has arrived: "${t.summary}". Triage it and route it, following your instructions.`, 'low') });
+        enqueue({ ticket: t.id, job: [t.id, 'help-desk-triage', `New ticket ${t.id} has arrived: "${t.summary}". Triage it and route it, following your instructions.`, 'low'] });
       } else {
         state.replies[t.id] = w.comment.at;
         office(w.agent, 'briefing', `${t.id}: the user replied`);
-        enqueue({ ticket: t.id, run: () => runClaude(`${t.id} (user replied)`, w.agent,
+        enqueue({ ticket: t.id, job: [`${t.id} (user replied)`, w.agent,
           `The user replied on ticket ${t.id} ("${t.summary}", status ${t.status}): "${w.comment.body.slice(0, 1500)}". ` +
           'Read the ticket and all its comments, then carry on helping them: answer with a public comment (user-comms skill, at most two steps or questions). ' +
           'If you need more from them, set the status to waiting_on_user. If it was resolved but they say it still doesn\'t work, set it back to in_progress and keep going. ' +
-          'If they confirm it\'s fixed, thank them and set the status to closed. Escalate to help-desk-lead if you are stuck.', 'medium') });
+          'If they confirm it\'s fixed, thank them and set the status to closed. Escalate to help-desk-lead if you are stuck.', 'medium'] });
       }
       n++;
     }
@@ -239,8 +286,8 @@ async function check() {
     if (!peopleChanged && people) {
       try { needed = await workflows.needsPass(people); } catch (e) { log(`workflow check failed, running the pass anyway: ${e.message}`); }
     }
-    if (needed) { enqueue({ ticket: 'workflows', run: () => runClaude(peopleChanged ? 'new HR changes' : 'scheduled pass', 'onboarding-coordinator',
-      'Run the onboarding and offboarding workflows now, following the onboarding-workflow skill. Hand steps that run at the same time to their agents together. Finish with a short report.') });
+    if (needed) { enqueue({ ticket: 'workflows', job: [peopleChanged ? 'new HR changes' : 'scheduled pass', 'onboarding-coordinator',
+      'Run the onboarding and offboarding workflows now, following the onboarding-workflow skill. Hand steps that run at the same time to their agents together. Finish with a short report.'] });
     n++; }
   }
   // 2b. senior IT decided a change request -> wake the agent that raised it, so the work carries on (or stops)
@@ -251,10 +298,10 @@ async function check() {
       const c = t.meta.change, agent = c.requested_by || 'help-desk-lead';
       state.changes[t.id] = c.decision;
       office(agent, 'briefing', `Senior IT ${c.decision} change ${t.id}`);
-      enqueue({ ticket: c.related_ticket || t.id, run: () => runClaude(`${t.id} ${c.decision}`, agent,
+      enqueue({ ticket: c.related_ticket || t.id, job: [`${t.id} ${c.decision}`, agent,
         `Senior IT (${c.decided_by}) ${c.decision} change request ${t.id} ("${t.summary}")${c.related_ticket ? ` raised from ${c.related_ticket}` : ''}${c.reason ? `. Reason: ${c.reason}` : ''}. ` +
         'Read both tickets. If approved, carry on with only what the change request described, within your own rules, and update the original ticket. ' +
-        'If rejected, don\'t make the change: tell the requester kindly on the original ticket and suggest what they can do instead.', 'low') });
+        'If rejected, don\'t make the change: tell the requester kindly on the original ticket and suggest what they can do instead.', 'low'] });
       n++;
     }
   } catch (e) { log(`change check failed: ${e.message}`); }
@@ -268,19 +315,19 @@ async function check() {
       if (!seen && !done) {
         state.handoffs[t.id] = 'open';
         office(h.to, 'briefing', `Handoff from ${h.from} on ${t.parent}: ${h.task.slice(0, 80)}`);
-        enqueue({ ticket: t.id, run: () => runClaude(`${t.id} handoff`, h.to,
+        enqueue({ ticket: t.id, job: [`${t.id} handoff`, h.to,
           `${h.from} handed you part of ticket ${t.parent} (handoff ${t.id}): "${h.task.slice(0, 1500)}". ` +
           'First recall what the team knows (servicedesk_brain_recall). Read the main ticket and its comments, then do your part within your own rules' +
           (h.user_facing ? '. You are the one keeping the end user updated on the main ticket now: public comments there (user-comms skill)' : '') +
-          `. Anything that changes a system goes to senior IT with servicedesk_change_request. When your part is done, call servicedesk_handoff_done (or status "returned" with why), and add anything new to the brain with servicedesk_brain_learn.`, 'medium') });
+          `. Anything that changes a system goes to senior IT with servicedesk_change_request. When your part is done, call servicedesk_handoff_done (or status "returned" with why), and add anything new to the brain with servicedesk_brain_learn.`, 'medium'] });
         n++;
       } else if (done && seen !== 'done') {
         state.handoffs[t.id] = 'done';
         if (!seen && Date.now() - Date.parse(t.updated_at || 0) > 86400e3) continue; // old handoff from before the listener ran
         office(h.from, 'briefing', `${h.to} finished handoff ${t.id} on ${t.parent}`);
-        enqueue({ ticket: t.parent, run: () => runClaude(`${t.parent} handoff back`, h.from,
+        enqueue({ ticket: t.parent, job: [`${t.parent} handoff back`, h.from,
           `${h.to} finished the handoff ${t.id} you gave them on ticket ${t.parent}${h.outcome ? `: "${h.outcome.slice(0, 1000)}"` : ''}. ` +
-          'Read the ticket and carry on. If every part is done and the user is helped, document the fix (servicedesk_document_fix), add what the team learned (servicedesk_brain_learn), and resolve the ticket.', 'low') });
+          'Read the ticket and carry on. If every part is done and the user is helped, document the fix (servicedesk_document_fix), add what the team learned (servicedesk_brain_learn), and resolve the ticket.', 'low'] });
         n++;
       }
     }
@@ -312,7 +359,7 @@ async function check() {
   if (ASSET_EVERY_H > 0 && Date.now() - (state.lastAssetReview || 0) > ASSET_EVERY_H * 3600e3 && !queued('assets')) {
     state.lastAssetReview = Date.now();
     office('it-asset-manager', 'briefing', 'Reviewing the asset register');
-    enqueue({ ticket: 'assets', run: () => runClaude('asset review', 'it-asset-manager', 'Review the asset register now, following your instructions (assets_review). Finish with a short report.', 'low') });
+    enqueue({ ticket: 'assets', job: ['asset review', 'it-asset-manager', 'Review the asset register now, following your instructions (assets_review). Finish with a short report.', 'low'] });
     n++;
   }
   // 5. the Endpoint Engineer reviews device management and opens a project checklist for a person
@@ -320,7 +367,7 @@ async function check() {
   if (EP_EVERY_H > 0 && Date.now() - (state.lastEndpointReview || 0) > EP_EVERY_H * 3600e3 && !queued('endpoints')) {
     state.lastEndpointReview = Date.now();
     office('endpoint-engineer', 'briefing', 'Reviewing devices and configurations');
-    enqueue({ ticket: 'endpoints', run: () => runClaude('endpoint review', 'endpoint-engineer', 'Do your endpoint review now, following your instructions. Finish with a short report.', 'low') });
+    enqueue({ ticket: 'endpoints', job: ['endpoint review', 'endpoint-engineer', 'Do your endpoint review now, following your instructions. Finish with a short report.', 'low'] });
     n++;
   }
   // 6. the Network Engineer checks every site (offline devices, firmware, Wi-Fi security) and adds work to a checklist
@@ -328,7 +375,7 @@ async function check() {
   if (NET_EVERY_H > 0 && Date.now() - (state.lastNetworkReview || 0) > NET_EVERY_H * 3600e3 && !queued('network')) {
     state.lastNetworkReview = Date.now();
     office('network-engineer', 'briefing', 'Checking sites and Wi-Fi');
-    enqueue({ ticket: 'network', run: () => runClaude('network review', 'network-engineer', 'Do your network review now, following your instructions. Finish with a short report.', 'low') });
+    enqueue({ ticket: 'network', job: ['network review', 'network-engineer', 'Do your network review now, following your instructions. Finish with a short report.', 'low'] });
     n++;
   }
   // 7. security: the Head of Security's weekly threat briefing, the Security Engineer's weekly posture review
@@ -336,14 +383,14 @@ async function check() {
   if (SEC_DIGEST_H > 0 && Date.now() - (state.lastSecurityBriefing || 0) > SEC_DIGEST_H * 3600e3 && !queued('sec-briefing')) {
     state.lastSecurityBriefing = Date.now();
     office('head-of-security', 'briefing', 'Reading this week\'s threat landscape');
-    enqueue({ ticket: 'sec-briefing', run: () => runClaude('threat briefing', 'head-of-security', 'Do your weekly threat briefing now, following your instructions. Finish with a short report.', 'low') });
+    enqueue({ ticket: 'sec-briefing', job: ['threat briefing', 'head-of-security', 'Do your weekly threat briefing now, following your instructions. Finish with a short report.', 'low'] });
     n++;
   }
   const SEC_POSTURE_H = Number(env.VIT_SECURITY_REVIEW_EVERY_HOURS || 168);
   if (SEC_POSTURE_H > 0 && Date.now() - (state.lastSecurityReview || 0) > SEC_POSTURE_H * 3600e3 && !queued('sec-posture')) {
     state.lastSecurityReview = Date.now();
     office('security-engineer', 'briefing', 'Reviewing security posture');
-    enqueue({ ticket: 'sec-posture', run: () => runClaude('security posture review', 'security-engineer', 'Do your weekly security posture review now, following your instructions. Finish with a short report.', 'low') });
+    enqueue({ ticket: 'sec-posture', job: ['security posture review', 'security-engineer', 'Do your weekly security posture review now, following your instructions. Finish with a short report.', 'low'] });
     n++;
   }
   // 8. ITIL problem management: the Incident Manager looks for incidents that keep coming back
@@ -351,7 +398,7 @@ async function check() {
   if (PROB_H > 0 && Date.now() - (state.lastProblemReview || 0) > PROB_H * 3600e3 && !queued('problems')) {
     state.lastProblemReview = Date.now();
     office('incident-manager', 'briefing', 'Looking for recurring incidents (problem review)');
-    enqueue({ ticket: 'problems', run: () => runClaude('problem review', 'incident-manager', 'Do your weekly problem review now, following the problem-management skill. Finish with a short report.', 'low') });
+    enqueue({ ticket: 'problems', job: ['problem review', 'incident-manager', 'Do your weekly problem review now, following the problem-management skill. Finish with a short report.', 'low'] });
     n++;
   }
   state.tickets = state.tickets.slice(-2000);
@@ -359,6 +406,7 @@ async function check() {
   return n;
 }
 
+if (!DRY) await resumeJobs();
 log(`Ticket listener on (${env.SERVICEDESK_BACKEND || 'local'} service desk). Checking every ${POLL_SEC}s${DRY ? ', dry run' : ''}.`);
 if (!ONCE && !DRY && env.CHAT_GATEWAY !== 'off') {
   // a chat or webhook message starts the agents straight away instead of waiting for the next check
