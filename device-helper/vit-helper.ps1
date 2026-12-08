@@ -4,7 +4,7 @@
 # person (not admin), for up to 30 minutes; an "End session" window stays on screen to disconnect.
 # Installed by install-windows.ps1 (pushed by Intune or another MDM).
 $ErrorActionPreference = 'Stop'
-$Version = '2.0.1'
+$Version = '2.0.2'
 # any error is written to %LOCALAPPDATA%\VITHelper\helper.log (last 200 lines), so a failing check-in can be traced
 trap { $l = Join-Path $env:LOCALAPPDATA 'VITHelper\helper.log'; "$(Get-Date -Format s) $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" | Add-Content $l -ErrorAction SilentlyContinue; if (Test-Path $l) { Get-Content $l -Tail 200 | Set-Content "$l.tmp"; Move-Item "$l.tmp" $l -Force }; exit 1 }
 $Conf = Get-Content "$env:ProgramData\VITHelper\config.json" -Raw | ConvertFrom-Json
@@ -30,7 +30,11 @@ function Result($cid, $exit, $output, $image = $null) {
   Api '/device/result' $b | Out-Null
 }
 
-$r = Poll
+try { $r = Poll } catch {
+  # the office doesn't know this computer (any more), e.g. it was set up with another office before: join again at the next check-in
+  if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) { Move-Item $DevFile "$DevFile.old" -Force; exit 0 }
+  throw
+}
 if ($r.ask) {
   $a = $r.ask
   $msg = "IT support ($($a.by)) wants to connect to your computer to help with ticket $($a.ticket).`n"

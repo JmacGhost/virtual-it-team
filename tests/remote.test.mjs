@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createDeviceStore } from '../mcp/remote/store.mjs';
 import { installer, officeUrl } from '../office/remote.mjs';
@@ -131,4 +133,31 @@ test('computers are told the https address', () => {
   assert.equal(officeUrl({ host: 'it.example.com', 'x-forwarded-proto': 'https' }, ''), 'https://it.example.com');
   assert.equal(officeUrl({ host: '192.168.1.5:4317' }, ''), 'http://192.168.1.5:4317');
   assert.equal(officeUrl({ host: '192.168.1.5:4317' }, 'https://it.example.com/'), 'https://it.example.com');
+});
+
+test('Mac helper: a computer this office does not know joins again by itself, but not because the office is down', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-helper-')), home = path.join(d, 'home'), state = path.join(home, 'Library/Application Support/VITHelper'), seen = [];
+  let down = true;
+  const srv = http.createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => {
+    const p = new URLSearchParams(b), id = p.get('id'); seen.push(`${req.url} ${id || p.get('token')}`);
+    if (down) return res.writeHead(502).end();
+    if (req.url === '/device/enrol') return res.end('{"id":"dev-new","key":"k2"}');
+    res.writeHead(id === 'dev-new' ? 200 : 401).end('{"session":null}');
+  }); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  fs.mkdirSync(state, { recursive: true }); fs.mkdirSync(path.join(d, 'bin'));
+  fs.writeFileSync(path.join(state, 'device'), 'id=dev-old\nkey=k1\n');
+  fs.writeFileSync(path.join(d, 'config'), `url=http://127.0.0.1:${srv.address().port}\ntoken=once-abc\ndomain=\n`);
+  fs.writeFileSync(path.join(d, 'helper.sh'), fs.readFileSync(path.join(repo, 'device-helper/vit-helper.sh'), 'utf8').replace(/^CONF=.*$/m, `CONF="${d}/config"`));
+  // stand-ins for the two Mac commands it needs here
+  fs.writeFileSync(path.join(d, 'bin/plutil'), `#!/bin/sh\nexec "${process.execPath}" -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{const v=process.argv[1].split(".").reduce((o,k)=>o&&o[k],JSON.parse(s));if(v==null)process.exit(1);console.log(v)})' "$2"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(d, 'bin/scutil'), '#!/bin/sh\necho MAC\n', { mode: 0o755 });
+  const run = () => new Promise((r) => spawn('bash', [path.join(d, 'helper.sh')], { env: { PATH: `${d}/bin:${process.env.PATH}`, HOME: home }, stdio: 'ignore' }).on('exit', r));
+  const device = () => { try { return fs.readFileSync(path.join(state, 'device'), 'utf8'); } catch { return null; } };
+  try {
+    await run(); assert.match(device(), /dev-old/, 'the office is down: keep the ID');
+    down = false; await run(); assert.equal(device(), null); assert.ok(fs.existsSync(path.join(state, 'device.old')));
+    await run(); assert.match(device(), /dev-new/); assert.ok(seen.includes('/device/enrol once-abc'));
+    await run(); assert.match(device(), /dev-new/); assert.equal(seen.filter((x) => x.startsWith('/device/enrol')).length, 1);
+  } finally { srv.close(); srv.closeAllConnections?.(); }
 });
