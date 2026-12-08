@@ -2,6 +2,9 @@
 // It shows how the team works a ticket without starting an agent. The ticket has the type "demo" and "[Demo]" in its name,
 // so the listener, the desk review and the agents' ticket search all leave it alone. Jira only gets a copy with VIT_JIRA_DEMO=true. It has no chat
 // address, so nothing is sent to Slack, Teams or webhooks. Steps are kept on the ticket itself: no extra tickets.
+import fs from 'node:fs';
+import path from 'node:path';
+
 const T = 'help-desk-triage', TECH = 'help-desk-tech', LEAD = 'help-desk-lead', ACCESS = 'help-desk-access-manager';
 const NET = 'network-engineer', EP = 'endpoint-engineer', ASSET = 'it-asset-manager';
 const step = (summary, assignee, kind = 'handoff') => ({ summary, assignee, kind });
@@ -72,9 +75,13 @@ export const DEMOS = {
 const bare = (s) => String(s ?? '').replace(/^\s*new[:\s]+/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
 export const demoFor = (text) => Object.keys(DEMOS).find((k) => bare(DEMOS[k].text) === bare(text)) || null;
 
-export function createDemo({ env = {}, sd, record = () => {}, office = () => {}, log = () => {}, stepMs = 3000 }) {
+export function createDemo({ env = {}, dataDir = null, sd, record = () => {}, office = () => {}, log = () => {}, stepMs = 3000 }) {
   let running = null; // { ticket, finished }
-  const pause = () => new Promise((r) => { setTimeout(r, stepMs); });
+  let wake = () => {};
+  const pause = () => new Promise((r) => { const t = setTimeout(r, stepMs); wake = () => { clearTimeout(t); r(); }; });
+  // "Stop demos" in the office: kept in a file, so it holds on every device and after a restart
+  const offFile = dataDir && path.join(dataDir, 'demos-off.json');
+  let off = !!offFile && fs.existsSync(offFile);
 
   async function play(id, from, d) {
     const steps = []; let approval = null; const used = new Set();
@@ -84,6 +91,11 @@ export function createDemo({ env = {}, sd, record = () => {}, office = () => {},
       const jira = env.VIT_JIRA_COPY !== 'true' ? [] : [{ by: first.by, note: env.VIT_JIRA_DEMO === 'true' ? 'Jira gets a copy of this ticket, which follows it until it\'s closed.' : 'With a real ticket, Jira gets a copy at this point, which follows it until it\'s closed. A demo isn\'t copied.' }];
       for (const b of [first, ...jira, ...rest]) {
         await pause();
+        if (off) {
+          await tidy('The demo was stopped, so it is closed.');
+          record({ ticket: id, user: from, from: 'it', text: 'The demo was stopped.' });
+          break;
+        }
         if (b.user) { await sd.addComment(id, { body: b.user, visibility: 'public', author: `user:${from}` }); record({ ticket: id, user: from, from: 'user', text: b.user, source: 'demo' }); continue; }
         for (const s of b.add || []) steps.push({ ...s, status: s.kind === 'change' ? 'new' : 'in_progress', approval: s.kind === 'change' ? 'asked' : null });
         for (const n of b.done || []) Object.assign(steps[n], { status: 'resolved', approval: steps[n].approval && 'approved' });
@@ -104,19 +116,29 @@ export function createDemo({ env = {}, sd, record = () => {}, office = () => {},
     }
   }
   // a demo that was cut off (a restart) doesn't stay open on the board
-  async function tidy() {
+  async function tidy(why = 'The demo was cut off, so it is closed.') {
     for (const t of (await sd.search({ limit: 1000 })).filter((x) => x.type === 'demo' && x.status !== 'closed')) {
-      await sd.addComment(t.id, { body: 'The demo was cut off, so it is closed.', visibility: 'internal', author: 'demo' });
+      await sd.addComment(t.id, { body: why, visibility: 'internal', author: 'demo' });
       await sd.updateTicket(t.id, { status: 'closed' });
     }
   }
 
   return {
     tidy,
+    state: () => ({ off, playing: !!running }),
+    // Off: what is playing stops now, and no demo starts until they are switched on again.
+    async set(value) {
+      if (value && offFile) { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(offFile, JSON.stringify({ at: new Date().toISOString() })); }
+      if (!value && offFile) fs.rmSync(offFile, { force: true });
+      off = value;
+      if (off && running) { await running.ticket; wake(); await running?.finished; }
+      return { off, playing: !!running };
+    },
     // Starts a demo and returns straight away. While one is playing, another press shows that one instead of adding a ticket.
     async start({ kind, from }) {
       const d = Object.hasOwn(DEMOS, kind) ? DEMOS[kind] : null;
       if (!d) throw new Error('There is no such demo');
+      if (off) throw new Error('Demos are off for live testing. Type the request in your own words, or turn demos back on.');
       if (sd.name === 'jira') throw new Error('Demos only run with the built-in service desk, so they never end up in your Jira');
       if (running) return { ticket_id: (await running.ticket).id, created: false };
       running = {}; // claimed before anything is awaited, so a double tap can't make two

@@ -352,7 +352,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     };
   }
 
-  const demo = createDemo({ env, sd, record, office, log, stepMs: Number(env.VIT_DEMO_STEP_MS || 3000) });
+  const demo = createDemo({ env, dataDir, sd, record, office, log, stepMs: Number(env.VIT_DEMO_STEP_MS || 3000) });
 
   // ---------- HTTP: incoming webhook + test chat page ----------
   // "local" = this machine itself (the office page, a script here). Anything that came through a reverse proxy
@@ -408,6 +408,17 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
             const j = JSON.parse(body || '{}');
             return send(200, await askQuestion({ from: j.from, question: j.question }));
           }
+        }
+        // "Stop demos": are demos off, and switching them
+        if (url.pathname === '/api/demos' && ['GET', 'POST'].includes(req.method)) {
+          if (!isLocal(req)) return send(403, { error: 'local only' });
+          if (req.method === 'GET') return send(200, demo.state());
+          let body = '';
+          for await (const chunk of req) { body += chunk; if (body.length > 1e3) return send(413, { error: 'too big' }); }
+          const { off } = JSON.parse(body || '{}');
+          if (typeof off !== 'boolean') return send(400, { error: 'off must be true or false' });
+          log(off ? 'Demos stopped: live testing' : 'Demos are on again');
+          return send(200, await demo.set(off));
         }
         // an example button: one ticket, played from start to finish (chat/demo.mjs)
         if (req.method === 'POST' && url.pathname === '/api/demo') {
