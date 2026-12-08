@@ -67,6 +67,11 @@ export const DEMOS = {
   },
 };
 
+// The demo a message belongs to, if it is word for word a demo text. Pages opened before the demos were scripted
+// still send those as a normal message, and that must not become real work.
+const bare = (s) => String(s ?? '').replace(/^\s*new[:\s]+/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
+export const demoFor = (text) => Object.keys(DEMOS).find((k) => bare(DEMOS[k].text) === bare(text)) || null;
+
 export function createDemo({ env = {}, sd, record = () => {}, office = () => {}, log = () => {}, stepMs = 3000 }) {
   let running = null; // { ticket, finished }
   const pause = () => new Promise((r) => { setTimeout(r, stepMs); });

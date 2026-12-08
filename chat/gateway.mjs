@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { undeliveredAgentReplies } from '../mcp/servicedesk/conversation.mjs';
 import { decide } from '../mcp/integrations/access.mjs';
 import { createAlerts } from '../mcp/security/alerts.mjs';
-import { createDemo } from './demo.mjs';
+import { createDemo, demoFor } from './demo.mjs';
 import { decideChange, pendingChanges } from '../mcp/servicedesk/change-decision.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -438,6 +438,8 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
             const r = await channelPost({ from: j.from, text: j.text, source: j.source || 'teams', channel: j.channel, team: j.team, thread: j.thread || null, ts: j.message_id || j.ts });
             return send(200, r ? { ticket_id: r.ticket.id, created: r.created } : { ignored: true });
           }
+          const kind = local && demoFor(j.text);
+          if (kind) return send(200, await demo.start({ kind, from: resolveUser(j.from) }));
           const r = await handleInbound({ ...j, source: local ? 'chat-page' : j.source || 'webhook' });
           return send(200, { ticket_id: r.ticket.id, created: r.created });
         }

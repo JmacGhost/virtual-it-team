@@ -1454,6 +1454,8 @@ function connect() {
     return;
   }
   const es = new EventSource('/api/stream');
+  let version = ''; // reload after an update, so an open page never keeps old buttons
+  es.addEventListener('version', (m) => { if (version && version !== m.data) location.reload(); version = m.data; });
   es.onopen = () => { $('#live').textContent = '● Live'; $('#live').classList.add('on'); };
   es.onmessage = async (m) => {
     const s = JSON.parse(m.data);
