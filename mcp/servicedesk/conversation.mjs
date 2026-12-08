@@ -26,7 +26,8 @@ export const undeliveredAgentReplies = (t, since) =>
   (t.comments || []).filter((c) => c.visibility === 'public' && !isUserComment(c, t) && (!since || c.at > since));
 
 // change requests are for senior IT (people), so the agents don't triage or answer them
-export const isWorkflow = (t) => !!t.parent || !!t.meta?.person_key || ['workflow', 'onboarding', 'offboarding', 'subtask', 'project', 'change'].includes(t.type);
+export const isDemo = (t) => t?.type === 'demo'; // an example from the chat, played by a script (chat/demo.mjs)
+export const isWorkflow = (t) => isDemo(t) || !!t.parent || !!t.meta?.person_key || ['workflow', 'onboarding', 'offboarding', 'subtask', 'project', 'change'].includes(t.type);
 
 // Looks at the service desk once and returns the jobs to run:
 //   { kind: 'new', ticket }   a ticket nobody has looked at -> Help Desk Triage

@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { undeliveredAgentReplies } from '../mcp/servicedesk/conversation.mjs';
 import { decide } from '../mcp/integrations/access.mjs';
 import { createAlerts } from '../mcp/security/alerts.mjs';
+import { createDemo } from './demo.mjs';
 import { decideChange, pendingChanges } from '../mcp/servicedesk/change-decision.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -312,9 +313,11 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
         approval: c.meta?.approval?.status || (c.approval_needed && !done(c.status) ? 'pending' : null),
       };
     });
-    const approval = t.meta?.approval || null;
+    const demo = t.type === 'demo' ? t.meta?.demo : null; // its steps are on the ticket itself
+    if (demo) steps.push(...(demo.steps || []).map((s, i) => ({ id: `${t.id}-${i + 1}`, ...s })));
+    const approval = t.meta?.approval || demo?.approval || null;
     const anyChange = steps.some((s) => s.kind === 'change');
-    const changesApproved = steps.filter((s) => s.kind === 'change').every((s) => s.approval !== 'pending');
+    const changesApproved = steps.filter((s) => s.kind === 'change').every((s) => !['pending', 'asked'].includes(s.approval));
     const order = ['new', 'triaged', 'in_progress', 'resolved', 'closed'];
     const at = t.status === 'escalated' || t.status === 'waiting_on_user' ? 2 : Math.max(0, order.indexOf(t.status));
     const triaged = at >= 1; // a new ticket is still with help-desk-triage
@@ -325,7 +328,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     if (approval || anyChange) {
       const ok = (approval ? approval.status === 'approved' : true) && changesApproved;
       const no = approval?.status === 'rejected' || steps.some((s) => s.approval === 'rejected');
-      stages.push({ key: 'approval', label: approval ? 'Manager approval' : 'Senior IT approval', state: no ? 'blocked' : ok ? 'done' : triaged ? 'now' : 'todo' });
+      stages.push({ key: 'approval', label: demo && approval ? 'Owner approval' : approval ? 'Manager approval' : 'Senior IT approval', state: no ? 'blocked' : ok ? 'done' : triaged ? 'now' : 'todo' });
     }
     const working = steps.length ? `Work (${steps.filter((s) => done(s.status)).length}/${steps.length})` : 'Work';
     const prev = stages.at(-1).state;
@@ -338,6 +341,8 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
       stages, steps, activity, senior, waiting,
     };
   }
+
+  const demo = createDemo({ env, sd, record, office, log, stepMs: Number(env.VIT_DEMO_STEP_MS || 3000) });
 
   // ---------- HTTP: incoming webhook + test chat page ----------
   // "local" = this machine itself (the office page, a script here). Anything that came through a reverse proxy
@@ -357,7 +362,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
           // closed tickets drop out of the chat (the full history stays on the ticket and in data/chat/messages.json)
           const closed = new Set();
           for (const id of new Set(mine.map((m) => m.ticket).filter(Boolean))) {
-            try { if ((await sd.getTicket(id)).status === 'closed') closed.add(id); } catch {}
+            try { const t = await sd.getTicket(id); if (t.status === 'closed' && !(t.type === 'demo' && Date.now() - Date.parse(t.updated_at) < 10 * 60e3)) closed.add(id); } catch {} // a finished demo stays a while, so you can read how it ended
           }
           return send(200, mine.filter((m) => !closed.has(m.ticket)).slice(-100));
         }
@@ -394,6 +399,15 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
             return send(200, await askQuestion({ from: j.from, question: j.question }));
           }
         }
+        // an example button: one ticket, played from start to finish (chat/demo.mjs)
+        if (req.method === 'POST' && url.pathname === '/api/demo') {
+          if (!isLocal(req)) return send(403, { error: 'local only' });
+          let body = '';
+          for await (const chunk of req) { body += chunk; if (body.length > 4e3) return send(413, { error: 'too big' }); }
+          const j = JSON.parse(body || '{}'), from = resolveUser(j.from);
+          if (!/^[^@\s]+@[^@\s]+$/.test(from)) return send(400, { error: 'Pick who you are testing as first' });
+          return send(200, await demo.start({ kind: String(j.demo), from }));
+        }
         // the workflow behind a chat ticket (test chat demo): stages, owner, subtasks, handoffs, change requests, activity
         if (req.method === 'GET' && url.pathname === '/api/workflow') {
           if (!isLocal(req)) return send(403, { error: 'local only' });
@@ -425,6 +439,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
   }
 
   async function start() {
+    await demo.tidy().catch((e) => log(`demos: ${e.message}`));
     const srv = listen();
     if (slack) await slack.connect((m) => slackMessage(m).catch((e) => log(`Slack message failed: ${e.message}`)));
     const timer = setInterval(() => deliverReplies().catch((e) => log(`reply delivery failed: ${e.message}`)), Number(env.CHAT_DELIVER_SEC || 2) * 1000);

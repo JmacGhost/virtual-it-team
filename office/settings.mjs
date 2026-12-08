@@ -25,6 +25,7 @@ export const RULES = [
   { key: 'VIT_SSO_RELEASE_APPROVER', label: 'Who releases SSO apps after the test', type: 'text', group: 'Approvals' },
   { key: 'VIT_IDENTITY_PROVIDER', label: 'Identity provider', type: 'select', options: ['microsoft', 'okta'], group: 'Company' },
   { key: 'VIT_JIRA_COPY', label: 'Copy new tickets to Jira Service Management', type: 'bool', group: 'Jira' },
+  { key: 'VIT_JIRA_DEMO', label: 'Copy demos to Jira too (one Jira ticket for each demo)', type: 'bool', group: 'Jira' },
   { key: 'VIT_JIRA_INTAKE', label: 'Work on new requests raised in Jira, and reply to people there', type: 'bool', group: 'Jira' },
   { key: 'VIT_JIRA_INTAKE_PER_HOUR', label: 'Most new Jira requests an hour (20 if empty; the rest wait)', type: 'number', min: 1, group: 'Jira' },
   { key: 'VIT_JIRA_COPY_PROJECT', label: 'Jira project key (IT if empty)', type: 'text', group: 'Jira' },

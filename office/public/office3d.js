@@ -1543,18 +1543,13 @@ connect();
       const me = employees.find((e) => e.name.toLowerCase() === who.value.trim().toLowerCase().split(/[\s.@]/)[0]);
       if (me && r.ok) empSay(me, '💬 ' + (t.length > 70 ? t.slice(0, 67) + '…' : t));
       if (!r.ok) log.insertAdjacentHTML('beforeend', `<li class="muted">${esc((await r.json()).error || 'Could not send')}</li>`);
+      if (r.ok) flowTicket = ''; // back to following your own ticket after a demo
       loadChat();
     };
     loadChat();
     setInterval(loadChat, 3000);
 
-    // ---------- examples: fill in a message to IT. Only Send raises the ticket, so a tap never creates one ----------
-    const DEMOS = {
-      request: 'new: Could I get access to Figma please? I need it for the website redesign with the design team.',
-      project: 'new: We are opening a new office in Manchester on 2 February for 12 people. Can IT set up the network, Wi-Fi, desks and laptops so it is ready on day one?',
-      issue: 'new: Outlook keeps saying Working offline and my emails are not sending.',
-      senior: 'new: Team, please check every laptop that has not checked in to Intune or Jamf for 30 days or more, find out who has it, and send me a summary with what you plan to do about each one by Friday.',
-    };
+    // ---------- demos: one ticket, played from start to finish by a script (chat/demo.mjs) ----------
     const asSenior = () => /^senior[\s-]*it$/i.test(who.value.trim());
     let lastPerson = localStorage.getItem('vit-chat-last-person') || 'Maya';
     function testAs(name) {
@@ -1563,13 +1558,21 @@ connect();
       localStorage.setItem('vit-chat-user-name', name);
       who.dispatchEvent(new Event('change'));
     }
-    document.querySelectorAll('#chatDemos button').forEach((b) => b.onclick = () => {
+    document.querySelectorAll('#chatDemos button').forEach((b) => b.onclick = async () => {
       // the senior IT demo talks as Senior IT; the others as the last person you tested as
       if (b.dataset.demo === 'senior') { if (!asSenior()) { lastPerson = who.value.trim() || lastPerson; localStorage.setItem('vit-chat-last-person', lastPerson); } testAs('Senior IT'); }
       else if (asSenior()) testAs(lastPerson);
-      text.value = DEMOS[b.dataset.demo];
-      flowTicket = ''; // follow the ticket this opens once it's sent
-      text.focus();
+      const all = document.querySelectorAll('#chatDemos button');
+      all.forEach((x) => { x.disabled = true; });
+      try {
+        const r = await fetch('/chat/api/demo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: who.value.trim(), demo: b.dataset.demo }) });
+        const j = await r.json();
+        if (r.ok) flowTicket = j.ticket_id; // follow it (or the one that is already playing)
+        lastChat = ''; lastFlow = '';
+        await loadChat();
+        if (!r.ok) log.insertAdjacentHTML('beforeend', `<li class="muted">${esc(j.error || 'Could not start the demo')}</li>`);
+        loadFlow();
+      } catch { /* restarting */ } finally { all.forEach((x) => { x.disabled = false; }); }
     });
     const flow = $('#chatFlow');
     const who2 = (a) => (a ? String(a).replace(/^(user|it):/, '').replace(/@.*/, '').split(/[-._]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : 'unassigned');

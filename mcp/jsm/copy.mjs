@@ -17,7 +17,7 @@
 // What was copied is kept in data/jira-copy.json, so a restart never makes a second request.
 import fs from 'node:fs';
 import path from 'node:path';
-import { isWorkflow, isUserComment, pendingUserReply } from '../servicedesk/conversation.mjs';
+import { isDemo, isWorkflow, isUserComment, pendingUserReply } from '../servicedesk/conversation.mjs';
 import { createJsm } from './jsm.mjs';
 
 export const COPY_TOOLS = ['getJsmRequestCreationOptions', 'createJsmRequest', 'searchJiraIssuesUsingJql', 'addOrEditJiraIssueComment', 'listJiraIssueTransitions', 'transitionJiraIssue', 'getJsmRequest', 'listJiraIssueComments', 'getJiraUser'];
@@ -208,7 +208,7 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () =
         const problems = [];
         if (intakeOn()) { const jsm = await jira(); await intake(jsm, s, problems); await changes(jsm, s, problems); }
         const wanted = (t) => (t.meta?.jira ? intakeOn() && !!s.tickets[t.id] : copyOn() && t.created_at >= s.since);
-        const due = (await sd.search({ limit: 1000 })).filter((t) => !isWorkflow(t) && t.type !== 'handoff' && wanted(t) && s.tickets[t.id]?.seen !== t.updated_at).reverse(); // oldest first
+        const due = (await sd.search({ limit: 1000 })).filter((t) => (isDemo(t) ? env.VIT_JIRA_DEMO === 'true' : !isWorkflow(t)) && t.type !== 'handoff' && wanted(t) && s.tickets[t.id]?.seen !== t.updated_at).reverse(); // oldest first
         const jsm = due.length ? await jira() : null;
         for (const t of due) {
           const c = (s.tickets[t.id] ||= {});

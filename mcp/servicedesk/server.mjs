@@ -10,7 +10,7 @@ import { createLocalBackend } from './backends/local.mjs';
 import { createJiraBackend } from './backends/jira.mjs';
 import { createWorkflowEngine } from './workflow.mjs';
 import { createDocPublisher } from './doc-publish.mjs';
-import { isWorkflow } from './conversation.mjs';
+import { isDemo, isWorkflow } from './conversation.mjs';
 import { createIdentity } from '../integrations/lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -207,7 +207,8 @@ server.registerTool(
       limit: z.number().int().min(1).max(100).optional(),
     },
   },
-  wrap((a) => sd.search(a))
+  // demos aren't real requests, so they never count as a duplicate or a pattern
+  wrap(async (a) => (await sd.search({ ...a, limit: 1000 })).filter((t) => !isDemo(t)).slice(0, a.limit || 20))
 );
 
 server.registerTool(

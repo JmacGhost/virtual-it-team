@@ -58,7 +58,7 @@ test('local passwords: scrypt hash, wrong password refused, session cookie carri
   const { cookies } = a.localLogin(req(), 'admin', 'correct horse battery');
   const u = a.user(req(cookieOf(cookies, 'vit_session')));
   assert.equal(u.role, 'senior-it');
-  assert.equal(a.user(req(cookieOf(cookies, 'vit_session').replace(/.$/, 'x'))), null, 'a changed cookie is refused');
+  assert.equal(a.user(req(cookieOf(cookies, 'vit_session').replace(/\.(.)/, (_, c) => `.${c === 'x' ? 'y' : 'x'}`))), null, 'a changed cookie is refused');
   assert.equal(settingsAllowed({ vitUser: u, headers: {}, socket: {} }, {}), true);
   assert.equal(settingsAllowed({ vitUser: { ...u, role: 'it' }, headers: {}, socket: {} }, {}), false);
   assert.equal(whoFrom({ vitUser: u, headers: {} }), 'admin');

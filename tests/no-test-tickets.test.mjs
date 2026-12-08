@@ -4,6 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createDemo, DEMOS } from '../chat/demo.mjs';
+import { createGateway } from '../chat/gateway.mjs';
+import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
+import { findTicketWork } from '../mcp/servicedesk/conversation.mjs';
+import { reviewDue } from '../mcp/servicedesk/supervision.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -23,8 +28,43 @@ test('agents cannot raise test tickets, but real requests about tests are fine',
   } finally { await client.close(); }
 });
 
-test('the example buttons in the chat fill in a message and never send it', () => {
-  const js = fs.readFileSync(path.join(root, 'office/public/office3d.js'), 'utf8');
-  assert.match(js, /text\.value = DEMOS\[/);
-  assert.doesNotMatch(js, /requestSubmit/);
+const desk = (env = {}) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-demo-'));
+  const sd = createLocalBackend({ dataDir: d, kbDir: path.join(d, 'kb') }), said = [];
+  return { d, sd, said, demo: createDemo({ env, sd, record: (m) => said.push(m), stepMs: 1 }) };
+};
+
+for (const kind of Object.keys(DEMOS)) test(`demo "${kind}": one ticket, from start to finish`, async () => {
+  const { d, sd, said, demo } = desk({ VIT_JIRA_COPY: 'true' });
+  const { ticket_id } = await demo.start({ kind, from: 'maya@contoso.com' });
+  await demo.finished();
+  const all = sd.search({ limit: 100 });
+  assert.equal(all.length, 1);
+  const t = sd.getTicket(ticket_id);
+  assert.equal(t.status, 'closed');
+  assert.ok(t.summary.startsWith('[Demo] ') && t.type === 'demo');
+  assert.ok(t.meta.demo.steps.every((s) => s.status === 'resolved' && s.approval !== 'asked'), 'every step is finished');
+  assert.ok(t.comments.some((c) => /isn't copied/.test(c.body)), 'shows what happens in Jira');
+  assert.ok(said.some((m) => m.from === 'user') && said.at(-1).from === 'it');
+  const w = await createGateway({ env: {}, sd, dataDir: d }).workflowFor('maya@contoso.com', ticket_id);
+  assert.ok(w.stages.every((s) => s.state === 'done'), JSON.stringify(w.stages));
+  assert.equal(w.steps.length, t.meta.demo.steps.length);
+});
+
+test('demo: a second press makes no second ticket, and the real team never sees it', async () => {
+  const { sd, demo } = desk();
+  const [a, b] = await Promise.all([demo.start({ kind: 'issue', from: 'maya@contoso.com' }), demo.start({ kind: 'request', from: 'sam@contoso.com' })]);
+  assert.deepEqual([a.created, b.created, a.ticket_id === b.ticket_id], [true, false, true]);
+  const look = async () => { assert.deepEqual(await findTicketWork(sd, { tickets: [], replies: {} }), []); assert.deepEqual(reviewDue(sd.search({ limit: 100 })).tickets, []); };
+  await look(); await demo.finished(); await look();
+  assert.equal(sd.search({ limit: 100 }).length, 1);
+  await assert.rejects(demo.start({ kind: 'toString', from: 'maya@contoso.com' }), /no such demo/);
+});
+
+test('demo: one that a restart cut off is closed, not left open', async () => {
+  const { sd, demo } = desk();
+  const t = sd.createTicket({ type: 'demo', summary: '[Demo] x', requester: 'maya@contoso.com' }), real = sd.createTicket({ summary: 'Real', requester: 'maya@contoso.com' });
+  await demo.tidy();
+  assert.equal(sd.getTicket(t.id).status, 'closed');
+  assert.equal(sd.getTicket(real.id).status, 'new');
 });
