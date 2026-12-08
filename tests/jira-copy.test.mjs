@@ -20,7 +20,7 @@ function setup(env = { VIT_JIRA_COPY: 'true' }) {
     if (name === 'searchJiraIssuesUsingJql') return ok({ issues: jira.issues.map((x) => ({ key: x.key, fields: { summary: x.summary } })) });
     if (name === 'addOrEditJiraIssueComment') { i.comments.push(a); return ok({}); }
     if (name === 'listJiraIssueTransitions') return ok({ transitions: Object.entries(to).map(([id, n]) => ({ id, to: { name: n }, isAvailable: true })) });
-    if (name === 'transitionJiraIssue') { i.status = to[a.transitionId]; return ok({}); }
+    if (name === 'transitionJiraIssue') { if (a.fields && jira.noResolution) return { isError: true, content: [{ type: 'text', text: 'resolution is not on the screen' }] }; i.status = to[a.transitionId]; i.resolution = a.fields?.resolution?.name; return ok({}); }
     assert.fail(name);
   };
   const make = () => createJiraCopy({ env, dataDir: d, sd, log: (m) => logs.push(m), connect: () => ({ call, close: async () => {} }) });
@@ -41,7 +41,7 @@ test('Jira copy: a new ticket, the conversation and the status all follow, and i
   await copy.pass(); assert.equal(i.status, 'Waiting for customer');
   await wait(); sd.addComment(t.id, { body: 'That worked', visibility: 'public', author: `user:${MAYA}` }); sd.updateTicket(t.id, { status: 'resolved' }); await copy.pass();
   await wait(); sd.updateTicket(t.id, { status: 'closed' }); await copy.pass();
-  assert.equal(i.status, 'Resolved');
+  assert.deepEqual([i.status, i.resolution], ['Resolved', 'Done'], 'so it leaves the open lists in Jira');
   assert.deepEqual(i.comments.map((c) => c.commentBody), ['IT replied:\n\nPlease try another headset', `${MAYA} wrote:\n\nThat worked`]);
   assert.ok(i.comments.every((c) => c.jsmCommentType === 'internalNote'), 'always private notes');
   assert.ok(!JSON.stringify(jira.issues).includes('SECRET'));
@@ -160,4 +160,10 @@ test('both ways on: our copy is not taken in as a new request, and comments on i
   say(jira.issues[0], 'me', 'Ask about the dock'); await copy.pass(); await copy.pass();
   const n = sd.getTicket(t.id).comments.filter((c) => c.author === 'jira'); assert.equal(n.length, 1); assert.match(n[0].body, /Ask about the dock/); assert.equal(n[0].visibility, 'internal');
   assert.equal(jira.issues[0].comments.length, 1);
+});
+
+test('Jira copy: a project whose last step takes no resolution still gets the status', async () => {
+  const { sd, jira, copy } = setup(); jira.noResolution = true;
+  await copy.pass(); await wait(); const t = ticket(sd); await copy.pass(); await wait(); sd.updateTicket(t.id, { status: 'resolved' }); await copy.pass();
+  assert.equal(jira.issues[0].status, 'Resolved');
 });

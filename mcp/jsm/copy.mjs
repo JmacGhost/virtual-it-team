@@ -84,7 +84,13 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, connect = () 
     if (stage && stage !== c.stage && !(stage === 'waiting' && pendingUserReply(full))) { // they just wrote, so it isn't waiting for them any more
       const list = read(await jsm.call('listJiraIssueTransitions', { issueIdOrKey: c.key })).transitions || [];
       const move = JIRA[stage].map((n) => list.find((x) => x.to?.name?.toLowerCase() === n && x.isAvailable !== false)).find(Boolean);
-      if (move) read(await jsm.call('transitionJiraIssue', { issueIdOrKey: c.key, transitionId: String(move.id) }));
+      if (move) {
+        const step = { issueIdOrKey: c.key, transitionId: String(move.id) };
+        // Jira's "open" lists go by the resolution, not the status, so a finished request needs one too
+        let moved = false;
+        if (stage === 'done') { try { read(await jsm.call('transitionJiraIssue', { ...step, fields: { resolution: { name: 'Done' } } })); moved = true; } catch { /* this step doesn't take a resolution */ } }
+        if (!moved) read(await jsm.call('transitionJiraIssue', step));
+      }
       else log(`${c.key}: Jira has no step to "${full.status}" from here, so its status stays as it is`);
       c.stage = stage; save(s);
     }
