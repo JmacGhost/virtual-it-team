@@ -2,7 +2,8 @@
 //
 // VIT_JIRA_COPY=true: our tickets are copied to Jira, so people who work in Jira can follow them there.
 //  - a new ticket becomes a Jira request (tickets from before the copy was switched on stay here)
-//  - the conversation with the person is added as PRIVATE notes; the agents' internal notes are never copied
+//  - the conversation with the person is added as comments that say who wrote them; the agents' internal notes are never copied
+//    (the request belongs to the account that made the token, so nobody else is sent them)
 //  - the Jira status follows ours
 //
 // VIT_JIRA_INTAKE=true: the team works on requests people raise in Jira.
@@ -32,7 +33,7 @@ const read = (r) => {
   return j.data ?? j;
 };
 
-export function createJiraCopy({ env, dataDir, sd, log = () => {}, connect = () => createJsm({ env, pass: COPY_TOOLS }) }) {
+export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () => null, connect = () => createJsm({ env, pass: COPY_TOOLS }) }) {
   const file = path.join(dataDir, 'jira-copy.json');
   const load = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw new Error(`data/jira-copy.json can't be read, so nothing is copied: ${e.message}`); } };
   const save = (s) => { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(`${file}.tmp`, JSON.stringify(s, null, 2)); fs.renameSync(`${file}.tmp`, file); };
@@ -54,6 +55,10 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, connect = () 
     save(s);
     return s.desk;
   }
+  // How a message reads in Jira. Everything is written with one Jira account, so each message says who it's really from.
+  // Someone who wrote in from Jira gets the team's replies as they are.
+  const person = (who) => { const e = String(who || '').replace(/^user:/, ''); try { return nameOf(e) || e; } catch { return e; } };
+  const inJira = (m, t, c) => (isUserComment(m, t) ? `**${person(m.author)} (customer):**\n\n${m.body}` : c.origin === 'jira' ? m.body : `**IT Help Desk:**\n\n${m.body}`).slice(0, 30000);
   async function create(jsm, s, t, c) {
     const d = await target(jsm, s);
     // it stopped halfway last time: Jira may already have the request
@@ -62,8 +67,9 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, connect = () 
       if (found) { c.key = found.key; delete c.creating; save(s); return; }
     }
     c.creating = true; save(s);
+    const raisedBy = (r) => { const e = String(r || 'unknown').replace(/^user:/, ''), n = person(e); return n === e ? e : `${n} (${e})`; };
     const r = read(await jsm.call('createJsmRequest', { serviceDeskId: d.service_desk, requestTypeId: d.request_type, requestFieldValues: {
-      summary: `[${t.id}] ${t.summary}`.replace(/\s+/g, ' ').slice(0, 250), description: `${String(t.description || t.summary).slice(0, 20000)}\n\nRaised by ${String(t.requester || 'unknown').replace(/^user:/, '')} with the Virtual IT Team. This is a copy of ${t.id}: the team works on it there.`,
+      summary: `[${t.id}] ${t.summary}`.replace(/\s+/g, ' ').slice(0, 250), description: `${String(t.description || t.summary).slice(0, 20000)}\n\nCustomer: ${raisedBy(t.requester)}. Raised with the Virtual IT Team. This is a copy of ${t.id}: the team works on it there.`,
     } }));
     if (!r.issueKey) throw new Error('Jira did not say which request it created');
     Object.assign(c, { key: r.issueKey, url: r.agentUrl || null, in: [] }); delete c.creating; save(s);
@@ -73,10 +79,8 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, connect = () 
   async function follow(jsm, s, t, c) {
     const full = await sd.getTicket(t.id);
     for (const m of (full.comments || []).filter((x) => x.visibility === 'public' && x.at > (c.copied_to || ''))) {
-      const who = String(m.author || ''), theirs = isUserComment(m, full);
       if (c.from_jira?.includes(m.at)) { c.copied_to = m.at; save(s); continue; } // it came from there
-      const forCustomer = c.origin === 'jira' && !theirs; // our reply to someone who wrote in from Jira
-      const sent = read(await jsm.call('addOrEditJiraIssueComment', { issueIdOrKey: c.key, jsmCommentType: forCustomer ? 'publicComment' : 'internalNote', commentBody: (forCustomer ? m.body : `${theirs ? `${who.replace(/^user:/, '')} wrote` : 'IT replied'}:\n\n${m.body}`).slice(0, 30000) }));
+      const sent = read(await jsm.call('addOrEditJiraIssueComment', { issueIdOrKey: c.key, jsmCommentType: 'publicComment', commentBody: inJira(m, full, c) }));
       if (sent.commentId) (c.in ||= []).push(String(sent.commentId)); // ours, so it isn't read back as somebody's comment
       c.copied_to = m.at; save(s);
     }
@@ -155,7 +159,7 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, connect = () 
     for (const m of all.reverse().filter((x) => !c.in.includes(String(x.id)))) {
       const t = await sd.getTicket(id), body = String(m.body || '').trim();
       // our own reply whose number got lost on the way back
-      const ours = (t.comments || []).some((x) => x.visibility === 'public' && !isUserComment(x, t) && (same(x.body, body) || same(`IT replied: ${x.body}`, body)));
+      const ours = (t.comments || []).some((x) => x.visibility === 'public' && !c.from_jira?.includes(x.at) && same(inJira(x, t, c), body));
       if (body && !ours) {
         if (c.origin === 'jira' && m.jsdPublic === true && m.author?.accountId === c.reporter) {
           const added = await sd.addComment(id, { body, visibility: 'public', author: `user:${t.requester}` });

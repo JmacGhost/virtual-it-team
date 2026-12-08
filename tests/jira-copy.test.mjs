@@ -23,7 +23,7 @@ function setup(env = { VIT_JIRA_COPY: 'true' }) {
     if (name === 'transitionJiraIssue') { if (a.fields && jira.noResolution) return { isError: true, content: [{ type: 'text', text: 'resolution is not on the screen' }] }; i.status = to[a.transitionId]; i.resolution = a.fields?.resolution?.name; return ok({}); }
     assert.fail(name);
   };
-  const make = () => createJiraCopy({ env, dataDir: d, sd, log: (m) => logs.push(m), connect: () => ({ call, close: async () => {} }) });
+  const make = () => createJiraCopy({ env, dataDir: d, sd, log: (m) => logs.push(m), nameOf: (e) => (e === MAYA ? 'Maya Patel' : null), connect: () => ({ call, close: async () => {} }) });
   return { d, sd, jira, logs, make, copy: make() };
 }
 const ticket = (sd, more) => sd.createTicket({ summary: 'Teams has no sound', description: 'In calls', requester: MAYA, ...more });
@@ -34,7 +34,7 @@ test('Jira copy: a new ticket, the conversation and the status all follow, and i
   const t = ticket(sd); await copy.pass();
   assert.equal(jira.issues.length, 1, `${old.id} is from before the copy was switched on`);
   const i = jira.issues[0];
-  assert.equal(i.summary, `[${t.id}] Teams has no sound`); assert.match(i.description, /maya\.patel@contoso\.com/); assert.equal(i.type, '1');
+  assert.equal(i.summary, `[${t.id}] Teams has no sound`); assert.match(i.description, /Customer: Maya Patel \(maya\.patel@contoso\.com\)/); assert.equal(i.type, '1');
   assert.match(sd.getTicket(t.id).comments[0].body, /as IT-1/);
   await wait(); sd.addComment(t.id, { body: 'SECRET internal thought', visibility: 'internal', author: 'help-desk-tech' });
   sd.addComment(t.id, { body: 'Please try another headset', visibility: 'public', author: 'help-desk-tech' }); sd.updateTicket(t.id, { status: 'waiting_on_user' });
@@ -42,8 +42,8 @@ test('Jira copy: a new ticket, the conversation and the status all follow, and i
   await wait(); sd.addComment(t.id, { body: 'That worked', visibility: 'public', author: `user:${MAYA}` }); sd.updateTicket(t.id, { status: 'resolved' }); await copy.pass();
   await wait(); sd.updateTicket(t.id, { status: 'closed' }); await copy.pass();
   assert.deepEqual([i.status, i.resolution], ['Resolved', 'Done'], 'so it leaves the open lists in Jira');
-  assert.deepEqual(i.comments.map((c) => c.commentBody), ['IT replied:\n\nPlease try another headset', `${MAYA} wrote:\n\nThat worked`]);
-  assert.ok(i.comments.every((c) => c.jsmCommentType === 'internalNote'), 'always private notes');
+  assert.deepEqual(i.comments.map((c) => c.commentBody), ['**IT Help Desk:**\n\nPlease try another headset', '**Maya Patel (customer):**\n\nThat worked']);
+  assert.ok(i.comments.every((c) => c.jsmCommentType === 'publicComment'), 'shown in the customer view too');
   assert.ok(!JSON.stringify(jira.issues).includes('SECRET'));
   const n = jira.calls.length; await copy.pass(); assert.equal(jira.calls.length, n, 'nothing changed, so Jira is not called');
 });
