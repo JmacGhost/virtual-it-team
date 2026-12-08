@@ -68,7 +68,7 @@ const server = new McpServer({ name: 'servicedesk', version: '0.1.0' });
 server.registerTool(
   'servicedesk_create_ticket',
   {
-    description: 'Create a new IT ticket for an end user. Run servicedesk_search first to avoid duplicates.',
+    description: 'Create a new IT ticket for a real request from an end user. Never for a test, demo or example: only people raise those. Run servicedesk_search first to avoid duplicates.',
     inputSchema: {
       summary: z.string().describe('One line, in words the user would recognise'),
       requester: z.string().describe('Requester email'),
@@ -83,6 +83,7 @@ server.registerTool(
   },
   wrap(async ({ itil_record, ...a }) => {
     if (itil_record === 'change') throw new Error('Changes are raised with servicedesk_change_request, so senior IT reviews them first.');
+    if (/^\W*(test|demo|example|sample|dummy)(\s+(ticket|request|issue))?\s*([:\]-]|$)/i.test(a.summary)) throw new Error('Agents don\'t raise test tickets. If a person wants to test something, they raise the ticket themselves.');
     const t = await sd.createTicket({ ...a, ...(itil_record ? { meta: { itil: itil_record } } : {}) });
     notifyOffice({ type: 'ticket', action: 'created', ticket: t });
     return t;

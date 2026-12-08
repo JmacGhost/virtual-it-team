@@ -1548,7 +1548,7 @@ connect();
     loadChat();
     setInterval(loadChat, 3000);
 
-    // ---------- demos: ask IT for something and watch the workflow behind it ----------
+    // ---------- examples: fill in a message to IT. Only Send raises the ticket, so a tap never creates one ----------
     const DEMOS = {
       request: 'new: Could I get access to Figma please? I need it for the website redesign with the design team.',
       project: 'new: We are opening a new office in Manchester on 2 February for 12 people. Can IT set up the network, Wi-Fi, desks and laptops so it is ready on day one?',
@@ -1568,8 +1568,8 @@ connect();
       if (b.dataset.demo === 'senior') { if (!asSenior()) { lastPerson = who.value.trim() || lastPerson; localStorage.setItem('vit-chat-last-person', lastPerson); } testAs('Senior IT'); }
       else if (asSenior()) testAs(lastPerson);
       text.value = DEMOS[b.dataset.demo];
-      flowTicket = ''; // follow the ticket this demo opens
-      $('#chatForm').requestSubmit();
+      flowTicket = ''; // follow the ticket this opens once it's sent
+      text.focus();
     });
     const flow = $('#chatFlow');
     const who2 = (a) => (a ? String(a).replace(/^(user|it):/, '').replace(/@.*/, '').split(/[-._]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : 'unassigned');
