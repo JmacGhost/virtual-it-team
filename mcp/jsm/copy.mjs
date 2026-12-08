@@ -1,16 +1,26 @@
-// Copies the team's tickets to Jira Service Management, so people who work in Jira can follow them there.
-// One way only: the ticket in our own service desk stays the real one, and nothing in Jira changes it.
+// Keeps the team's service desk and Jira Service Management together. Two switches (Settings > Guard rails):
+//
+// VIT_JIRA_COPY=true: our tickets are copied to Jira, so people who work in Jira can follow them there.
 //  - a new ticket becomes a Jira request (tickets from before the copy was switched on stay here)
-//  - the conversation with the person is added as PRIVATE notes; the agents' internal notes are never copied
+//  - the conversation with the person is added as comments that say who wrote them; the agents' internal notes are never copied
+//    (the request belongs to the account that made the token, so nobody else is sent them)
 //  - the Jira status follows ours
-// On with VIT_JIRA_COPY=true (Settings > Team rules). Uses the ATLASSIAN_* keys; the token needs the write scopes.
+//
+// VIT_JIRA_INTAKE=true: the team works on requests people raise in Jira.
+//  - a new request becomes a ticket here and goes to triage (requests from before it was switched on are left alone)
+//  - the team's replies go back to Jira as replies to the customer; what the person who raised it writes there comes back here
+//  - only that person, by their Atlassian account, counts as the requester. What anyone else writes in Jira is added as an
+//    internal note signed "jira", so nothing typed in Jira can count as somebody's approval
+//  - a request closed in Jira closes our ticket. At most VIT_JIRA_INTAKE_PER_HOUR (20) new ones an hour; the rest wait
+//
+// Uses the ATLASSIAN_* keys; the token needs the write scopes.
 // What was copied is kept in data/jira-copy.json, so a restart never makes a second request.
 import fs from 'node:fs';
 import path from 'node:path';
-import { isWorkflow } from '../servicedesk/conversation.mjs';
+import { isWorkflow, isUserComment, pendingUserReply } from '../servicedesk/conversation.mjs';
 import { createJsm } from './jsm.mjs';
 
-export const COPY_TOOLS = ['getJsmRequestCreationOptions', 'createJsmRequest', 'searchJiraIssuesUsingJql', 'addOrEditJiraIssueComment', 'listJiraIssueTransitions', 'transitionJiraIssue'];
+export const COPY_TOOLS = ['getJsmRequestCreationOptions', 'createJsmRequest', 'searchJiraIssuesUsingJql', 'addOrEditJiraIssueComment', 'listJiraIssueTransitions', 'transitionJiraIssue', 'getJsmRequest', 'listJiraIssueComments', 'getJiraUser'];
 // our status -> the Jira statuses that mean the same, best first (new and triaged: Jira's own starting status)
 const STAGE = { in_progress: 'working', escalated: 'escalated', waiting_on_user: 'waiting', resolved: 'done', closed: 'done' };
 const JIRA = { working: ['in progress', 'work in progress'], escalated: ['escalated', 'in progress', 'work in progress'], waiting: ['waiting for customer', 'pending'], done: ['resolved', 'done', 'completed', 'closed'] };
@@ -23,13 +33,17 @@ const read = (r) => {
   return j.data ?? j;
 };
 
-export function createJiraCopy({ env, dataDir, sd, log = () => {}, connect = () => createJsm({ env, pass: COPY_TOOLS }) }) {
+export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () => null, connect = () => createJsm({ env, pass: COPY_TOOLS }) }) {
   const file = path.join(dataDir, 'jira-copy.json');
   const load = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw new Error(`data/jira-copy.json can't be read, so nothing is copied: ${e.message}`); } };
   const save = (s) => { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(`${file}.tmp`, JSON.stringify(s, null, 2)); fs.renameSync(`${file}.tmp`, file); };
-  const on = () => env.VIT_JIRA_COPY === 'true' && sd.name !== 'jira';
+  const copyOn = () => env.VIT_JIRA_COPY === 'true', intakeOn = () => env.VIT_JIRA_INTAKE === 'true';
+  const on = () => (copyOn() || intakeOn()) && sd.name !== 'jira';
   const project = () => { const p = String(env.VIT_JIRA_COPY_PROJECT || 'IT').trim().toUpperCase(); if (!/^[A-Z][A-Z0-9_]{0,19}$/.test(p)) throw new Error('VIT_JIRA_COPY_PROJECT should be a Jira project key, like IT'); return p; };
-  let busy = false, lastError = '';
+  let busy = false, lastError = '', link = null; // the connection is kept between checks
+  const keys = () => [env.ATLASSIAN_SITE, env.ATLASSIAN_EMAIL, env.ATLASSIAN_API_TOKEN].join('\n');
+  const hang = async () => { const l = link; link = null; await l?.jsm.close().catch(() => {}); };
+  async function jira() { if (link && link.keys !== keys()) await hang(); link ||= { jsm: connect(), keys: keys() }; return link.jsm; }
 
   async function target(jsm, s) {
     const p = project();
@@ -41,6 +55,10 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, connect = () 
     save(s);
     return s.desk;
   }
+  // How a message reads in Jira. Everything is written with one Jira account, so each message says who it's really from.
+  // Someone who wrote in from Jira gets the team's replies as they are.
+  const person = (who) => { const e = String(who || '').replace(/^user:/, ''); try { return nameOf(e) || e; } catch { return e; } };
+  const inJira = (m, t, c) => (isUserComment(m, t) ? `**${person(m.author)} (customer):**\n\n${m.body}` : c.origin === 'jira' ? m.body : `**IT Help Desk:**\n\n${m.body}`).slice(0, 30000);
   async function create(jsm, s, t, c) {
     const d = await target(jsm, s);
     // it stopped halfway last time: Jira may already have the request
@@ -49,30 +67,130 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, connect = () 
       if (found) { c.key = found.key; delete c.creating; save(s); return; }
     }
     c.creating = true; save(s);
+    const raisedBy = (r) => { const e = String(r || 'unknown').replace(/^user:/, ''), n = person(e); return n === e ? e : `${n} (${e})`; };
     const r = read(await jsm.call('createJsmRequest', { serviceDeskId: d.service_desk, requestTypeId: d.request_type, requestFieldValues: {
-      summary: `[${t.id}] ${t.summary}`.replace(/\s+/g, ' ').slice(0, 250), description: `${String(t.description || t.summary).slice(0, 20000)}\n\nRaised by ${String(t.requester || 'unknown').replace(/^user:/, '')} with the Virtual IT Team. This is a copy of ${t.id}: the team works on it there.`,
+      summary: `[${t.id}] ${t.summary}`.replace(/\s+/g, ' ').slice(0, 250), description: `${String(t.description || t.summary).slice(0, 20000)}\n\nCustomer: ${raisedBy(t.requester)}. Raised with the Virtual IT Team. This is a copy of ${t.id}: the team works on it there.`,
     } }));
     if (!r.issueKey) throw new Error('Jira did not say which request it created');
-    c.key = r.issueKey; c.url = r.agentUrl || null; delete c.creating; save(s);
+    Object.assign(c, { key: r.issueKey, url: r.agentUrl || null, in: [] }); delete c.creating; save(s);
     log(`${t.id} copied to Jira as ${c.key}`);
     await sd.addComment(t.id, { body: `Copied to Jira Service Management as ${c.key}${c.url ? `: ${c.url}` : ''}`, visibility: 'internal', author: 'jira-copy' });
   }
   async function follow(jsm, s, t, c) {
     const full = await sd.getTicket(t.id);
     for (const m of (full.comments || []).filter((x) => x.visibility === 'public' && x.at > (c.copied_to || ''))) {
-      const who = String(m.author || '');
-      read(await jsm.call('addOrEditJiraIssueComment', { issueIdOrKey: c.key, jsmCommentType: 'internalNote', commentBody: `${/^user:|@/.test(who) ? `${who.replace(/^user:/, '')} wrote` : 'IT replied'}:\n\n${m.body}`.slice(0, 30000) }));
+      if (c.from_jira?.includes(m.at)) { c.copied_to = m.at; save(s); continue; } // it came from there
+      const sent = read(await jsm.call('addOrEditJiraIssueComment', { issueIdOrKey: c.key, jsmCommentType: 'publicComment', commentBody: inJira(m, full, c) }));
+      if (sent.commentId) (c.in ||= []).push(String(sent.commentId)); // ours, so it isn't read back as somebody's comment
       c.copied_to = m.at; save(s);
     }
     const stage = STAGE[full.status];
-    if (stage && stage !== c.stage) {
+    if (stage && stage !== c.stage && !(stage === 'waiting' && pendingUserReply(full))) { // they just wrote, so it isn't waiting for them any more
       const list = read(await jsm.call('listJiraIssueTransitions', { issueIdOrKey: c.key })).transitions || [];
       const move = JIRA[stage].map((n) => list.find((x) => x.to?.name?.toLowerCase() === n && x.isAvailable !== false)).find(Boolean);
-      if (move) read(await jsm.call('transitionJiraIssue', { issueIdOrKey: c.key, transitionId: String(move.id) }));
+      if (move) {
+        const step = { issueIdOrKey: c.key, transitionId: String(move.id) };
+        // Jira's "open" lists go by the resolution, not the status, so a finished request needs one too
+        let moved = false;
+        if (stage === 'done') { try { read(await jsm.call('transitionJiraIssue', { ...step, fields: { resolution: { name: 'Done' } } })); moved = true; } catch { /* this step doesn't take a resolution */ } }
+        if (!moved) read(await jsm.call('transitionJiraIssue', step));
+      }
       else log(`${c.key}: Jira has no step to "${full.status}" from here, so its status stays as it is`);
       c.stage = stage; save(s);
     }
     c.seen = t.updated_at; save(s);
+  }
+
+  // ---------- from Jira to us ----------
+  const same = (a, b) => { const n = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); return n(a) === n(b); };
+  const value = (v) => (Array.isArray(v) ? v.map(value).filter(Boolean).join(', ') : v && typeof v === 'object' ? v.displayName || v.name || v.value || v.label || '' : String(v ?? ''));
+  async function search(jsm, jql, fields) {
+    const all = []; let nextPageToken;
+    for (let page = 0; page < 10; page++) {
+      const r = read(await jsm.call('searchJiraIssuesUsingJql', { jql, maxResults: 100, fields, ...(nextPageToken ? { nextPageToken } : {}) }));
+      all.push(...(r.issues || [])); nextPageToken = r.nextPageToken;
+      if (!nextPageToken || r.isLast) break;
+    }
+    return all;
+  }
+  async function intake(jsm, s, problems) {
+    const p = project();
+    if (s.intake?.project !== p) { // just switched on: only requests raised from now on
+      const [newest] = read(await jsm.call('searchJiraIssuesUsingJql', { jql: `project = "${p}" ORDER BY id DESC`, maxResults: 1, fields: ['summary'] })).issues || [];
+      s.intake = { project: p, after: Number(newest?.id || 0), at: [] }; save(s);
+      return;
+    }
+    const known = new Set(Object.values(s.tickets).map((c) => c.key));
+    const halfway = Object.entries(s.tickets).filter(([, c]) => c.creating).map(([id]) => `[${id}]`); // copies of ours we haven't got the number of yet
+    const fresh = (await search(jsm, `project = "${p}" AND id > ${s.intake.after} AND created >= -7d AND "Request Type" is not EMPTY AND statusCategory != Done ORDER BY id ASC`, ['summary']))
+      .filter((i) => !known.has(i.key) && !halfway.some((h) => String(i.fields?.summary || '').startsWith(h)));
+    const perHour = Math.max(1, Number(env.VIT_JIRA_INTAKE_PER_HOUR) || 20);
+    for (const i of fresh) {
+      s.intake.at = s.intake.at.filter((x) => x > Date.now() - 3600e3);
+      if (s.intake.at.length >= perHour) { problems.push(`${perHour} new requests from Jira in an hour is the limit, so the others wait (VIT_JIRA_INTAKE_PER_HOUR)`); break; }
+      try {
+        const r = read(await jsm.call('getJsmRequest', { issueIdOrKey: i.key }));
+        const who = r.reporter?.accountId;
+        if (!who) throw new Error('Jira did not say who raised it');
+        const u = read(await jsm.call('getJiraUser', { accountId: who }));
+        const email = String(u.emailAddress || '').trim().toLowerCase(), name = r.reporter.displayName || u.displayName || 'someone';
+        const f = r.requestFields || [], text = (x) => value(f.find((y) => y.fieldId === x)?.value);
+        const more = f.filter((y) => !['summary', 'description', 'attachment'].includes(y.fieldId)).map((y) => [y.label, value(y.value)]).filter(([, v]) => v).map(([l, v]) => `${l}: ${v}`);
+        const files = f.find((y) => y.fieldId === 'attachment')?.value;
+        // made here already, but we stopped before writing it down
+        const t = (await sd.search({ limit: 1000 })).find((x) => x.meta?.jira?.key === i.key) || await sd.createTicket({
+          summary: String(r.summary || i.key).slice(0, 250), requester: email || `jira:${who}`, channel: 'jira', assignee: 'help-desk-triage', meta: { jira: { key: i.key, url: r.agentUrl || null } },
+          description: [text('description') || r.summary, ...more, '', `Raised in Jira Service Management by ${name}${email ? '' : ' (Jira doesn\'t share their email, so ask who they are before anything that depends on it)'} as ${i.key} (${r.requestType?.name || 'request'}).${Array.isArray(files) && files.length ? ' There are attachments in Jira.' : ''} Public replies here are sent to them in Jira.`].join('\n').slice(0, 20000),
+        });
+        s.tickets[t.id] = { key: i.key, url: r.agentUrl || null, origin: 'jira', reporter: who, in: [], from_jira: [] };
+        s.intake.at.push(Date.now()); save(s);
+        log(`${i.key} from Jira is now ${t.id}`);
+      } catch (e) { problems.push(`${i.key}: ${e.message}`); }
+    }
+  }
+  async function comments(jsm, s, id, c) {
+    const all = [];
+    for (let startAt = 0; startAt < 200; startAt += 20) {
+      const r = read(await jsm.call('listJiraIssueComments', { issueIdOrKey: c.key, view: 'full', maxResults: 20, startAt, orderBy: '-created' }));
+      all.push(...(r.comments || []));
+      if (r.isLast || !(r.comments || []).length || (c.in && r.comments.every((x) => c.in.includes(String(x.id))))) break;
+    }
+    if (!c.in) { c.in = all.map((x) => String(x.id)); save(s); return; } // copied before this was switched on: start from now
+    for (const m of all.reverse().filter((x) => !c.in.includes(String(x.id)))) {
+      const t = await sd.getTicket(id), body = String(m.body || '').trim();
+      // our own reply whose number got lost on the way back
+      const ours = (t.comments || []).some((x) => x.visibility === 'public' && !c.from_jira?.includes(x.at) && same(inJira(x, t, c), body));
+      if (body && !ours) {
+        if (c.origin === 'jira' && m.jsdPublic === true && m.author?.accountId === c.reporter) {
+          const added = await sd.addComment(id, { body, visibility: 'public', author: `user:${t.requester}` });
+          (c.from_jira ||= []).push(added.at); c.stage = null;
+          if (['resolved', 'closed'].includes(t.status)) c.reopened = true; // Jira still says done until we move it on
+          if (t.status === 'closed') await sd.updateTicket(id, { status: 'in_progress' }); // a reply reopens it
+        } else await sd.addComment(id, { body: `${m.author?.displayName || 'Someone'} wrote in Jira (${c.key}${m.jsdPublic === true ? '' : ', private note'}): ${body}`, visibility: 'internal', author: 'jira' });
+      }
+      c.in.push(String(m.id)); save(s);
+    }
+  }
+  async function changes(jsm, s, problems) {
+    const from = Date.now(), mins = Math.min(7 * 1440, Math.ceil((from - (s.intake.looked || from)) / 60000) + 3); // Jira only gives minutes, so look a little further back
+    const mine = Object.fromEntries(Object.entries(s.tickets).filter(([, c]) => c.key).map(([id, c]) => [c.key, id]));
+    for (const i of await search(jsm, `project = "${s.intake.project}" AND updated >= -${mins}m ORDER BY updated ASC`, ['status'])) {
+      const id = mine[i.key], c = s.tickets[id];
+      if (!c) continue;
+      try {
+        await comments(jsm, s, id, c);
+        const t = await sd.getTicket(id), closed = i.fields?.status?.statusCategory?.name === 'Done';
+        if (!closed && c.reopened) { delete c.reopened; save(s); }
+        if (closed && !c.reopened && c.stage !== 'done' && !['resolved', 'closed'].includes(t.status)) {
+          if (c.origin === 'jira') {
+            await sd.addComment(id, { body: `Closed in Jira (${c.key} is "${i.fields.status.name}"), so it's closed here too.`, visibility: 'internal', author: 'jira' });
+            await sd.updateTicket(id, { status: 'closed', meta: { doc: { none: `Closed by a person in Jira (${c.key})` } } });
+          } else await sd.addComment(id, { body: `${c.key} was moved to "${i.fields.status.name}" in Jira. This ticket is still open here: check whether it's finished.`, visibility: 'internal', author: 'jira' });
+          c.stage = 'done'; save(s);
+        }
+      } catch (e) { problems.push(`${i.key}: ${e.message}`); }
+    }
+    if (!problems.length) { s.intake.looked = from; save(s); }
   }
 
   return {
@@ -80,25 +198,27 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, connect = () 
     async pass() {
       if (busy || !on()) return { skipped: true };
       busy = true;
-      let jsm = null; const done = [];
+      const done = [];
       try {
         const s = load() || { since: new Date().toISOString(), tickets: {} };
         if (!fs.existsSync(file)) save(s);
-        const due = (await sd.search({ limit: 1000 })).filter((t) => !isWorkflow(t) && t.type !== 'handoff' && t.created_at >= s.since && s.tickets[t.id]?.seen !== t.updated_at).reverse(); // oldest first
-        if (!due.length) return { copied: done };
-        jsm = connect();
         const problems = [];
+        if (intakeOn()) { const jsm = await jira(); await intake(jsm, s, problems); await changes(jsm, s, problems); }
+        const wanted = (t) => (t.meta?.jira ? intakeOn() && !!s.tickets[t.id] : copyOn() && t.created_at >= s.since);
+        const due = (await sd.search({ limit: 1000 })).filter((t) => !isWorkflow(t) && t.type !== 'handoff' && wanted(t) && s.tickets[t.id]?.seen !== t.updated_at).reverse(); // oldest first
+        const jsm = due.length ? await jira() : null;
         for (const t of due) {
           const c = (s.tickets[t.id] ||= {});
           try { if (!c.key) await create(jsm, s, t, c); await follow(jsm, s, t, c); done.push(c.key); } catch (e) { problems.push(`${t.id}: ${e.message}`); }
         }
         if (problems.length) throw new Error(problems.join('; ').slice(0, 600));
-        if (lastError) log('Jira copy is working again');
+        if (lastError) log('Jira is working again');
         lastError = '';
       } catch (e) {
-        if (e.message !== lastError) log(`Jira copy: ${e.message}`); // said once, not every minute
+        if (e.message !== lastError) log(`Jira: ${e.message}`); // said once, not every minute
         lastError = e.message;
-      } finally { busy = false; await jsm?.close().catch(() => {}); }
+        await hang(); // start afresh next time
+      } finally { busy = false; }
       return { copied: done, error: lastError || null };
     },
   };

@@ -24,10 +24,15 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
       `read:jira:agent-interface`, `search:jira:agent-interface`. Add `write:jsm:agent-interface` and `write:jira:agent-interface`
       only if agents may change requests.
    3. Put `ATLASSIAN_SITE`, `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN` in Settings > Keys and switch on **jsm** in Settings > Tools.
-   **Copy tickets to Jira:** switch on **Copy new tickets to Jira Service Management** in Settings > Team rules (the token then needs
-   the two write scopes). Every new ticket is also created in Jira, the conversation is added as private notes, and the status follows.
-   It's one way: changes and comments made in Jira don't come back. Change requests, project steps, joiner/leaver work and the agents' internal notes
+   **Copy tickets to Jira:** switch on **Copy new tickets to Jira Service Management** in Settings > Guard rails (the token then needs
+   the two write scopes). Every new ticket is also created in Jira, the conversation is added with the name of whoever wrote each message, and the status follows.
+   Change requests, project steps, joiner/leaver work and the agents' internal notes
    aren't copied.
+   **Work on requests from Jira:** switch on **Work on new requests raised in Jira** in the same place. A new request becomes a ticket
+   here and goes to triage. The team's public replies are sent to the person in Jira, under the name of the account that made the token, and what they
+   answer comes back. Comments from anyone else in Jira arrive as internal notes and never count as an approval. Closing a request in Jira closes
+   our ticket. Requests raised before you switched it on are left alone, and attachments stay in Jira. Every new request starts the AI, so keep the
+   hourly limit low if anyone can raise requests in your portal or by email.
    Agents start as Viewer (look things up). Editor can raise, move and comment on requests; what they write can reach your customers,
    under the name of the account that made the token.
 3. **Identity provider: pick one, set it up in one place.** `npm run connect` asks this first (or set

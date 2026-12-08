@@ -60,7 +60,7 @@ const isJira = (env.SERVICEDESK_BACKEND || 'local') === 'jira';
 const sd = isJira ? createJiraBackend(env, { dataDir, kbDir: path.join(root, 'kb') }) : createLocalBackend({ dataDir, kbDir: path.join(root, 'kb') });
 const workflows = createWorkflowEngine(sd, path.join(root, 'config'));
 
-const jiraCopy = createJiraCopy({ env, dataDir, sd, log });
+const jiraCopy = createJiraCopy({ env, dataDir, sd, log, nameOf: (email) => createHr({ env, dataDir }).getPerson(email).name });
 
 // Jira: tickets people raise in Jira itself (not made by the agents) also count as new.
 async function newJiraTickets() {
