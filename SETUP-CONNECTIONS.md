@@ -26,6 +26,7 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
    3. Put `ATLASSIAN_SITE`, `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN` in Settings > Keys and switch on **jsm** in Settings > Tools.
    **Copy tickets to Jira:** switch on **Copy new tickets to Jira Service Management** in Settings > Guard rails (the token then needs
    the two write scopes). Every new ticket is also created in Jira, the conversation is added with the name of whoever wrote each message, and the status follows.
+   Jira needs a resolution called **Done** (Jira admin settings > Work items > Resolutions), or finished requests stay in its open lists.
    Change requests, project steps, joiner/leaver work and the agents' internal notes
    aren't copied.
    **Work on requests from Jira:** switch on **Work on new requests raised in Jira** in the same place. A new request becomes a ticket
