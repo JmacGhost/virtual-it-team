@@ -11,7 +11,8 @@ const MAYA = 'maya.patel@contoso.com', wait = () => new Promise((r) => setTimeou
 function setup(env = { VIT_JIRA_COPY: 'true' }) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-copy-')), sd = createLocalBackend({ dataDir: d, kbDir: path.join(d, 'kb') });
   const jira = { issues: [], calls: [], fail: null }, logs = [];
-  const to = { 891: 'In Progress', 851: 'Waiting for customer', 921: 'Escalated', 761: 'Resolved' };
+  const to = { 891: 'In Progress', 851: 'Waiting for customer', 921: 'Escalated', 761: 'Resolved', 931: 'In Progress', 941: 'Closed' };
+  const ways = (i) => (i.status === 'Closed' ? [] : i.status === 'Resolved' ? ['931', ...(jira.noClosed ? [] : ['941'])] : ['891', '851', '921', '761']); // like the real one
   const call = async (name, a) => {
     jira.calls.push(name); if (jira.fail === name) throw new Error('Jira is down');
     const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify({ data }) }] }), i = jira.issues.find((x) => x.key === a.issueIdOrKey);
@@ -19,12 +20,12 @@ function setup(env = { VIT_JIRA_COPY: 'true' }) {
     if (name === 'createJsmRequest') { const x = { key: `IT-${jira.issues.length + 1}`, type: a.requestTypeId, ...a.requestFieldValues, comments: [], status: 'Waiting for support' }; jira.issues.push(x); if (jira.lose) { jira.lose = false; throw new Error('connection lost'); } return ok({ issueKey: x.key, agentUrl: `https://j/${x.key}` }); }
     if (name === 'searchJiraIssuesUsingJql') return ok({ issues: jira.issues.map((x) => ({ key: x.key, fields: { summary: x.summary } })) });
     if (name === 'addOrEditJiraIssueComment') { i.comments.push(a); return ok({}); }
-    if (name === 'listJiraIssueTransitions') return ok({ transitions: Object.entries(to).map(([id, n]) => ({ id, to: { name: n }, isAvailable: true })) });
+    if (name === 'listJiraIssueTransitions') return ok({ transitions: ways(i).map((id) => ({ id, to: { name: to[id] }, isAvailable: true })) });
     if (name === 'transitionJiraIssue' && jira.refuse) return ok({ message: 'Jira rejected it', error: 'TRANSITION_FAILED', problems: [{ reason: 'not allowed' }] });
-    if (name === 'transitionJiraIssue') { if (a.fields && jira.noResolution) return ok({ message: 'Jira rejected the transition request', error: 'TRANSITION_FAILED', status: 400, problems: [{ field: 'resolution', reason: 'The selected resolution is invalid.' }] }); /* like the real one: a refusal that looks like an answer */ i.status = to[a.transitionId]; i.resolution = a.fields?.resolution?.name; return ok({}); }
+    if (name === 'transitionJiraIssue') { if (a.fields && jira.noResolution) return ok({ message: 'Jira rejected the transition request', error: 'TRANSITION_FAILED', status: 400, problems: [{ field: 'resolution', reason: 'The selected resolution is invalid.' }] }); /* like the real one: a refusal that looks like an answer */ assert.ok(ways(i).includes(a.transitionId)); i.status = to[a.transitionId]; i.resolution = a.fields?.resolution?.name; return ok({}); }
     assert.fail(name);
   };
-  const make = () => createJiraCopy({ env, dataDir: d, sd, log: (m) => logs.push(m), nameOf: (e) => (e === MAYA ? 'Maya Patel' : null), connect: () => ({ call, close: async () => {} }) });
+  const make = (more) => createJiraCopy({ env, dataDir: d, sd, log: (m) => logs.push(m), ...more, nameOf: (e) => (e === MAYA ? 'Maya Patel' : null), connect: () => ({ call, close: async () => {} }) });
   return { d, sd, jira, logs, make, copy: make() };
 }
 const ticket = (sd, more) => sd.createTicket({ summary: 'Teams has no sound', description: 'In calls', requester: MAYA, ...more });
@@ -42,7 +43,7 @@ test('Jira copy: a new ticket, the conversation and the status all follow, and i
   await copy.pass(); assert.equal(i.status, 'Waiting for customer');
   await wait(); sd.addComment(t.id, { body: 'That worked', visibility: 'public', author: `user:${MAYA}` }); sd.updateTicket(t.id, { status: 'resolved' }); await copy.pass();
   await wait(); sd.updateTicket(t.id, { status: 'closed' }); await copy.pass();
-  assert.deepEqual([i.status, i.resolution], ['Resolved', 'Done'], 'so it leaves the open lists in Jira');
+  assert.deepEqual([i.status, i.resolution], ['Closed', 'Done'], 'so it leaves the open lists in Jira');
   assert.deepEqual(i.comments.map((c) => c.commentBody), ['**IT Help Desk:**\n\nPlease try another headset', '**Maya Patel (customer):**\n\nThat worked']);
   assert.ok(i.comments.every((c) => c.jsmCommentType === 'publicComment'), 'shown in the customer view too');
   assert.ok(!JSON.stringify(jira.issues).includes('SECRET'));
@@ -81,21 +82,22 @@ function world(env = { VIT_JIRA_INTAKE: 'true' }) {
   const jira = { issues: [], n: 10000, cid: 0, users: { [REP]: { emailAddress: SAM, displayName: 'Sam' }, me: { emailAddress: 'it@x.example', displayName: 'IT' } }, lose: null, jql: [] };
   const raise = (summary, reporter = REP, more = {}) => { const i = { id: String(++jira.n), key: `IT-${jira.n - 10000}`, summary, reporter, status: 'Waiting for support', comments: [], fields: [], ...more }; jira.issues.push(i); return i; };
   const say = (i, accountId, body, jsdPublic = true) => i.comments.push({ id: String(++jira.cid), author: { accountId, displayName: jira.users[accountId]?.displayName || accountId }, body, ...(jsdPublic ? {} : { jsdPublic: false }) }); /* like the real one: no mark when it's public */
-  const to = { 891: 'In Progress', 851: 'Waiting for customer', 761: 'Resolved' };
+  const to = { 891: 'In Progress', 851: 'Waiting for customer', 761: 'Resolved', 931: 'In Progress', 941: 'Closed' };
+  const ways = (i) => (i.status === 'Closed' ? [] : i.status === 'Resolved' ? ['931', '941'] : ['891', '851', '761']);
   const call = async (name, a) => {
     const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify({ data }) }] }), i = jira.issues.find((x) => x.key === a.issueIdOrKey);
     if (name === 'searchJiraIssuesUsingJql') {
       jira.jql.push(a.jql); let l = jira.issues; const after = a.jql.match(/id > (\d+)/);
-      if (after) l = l.filter((x) => Number(x.id) > Number(after[1]) && x.status !== 'Resolved');
+      if (after) l = l.filter((x) => Number(x.id) > Number(after[1]) && !['Resolved', 'Closed'].includes(x.status));
       if (/ORDER BY id DESC/.test(a.jql)) l = l.slice(-1);
-      return ok({ isLast: true, issues: l.map((x) => ({ id: x.id, key: x.key, fields: { summary: x.summary, status: { name: x.status, statusCategory: { name: x.status === 'Resolved' ? 'Done' : 'In Progress' } } } })) });
+      return ok({ isLast: true, issues: l.map((x) => ({ id: x.id, key: x.key, fields: { summary: x.summary, status: { name: x.status, statusCategory: { name: ['Resolved', 'Closed'].includes(x.status) ? 'Done' : 'In Progress' } } } })) });
     }
     if (name === 'getJsmRequest') return ok({ issueKey: i.key, summary: i.summary, agentUrl: `https://j/${i.key}`, requestType: { name: 'Get IT help' }, reporter: { accountId: i.reporter, displayName: jira.users[i.reporter].displayName }, requestFields: [{ fieldId: 'description', label: 'Description', value: 'It broke' }, ...i.fields] });
     if (name === 'getJiraUser') return ok(jira.users[a.accountId]);
     if (name === 'listJiraIssueComments') return ok({ isLast: true, comments: i.comments.slice().reverse() });
     if (name === 'addOrEditJiraIssueComment') { say(i, 'me', a.commentBody, a.jsmCommentType === 'publicComment'); if (jira.lose) { jira.lose = false; throw new Error('connection lost'); } return ok({ commentId: i.comments.at(-1).id }); }
-    if (name === 'listJiraIssueTransitions') return ok({ transitions: Object.entries(to).map(([id, n]) => ({ id, to: { name: n }, isAvailable: true })) });
-    if (name === 'transitionJiraIssue') { i.status = to[a.transitionId]; return ok({}); }
+    if (name === 'listJiraIssueTransitions') return ok({ transitions: ways(i).map((id) => ({ id, to: { name: to[id] }, isAvailable: true })) });
+    if (name === 'transitionJiraIssue') { assert.ok(ways(i).includes(a.transitionId)); i.status = to[a.transitionId]; return ok({}); }
     if (name === 'getJsmRequestCreationOptions') return ok({ serviceDesk: { id: '1' }, requestTypes: [{ id: '1', name: 'Get IT help' }] });
     if (name === 'createJsmRequest') { const x = raise(a.requestFieldValues.summary, 'me'); return ok({ issueKey: x.key }); }
     assert.fail(name);
@@ -180,5 +182,34 @@ test('Jira copy: demos stay out of Jira, unless that is switched on', async () =
   const t = sd.createTicket({ type: 'demo', summary: '[Demo] Outlook', requester: 'maya@contoso.com' }); sd.updateTicket(t.id, { status: 'closed' });
   await copy.pass(); assert.equal(jira.issues.length, 0);
   env.VIT_JIRA_DEMO = 'true'; await copy.pass(); await copy.pass();
-  assert.equal(jira.issues.length, 1); assert.equal(jira.issues[0].status, 'Resolved');
+  assert.equal(jira.issues.length, 1); assert.equal(jira.issues[0].status, 'Closed');
+});
+
+test('Jira copy: resolved here is Resolved there, closed is Closed, also in one go and for ones that stopped at Resolved', async () => {
+  const { d, sd, jira, copy, make } = setup(); await copy.pass(); await wait();
+  const a = ticket(sd), b = ticket(sd); await copy.pass(); const [x, y] = [a, b].map((t) => jira.issues.find((i) => i.summary.startsWith(`[${t.id}]`)));
+  await wait(); sd.updateTicket(a.id, { status: 'resolved' }); sd.updateTicket(b.id, { status: 'closed' }); await copy.pass();
+  assert.deepEqual([x.status, y.status, y.resolution], ['Resolved', 'Closed', 'Done']);
+  await wait(); sd.updateTicket(a.id, { status: 'closed' }); await copy.pass({ quick: true }); assert.equal(x.status, 'Closed');
+  // from before: closed here, left at Resolved in Jira
+  const f = path.join(d, 'jira-copy.json'), s = JSON.parse(fs.readFileSync(f)); s.tickets[a.id].stage = 'done'; fs.writeFileSync(f, JSON.stringify(s)); x.status = 'Resolved';
+  await make().pass(); assert.equal(x.status, 'Closed');
+  const n = jira.calls.length; await make().pass(); assert.equal(jira.calls.length, n, 'and then it is left alone');
+  const none = setup(); none.jira.noClosed = true; await none.copy.pass(); await wait(); const t = ticket(none.sd); await none.copy.pass(); await wait(); none.sd.updateTicket(t.id, { status: 'closed' });
+  await none.copy.pass(); await none.copy.pass(); assert.equal(none.jira.issues[0].status, 'Resolved', 'a project without Closed'); assert.equal(none.jira.issues.length, 1);
+});
+
+test('Jira copy: opened again after Jira closed it for good', async () => {
+  const { sd, jira, make } = setup(), slow = make({ settleMs: 60000 }), fast = make({ settleMs: 0 });
+  await slow.pass(); await wait(); const t = ticket(sd); await slow.pass(); await wait(); sd.updateTicket(t.id, { status: 'closed' }); await slow.pass();
+  // a "thank you" that is closed again straight away stays on the same request
+  await wait(); sd.addComment(t.id, { body: 'Thank you', visibility: 'public', author: `user:${MAYA}` }); sd.updateTicket(t.id, { status: 'in_progress' }); await slow.pass();
+  await wait(); sd.updateTicket(t.id, { status: 'closed' }); await slow.pass();
+  assert.equal(jira.issues.length, 1); assert.match(jira.issues[0].comments.at(-1).commentBody, /Thank you/);
+  // it really is broken again
+  await wait(); sd.addComment(t.id, { body: 'It broke again', visibility: 'public', author: `user:${MAYA}` }); sd.updateTicket(t.id, { status: 'in_progress' }); await wait(); await fast.pass(); await fast.pass();
+  assert.equal(jira.issues.length, 2); const [old, now] = jira.issues;
+  assert.match(now.description, /after IT-1 was closed/); assert.equal(now.status, 'In Progress'); assert.equal(now.comments.length, 1); assert.match(now.comments[0].commentBody, /It broke again/);
+  assert.match(old.comments.at(-1).commentBody, /continues in IT-2/); assert.equal(old.comments.at(-1).jsmCommentType, 'internalNote');
+  await wait(); sd.updateTicket(t.id, { status: 'closed' }); await fast.pass(); assert.deepEqual([old.status, now.status], ['Closed', 'Closed']);
 });
