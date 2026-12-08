@@ -119,6 +119,14 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     return pick ? sd.getTicket(pick.id) : null;
   }
 
+  // "HD-1271 it worked" (or "hd1271"): the person says which of their own tickets they mean. Only when they name exactly one.
+  async function namedTicket(email, text) {
+    const said = new Set([...text.matchAll(/\b([a-z][a-z0-9_]{1,19}-|[a-z]{2,20}\s?)(\d{1,7})\b/gi)].map((m) => `${m[1].replace(/[-\s]$/, '')}-${m[2]}`.toUpperCase()));
+    if (!said.size) return null;
+    const mine = (await sd.search({ requester: email, limit: 1000 })).filter((t) => said.has(t.id) && !t.parent && !['demo', 'change', 'project'].includes(t.type));
+    return mine.length === 1 ? mine[0].id : null;
+  }
+
   // One message from a user, from any source. Returns { ticket, created }.
   async function handleInbound({ from, text, ticket_id, source = 'webhook', thread, channel, team, ts, force_new = false }) {
     from = resolveUser(from);
@@ -144,6 +152,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     }
     const forceNew = force_new || /^new[:\s]/i.test(text);
     if (forceNew) text = text.replace(/^new[:\s]+/i, '');
+    if (!forceNew && !ticket_id && !thread) ticket_id = await namedTicket(from, text);
     // an approver answering an access request
     let existing = null;
     if (!forceNew && !ticket_id) {
@@ -159,6 +168,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
       if (!existing.meta?.chat && !isApprover) await sd.updateTicket(existing.id, { meta: { chat } }); // replies now go back to this chat
       record({ ticket: existing.id, user: from, from: 'user', text, source });
       await sd.addComment(existing.id, { body: text, visibility: 'public', author: `user:${from}` });
+      if (existing.status === 'closed') await sd.updateTicket(existing.id, { status: 'in_progress' }); // a reply reopens it
       office({ type: 'comment', ticketId: existing.id, comment: { author: from, visibility: 'public', body: text } });
       onMessage(existing.id);
       return { ticket: existing, created: false };
