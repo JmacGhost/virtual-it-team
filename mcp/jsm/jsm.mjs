@@ -11,9 +11,10 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 export const URL_ALL = 'https://mcp.atlassian.com/v2/mcp?tools=all';
 export const READ = ['searchJsmRequests', 'getJsmRequest', 'getJsmRequestActionMetadata', 'getJsmRequestCreationOptions', 'getJsmRequestTypeFields', 'getJsmAgentAvailability', 'getJsmOpsAlerts', 'getJsmOpsScheduleInfo', 'getJsmOpsTeamInfo', 'getJiraIssue', 'listJiraIssueComments', 'searchJiraIssuesUsingJql'];
 export const WRITE = ['createJsmRequest', 'transitionJsmRequest', 'addOrEditJiraIssueComment'];
-const PASS = new Set([...READ, ...WRITE]);
+const SAFE = [...READ, ...WRITE];
 
-export function createJsm({ env = process.env, fetchImpl = fetch, transport = null } = {}) {
+export function createJsm({ env = process.env, fetchImpl = fetch, transport = null, pass = SAFE } = {}) { // pass: only the team's own ticket copy (copy.mjs) uses another list, never the agents
+  const PASS = new Set(pass);
   const site = String(env.ATLASSIAN_SITE || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
   const token = String(env.ATLASSIAN_API_TOKEN || '').trim(), email = String(env.ATLASSIAN_EMAIL || '').trim();
   const missing = [!site && 'ATLASSIAN_SITE', !token && 'ATLASSIAN_API_TOKEN'].filter(Boolean);
