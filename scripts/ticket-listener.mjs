@@ -27,6 +27,7 @@ import { createWorkflowEngine } from '../mcp/servicedesk/workflow.mjs';
 import { reviewDue } from '../mcp/servicedesk/supervision.mjs';
 import { findTicketWork } from '../mcp/servicedesk/conversation.mjs';
 import { createGateway } from '../chat/gateway.mjs';
+import { createJiraCopy } from '../mcp/jsm/copy.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
 import { grants } from './access-levels.mjs';
 import { readEnv } from './connect.mjs';
@@ -58,6 +59,8 @@ const teamIdle = () => fetch(`${OFFICE_URL}/events`, { method: 'POST', headers: 
 const isJira = (env.SERVICEDESK_BACKEND || 'local') === 'jira';
 const sd = isJira ? createJiraBackend(env, { dataDir, kbDir: path.join(root, 'kb') }) : createLocalBackend({ dataDir, kbDir: path.join(root, 'kb') });
 const workflows = createWorkflowEngine(sd, path.join(root, 'config'));
+
+const jiraCopy = createJiraCopy({ env, dataDir, sd, log });
 
 // Jira: tickets people raise in Jira itself (not made by the agents) also count as new.
 async function newJiraTickets() {
@@ -392,6 +395,7 @@ const tick = async () => {
   reloadEnv();
   try {
     const n = await check();
+    if (!DRY) { const copying = jiraCopy.pass(); if (ONCE) await copying; } // in the background: a slow Jira never holds up the team
     if (ONCE) {
       while (active || queue.length) await new Promise((r) => setTimeout(r, 200));
       log(`done: ${n} job(s)`); process.exit(0);
