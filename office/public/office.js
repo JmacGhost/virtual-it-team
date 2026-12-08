@@ -82,6 +82,8 @@ $('#btn-demo').onclick = async () => {
 
 function connect() {
   const es = new EventSource('/api/stream');
+  let version = ''; // reload after an update, so an open page never keeps old buttons
+  es.addEventListener('version', (m) => { if (version && version !== m.data) location.reload(); version = m.data; });
   es.onopen = () => { $('#live').textContent = '● Live'; $('#live').classList.add('on'); };
   es.onmessage = (m) => { S = JSON.parse(m.data); render(); };
   es.onerror = () => { $('#live').textContent = '● Reconnecting'; $('#live').classList.remove('on'); };

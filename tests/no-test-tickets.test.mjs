@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createDemo, DEMOS } from '../chat/demo.mjs';
+import { createDemo, demoFor, DEMOS } from '../chat/demo.mjs';
 import { createGateway } from '../chat/gateway.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 import { findTicketWork } from '../mcp/servicedesk/conversation.mjs';
@@ -67,4 +67,20 @@ test('demo: one that a restart cut off is closed, not left open', async () => {
   await demo.tidy();
   assert.equal(sd.getTicket(t.id).status, 'closed');
   assert.equal(sd.getTicket(real.id).status, 'new');
+});
+
+test('a page from before the update cannot turn a demo into real work', async () => {
+  for (const [k, d] of Object.entries(DEMOS)) assert.equal(demoFor(`new: ${d.text}`), k);
+  for (const x of ['', 'Could I get access to Figma please?', 'Outlook keeps saying Working offline']) assert.equal(demoFor(x), null, 'your own words are a real request');
+  const { d, sd } = desk();
+  const srv = createGateway({ env: { CHAT_PORT: '0', VIT_DEMO_STEP_MS: '1' }, sd, dataDir: d }).listen();
+  await new Promise((r) => { if (srv.listening) r(); else srv.once('listening', r); });
+  const send = async (text) => (await fetch(`http://127.0.0.1:${srv.address().port}/api/send`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: 'tom@contoso.com', text }) })).json();
+  try {
+    const a = await send(`new: ${DEMOS.request.text}`), b = await send(`new: ${DEMOS.request.text}`);
+    assert.equal(a.ticket_id, b.ticket_id, 'pressed twice: still one');
+    assert.deepEqual(sd.search({ limit: 10 }).map((t) => t.type), ['demo']);
+    const own = await send('new: My mouse is broken');
+    assert.notEqual(sd.getTicket(own.ticket_id).type, 'demo');
+  } finally { srv.close(); srv.closeAllConnections?.(); }
 });
