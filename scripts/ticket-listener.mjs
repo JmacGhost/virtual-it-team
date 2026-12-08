@@ -481,3 +481,10 @@ const tick = async () => {
 };
 await tick();
 if (!ONCE) setInterval(tick, POLL_SEC * 1000);
+// a reply or a closed ticket shows in Jira within seconds, not at the next check
+if (!ONCE && !DRY && !isJira) {
+  let seen = 0;
+  setInterval(async () => {
+    try { const at = fs.statSync(path.join(dataDir, 'tickets.json')).mtimeMs; if (at !== seen && !(await jiraCopy.pass({ quick: true })).skipped) seen = at; } catch { /* no tickets yet */ }
+  }, 5000);
+}

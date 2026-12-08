@@ -47,6 +47,11 @@ dialog::backdrop{background:rgba(0,0,0,.5)}.board-head{display:flex;gap:10px;ali
 #chatLog li small{display:block;color:rgba(255,255,255,.6);font-size:10.5px}
 #chatForm{display:flex;gap:6px}#chatForm input{flex:1}
 #chatBox.min #chatDemos,#chatBox.min #chatFlow{display:none}
+#btn-stop-demos{background:#b3261e;color:#fff;border-color:#b3261e}
+#btn-stop-demos.off{background:#1d7a46;border-color:#1d7a46}
+#chatLive{font-size:12.5px;padding:6px 10px;border-radius:8px;background:rgba(29,122,70,.35)}
+#chatBox.min #chatLive{display:none}
+body.live #chatDemos,body.live #btn-demo,body.live #btn-demo-off{display:none!important}
 #chatDemos{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
 #chatDemos button{background:rgba(47,111,236,.25);color:var(--text);border:1px solid rgba(47,111,236,.55);border-radius:999px;padding:3px 10px;cursor:pointer;font:inherit;font-size:12px}
 #chatDemos button:hover{background:rgba(47,111,236,.45)}

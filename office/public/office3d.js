@@ -1294,6 +1294,31 @@ function localEvent(ev) {
   s.feed.push({ at, agent: a.id, status: a.status, text: ev.text || a.status });
   onState(s);
 }
+// ---------- stop demos: one switch for every device, kept by the server (chat/demo.mjs) ----------
+let demosOff = false;
+function showDemos(off) {
+  demosOff = off;
+  document.body.classList.toggle('live', off);
+  $('#chatLive').hidden = !off;
+  $('#btn-stop-demos').classList.toggle('off', off);
+  $('#btn-stop-demos').textContent = off ? '▶ Turn demos on' : '⏹ Stop demos';
+}
+async function checkDemos() { try { const r = await fetch('/chat/api/demos'); if (r.ok) showDemos((await r.json()).off); } catch { /* restarting */ } }
+if (STATIC) $('#btn-stop-demos').remove();
+else {
+  $('#btn-stop-demos').onclick = async () => {
+    const b = $('#btn-stop-demos'), off = !demosOff;
+    b.disabled = true;
+    try {
+      const r = await fetch('/chat/api/demos', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ off }) });
+      if (!r.ok) throw new Error();
+      showDemos((await r.json()).off);
+    } catch { b.textContent = 'Didn\'t work, try again'; } finally { b.disabled = false; }
+  };
+  checkDemos(); setInterval(checkDemos, 4000);
+}
+// the agents a stopped office demo had moved go back to waiting
+const demoIdle = (ids) => Promise.all([...new Set(ids)].map((agent) => post({ type: 'status', agent, status: 'idle', text: 'Waiting for the next request' })));
 $('#btn-demo').onclick = async () => {
   const names = starterSet().map(([n]) => n), first = names.map((n) => n.split(' ')[0]);
   const all = `${names[0]}, ${names[1]} and ${names[2]}`, firsts = `${first[0]}, ${first[1]} and ${first[2]}`;
@@ -1317,7 +1342,7 @@ $('#btn-demo').onclick = async () => {
     { agent: 'onboarding-coordinator', status: 'idle', text: 'Waiting for the next request' },
     { agent: 'main', status: 'idle', text: 'Waiting for the next request' },
   ];
-  for (const s of steps) { await post({ type: "status", ...s }); await new Promise((r) => setTimeout(r, 2300)); }
+  for (const [i, s] of steps.entries()) { if (demosOff) return demoIdle(steps.slice(0, i).map((x) => x.agent)); await post({ type: "status", ...s }); await new Promise((r) => setTimeout(r, 2300)); }
 };
 
 // Offboarding: the lock and the device return happen at the same time (same step group).
@@ -1350,7 +1375,7 @@ $('#btn-demo-off').onclick = async () => {
       { agent: 'main', status: 'idle', text: 'Waiting for the next request' },
     ],
   ];
-  for (const beat of beats) { await Promise.all(beat.map((s) => post({ type: 'status', ...s }))); await wait(2400); }
+  for (const [i, beat] of beats.entries()) { if (demosOff) return demoIdle(beats.slice(0, i).flat().map((x) => x.agent)); await Promise.all(beat.map((s) => post({ type: 'status', ...s }))); await wait(2400); }
 };
 
 // ---------- live state ----------
