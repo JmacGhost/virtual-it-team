@@ -17,6 +17,7 @@
 // It also starts the chat + webhook gateway (chat/gateway.mjs) unless CHAT_GATEWAY=off.
 // Jobs run side by side (VIT_LISTEN_MAX_PARALLEL at once) and never two at once on the same ticket.
 // Jobs a restart cut off are picked up again when it starts (data/listener-jobs.json).
+// When the AI itself can't work (usage limit, sign-in, not reachable), jobs wait and are tried again every VIT_AI_RETRY_MIN.
 // A job still going after VIT_JOB_TIMEOUT_MIN is stopped, so a stuck agent can't hold its slot.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,6 +32,7 @@ import { createGateway } from '../chat/gateway.mjs';
 import { createJiraCopy } from '../mcp/jsm/copy.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
 import { grants } from './access-levels.mjs';
+import { agentTrouble, said } from './agent-trouble.mjs';
 import { readEnv } from './connect.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -75,6 +77,16 @@ async function newJiraTickets() {
   return (await res.json()).issues.map((i) => ({ kind: 'new', ticket: { id: i.key, summary: i.fields.summary } }));
 }
 
+// ---- when the AI itself can't work: keep the work, try one job now and then, carry on when it succeeds ----
+let trouble = null, pausedUntil = 0;
+function pause(t) {
+  const ms = Math.max(1000, (Number(env.VIT_AI_RETRY_MIN) || 10) * 60000);
+  if (trouble?.short !== t.short) log(`${t.short}: the team's work waits, and is tried again every ${Math.round(ms / 6000) / 10} min`);
+  trouble = t; pausedUntil = Date.now() + ms;
+  if (!ONCE) setTimeout(pump, ms + 50);
+}
+function works() { if (trouble) { log('The AI is working again: carrying on'); trouble = null; pausedUntil = 0; setTimeout(pump, 0); } }
+
 // ---- running an agent ----
 let running = 0;
 const jobsOf = {}; // agent -> jobs running now
@@ -98,6 +110,7 @@ function agentCommand(agent, prompt, allowed, { effort, builtins } = {}) {
   if (effort) cmd.push('--effort', effort);
   return [env.CLAUDE_BIN || 'claude', cmd];
 }
+const WAIT = 'wait'; // what runClaude gives back when the job has to wait for the AI
 function runClaude(label, agent, prompt, effort) {
   const [bin, cmd] = agentCommand(agent, prompt, ['mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(agent), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'], { effort });
   const maxUsd = limit('VIT_JOB_MAX_USD', 0);
@@ -107,8 +120,10 @@ function runClaude(label, agent, prompt, effort) {
   running++; jobsOf[agent] = (jobsOf[agent] || 0) + 1;
   log(`starting ${agent}: ${label}`);
   return new Promise((resolve) => {
-    const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], env: { ...env, VIT_AGENT_JOB: agent } });
-    let kill = null, timedOut = false;
+    const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, VIT_AGENT_JOB: agent } });
+    let kill = null, timedOut = false, tail = '';
+    const keep = (to) => (c) => { to.write(c); tail = (tail + c).slice(-4000); };
+    p.stdout.on('data', keep(process.stdout)); p.stderr.on('data', keep(process.stderr));
     const timer = maxMin ? setTimeout(() => {
       timedOut = true;
       log(`${agent} is still on ${label} after ${maxMin} min: stopping it (VIT_JOB_TIMEOUT_MIN)`);
@@ -123,11 +138,14 @@ function runClaude(label, agent, prompt, effort) {
       if (!running && !asking) teamIdle();
     };
     p.on('error', (e) => { end(`Could not start: ${label}`); log(`could not start ${useRunner ? 'the agent runner' : 'claude'}: ${e.message}`); resolve(1); });
-    p.on('exit', (code) => {
+    p.on('exit', (code) => setTimeout(() => { // a moment for the last words to arrive
+      const t = code !== 0 && !timedOut ? agentTrouble(tail) : null;
+      if (t) { end(`Waiting: ${t.short}`); log(`${agent} could not work on ${label}: ${t.short}`); pause(t); return resolve(WAIT); }
+      if (code === 0) works();
       end(timedOut ? `Stopped after ${maxMin} min: ${label} needs a look` : code === 0 ? `Finished ${label}` : `Could not finish ${label}`);
       log(`${agent} ${timedOut ? 'was stopped on' : 'finished'} ${label} (exit ${code})`);
       resolve(code);
-    });
+    }, 50));
   });
 }
 
@@ -156,12 +174,15 @@ function askTeam(q) {
     p.stdout.on('data', (c) => { out += c; });
     p.stderr.on('data', (c) => { err += c; });
     p.on('error', (e) => { clearTimeout(timer); asking--; reject(new Error(`could not start claude: ${e.message}`)); });
-    p.on('exit', (code) => {
+    p.on('exit', (code) => setTimeout(() => { // a moment for the last words to arrive
       clearTimeout(timer); asking--;
       office('help-desk-lead', 'idle', 'Answered a question');
-      if (code === 0 && out.trim()) resolve({ answer: out.trim(), by: 'help-desk-lead' });
-      else reject(new Error(`The team couldn't answer just now${err.trim() ? `: ${err.trim().split('\n').at(-1).slice(0, 200)}` : ''}.`));
-    });
+      if (code === 0 && out.trim()) { works(); return resolve({ answer: out.trim(), by: 'help-desk-lead' }); }
+      const t = agentTrouble(`${err}\n${out}`), why = (said(out).at(-1) || said(err).at(-1) || '').slice(0, 200);
+      log(`could not answer the question (exit ${code}): ${t?.short || why || 'no reason given'}`);
+      if (t) pause(t);
+      reject(new Error(t ? t.person : `The team couldn't answer just now${why ? `: ${why}` : ''}.`));
+    }, 50));
   });
 }
 
@@ -178,20 +199,27 @@ const saveJobs = () => {
   try { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(`${jobsFile}.tmp`, JSON.stringify([...jobs.values()], null, 2)); fs.renameSync(`${jobsFile}.tmp`, jobsFile); }
   catch (e) { log(`can't write down the jobs, so a restart would lose them: ${e.message}`); } // the work itself goes on
 };
-function enqueue({ ticket, job, run, resumed = 0 }) {
+function enqueue({ ticket, job, run, resumed = 0, waited = false }) {
   if (!job || DRY) queue.push({ ticket, run: run || (() => runClaude(...job)) });
   else {
     const [label, agent, prompt, effort] = job, key = `${label}\n${prompt}`;
     if (jobs.has(key)) return; // the same job is already being picked up again
-    const entry = { ticket, job, started: false, resumed };
+    const entry = { ticket, job, started: false, resumed, waited };
     jobs.set(key, entry); saveJobs();
-    queue.push({ ticket, run: async () => {
+    const item = { ticket, run: async () => {
       entry.started = true; saveJobs();
+      let code;
       try {
-        return await runClaude(label, agent, resumed ? 'You were working on this when the team was restarted, so part of it may be done already. Read the ticket and its comments first, do only what is still missing, ' +
+        code = await runClaude(label, agent, resumed || entry.waited ? 'You may have started on this before the team was stopped, so part of it may be done already. Read the ticket and its comments first, do only what is still missing, ' +
           `and don't send the same message or raise the same request twice. The job was:\n${prompt}` : prompt, effort);
-      } finally { jobs.delete(key); saveJobs(); }
-    } });
+      } finally {
+        if (code === WAIT) { Object.assign(entry, { started: false, waited: true }); if (!ONCE) queue.push(item); } // not its fault: it keeps its place in the file
+        else jobs.delete(key);
+        saveJobs();
+      }
+      return code;
+    } };
+    queue.push(item);
   }
   pump();
 }
@@ -217,7 +245,8 @@ async function resumeJobs() {
   for (const e of again) { log(`picking up after the restart: ${e.job[0]}`); enqueue(e); }
 }
 function pump() {
-  while (active < MAX_PARALLEL) {
+  if (!ONCE && Date.now() < pausedUntil) return;
+  while (active < (trouble ? 1 : MAX_PARALLEL)) { // one job first, to see if the AI is back
     const i = queue.findIndex((j) => !j.ticket || !busyTickets.has(j.ticket));
     if (i < 0) return;
     const job = queue.splice(i, 1)[0];

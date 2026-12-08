@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
+import { agentTrouble } from '../scripts/agent-trouble.mjs';
 import { createWorkflowEngine } from '../mcp/servicedesk/workflow.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -113,7 +114,7 @@ test('listener: a reply that a restart cut off is picked up again, once', async 
   const next = listen(d);
   assert.match(next.out, /picking up after the restart: HD-\d+ \(user replied\)/);
   assert.match(next.calls, /--agent help-desk-tech/);
-  assert.match(next.calls, /when the team was restarted[\s\S]*Yes, it works/);
+  assert.match(next.calls, /before the team was stopped[\s\S]*Yes, it works/);
   assert.equal(next.calls.match(/--agent/g).length, 1);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, 'listener-jobs.json'), 'utf8')), [], 'nothing left over');
   assert.doesNotMatch(listen(d).out, /picking up/);
@@ -133,4 +134,46 @@ test('listener: finished tickets are not picked up again, and a job that keeps b
   assert.match(r.calls, /--agent help-desk-triage[\s\S]*--agent help-desk-lead/, 'both ran');
   assert.match(sd.getTicket(loop).comments.at(-1).body, /Please check it/);
   assert.equal(sd.getTicket(loop).comments.at(-1).visibility, 'internal');
+});
+
+const WARNING = 'Ignoring 3 permissions.allow entries from .claude/settings.json: this workspace has not been trusted. Run Claude Code interactively here once.';
+
+test('AI trouble: the real reason is found, and the harmless warning never is one', () => {
+  assert.equal(agentTrouble(WARNING), null);
+  const l = agentTrouble(`You've hit your limit · resets 3pm (Europe/London)\n${WARNING}`);
+  assert.equal(l.kind, 'limit'); assert.match(l.person, /usage limit.*resets 3pm \(Europe\/London\)/); assert.doesNotMatch(l.person, /permissions/);
+  for (const [x, k] of [['5-hour limit reached ∙ resets 3pm', 'limit'], ['Claude usage limit reached. Your limit will reset at 3pm', 'limit'], ['You\'ve hit your session limit', 'limit'], ['Credit balance is too low', 'limit'], ['Not logged in · Please run /login', 'signin'], ['Invalid API key', 'signin'], ['API Error: 529 Overloaded', 'busy']]) assert.equal(agentTrouble(x)?.kind, k, x);
+  for (const x of ['', 'HD-429 is done', 'Ticket HD-401 not found', 'Error: Exceeded USD budget (2)']) assert.equal(agentTrouble(x), null, x);
+});
+
+test('listener: work that could not run because of the AI is kept and done later', () => {
+  const { d, sd } = desk();
+  const t = sd.createTicket({ summary: 'Monitor', requester: 'maya@contoso.com' });
+  const first = listen(d, { body: `echo "You've hit your limit · resets 3pm"; echo "${WARNING}" >&2; exit 1` });
+  assert.match(first.out, /could not work on HD-\d+: AI usage limit reached, resets 3pm/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(d, 'listener-jobs.json'), 'utf8')).length, 1, 'kept');
+  const next = listen(d);
+  assert.match(next.calls.split('--agent').at(-1) + next.calls, new RegExp(`before the team was stopped[\\s\\S]*New ticket ${t.id}`));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, 'listener-jobs.json'), 'utf8')), []);
+});
+
+test('listener: while it keeps running, waiting work is tried one at a time and carries on by itself', async () => {
+  const { d, sd } = desk();
+  for (const s of ['a', 'b', 'c']) sd.createTicket({ summary: s, requester: 'maya@contoso.com' });
+  const bin = path.join(d, 'claude.sh'), calls = path.join(d, 'calls.txt'), ok = path.join(d, 'ok');
+  fs.writeFileSync(bin, `#!/bin/sh\necho x >> "${calls}"\n[ -f "${ok}" ] && { echo done; exit 0; }\necho "You've hit your limit"; exit 1\n`, { mode: 0o755 });
+  const off = Object.fromEntries(['ASSET_REVIEW', 'ENDPOINT_REVIEW', 'NETWORK_REVIEW', 'SECURITY_BRIEFING', 'SECURITY_REVIEW', 'PROBLEM_REVIEW'].map((k) => [`VIT_${k}_EVERY_HOURS`, '0']));
+  let out = '';
+  const p = spawn(process.execPath, [path.join(root, 'scripts/ticket-listener.mjs')], { env: { PATH: process.env.PATH, HOME: d, SERVICEDESK_DATA_DIR: d, CLAUDE_BIN: bin, OFFICE_URL: 'http://127.0.0.1:9', CHAT_GATEWAY: 'off', VIT_SUPERVISE_EVERY_MIN: '0', VIT_AI_RETRY_MIN: '0.017', ...off } });
+  p.stdout.on('data', (c) => { out += c; });
+  const until = async (f, what) => { for (let i = 0; i < 150; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 100)); } assert.fail(`${what}\n${out}`); };
+  const n = () => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').split('\n').length - 1 : 0);
+  try {
+    await until(() => n() >= 4, 'tried again');
+    assert.ok(n() <= 6, 'one at a time, not all of them over and over');
+    fs.writeFileSync(ok, '');
+    await until(() => (out.match(/finished HD-\d+ \(exit 0\)/g) || []).length === 3, 'all three done');
+    assert.match(out, /working again/);
+    assert.equal(out.match(/the team's work waits/g).length, 1, 'said once');
+  } finally { p.kill('SIGKILL'); }
 });
