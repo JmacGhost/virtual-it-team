@@ -28,7 +28,7 @@ const desk = BACKENDS[backendName]();
 // Approvals are read from people's own replies, so nothing an agent writes here can carry a person's name.
 const sd = Object.create(desk, { addComment: { value: (id, c) => {
   if (/@|^\s*user:/i.test(String(c.author || ''))) throw new Error('Comments are signed with your agent name. Only the person themselves can write as a person.');
-  return desk.addComment(id, c);
+  return desk.addComment(id, c.visibility === 'public' ? { ...c, body: docs.publicText(c.body) } : c); // people never get a file name they can't open
 } } });
 const configDir = process.env.VIT_CONFIG_DIR || path.join(root, 'config');
 const wf = createWorkflowEngine(sd, configDir);
@@ -257,7 +257,7 @@ server.registerTool(
     await sd.addComment(ticket_id, { body: `${r.known_fix ? 'Known fix' : 'New fix documented'}: ${r.title}. Documentation: ${r.link}`, visibility: 'internal', author: author || 'servicedesk' });
     const upd = await sd.updateTicket(ticket_id, { meta: { doc: { file: r.file, link: r.link, known_fix: r.known_fix } } });
     notifyOffice({ type: 'ticket', action: 'updated', ticket: upd });
-    return r;
+    return { ...r, for_the_person: docs.forPerson(r.link) };
   })
 );
 

@@ -33,9 +33,26 @@ export function createDocPublisher({ env = {}, dataDir, kbDir, sendEmail, fetchI
   const titleOf = (md, file) => (md.match(/^title:\s*(.+)$/m) || [, file])[1].trim();
   const localLink = (file) => (cfg.linkBase ? `${cfg.linkBase}/${file}` : `kb/${file}`);
 
+  const isWeb = (l) => /^https?:\/\//i.test(l || '');
+  // a link saved before the docs had a web address doesn't hide the address they have now
+  const linkFor = (file) => { const l = links()[file]?.link; return isWeb(l) ? l : localLink(file); };
+
   return {
     config: cfg,
-    linkFor(file) { return links()[file]?.link || localLink(file); },
+    linkFor,
+    // What the agent may tell the person about an article.
+    forPerson: (link) => (isWeb(link) ? `You can give the person this link: ${link}` : 'This article has no web address, so the person can\'t open it. Leave its file name out of your reply; if they need the steps, write them in the message.'),
+    // A message to a person: an article's file name becomes its web link. Without one they couldn't open it, so it's refused.
+    publicText(body) {
+      return String(body ?? '').replace(/https?:\/\/\S+|[\w./-]*[\w-]\.md\b/gi, (m) => {
+        if (/^https?:/i.test(m)) return m;
+        const file = path.basename(m);
+        if (!/(^|\/)kb\//i.test(m) && !fs.existsSync(path.join(kbDir, file))) return m; // not one of our articles
+        const link = linkFor(file);
+        if (isWeb(link)) return link;
+        throw new Error(`The person can't open "${m}": it's a file on our side, not a web page. Send the message again without it. If they need the steps, write them in the message.`);
+      });
+    },
 
     // Sends a saved article to every destination set up. Returns the link to put on the ticket.
     async publish({ file, markdown, ticketId }) {

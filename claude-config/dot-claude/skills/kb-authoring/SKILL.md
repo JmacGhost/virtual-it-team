@@ -25,6 +25,6 @@ updated: <YYYY-MM-DD>
 ## When to contact IT
 ```
 5. Never include names, emails, ticket contents, passwords, codes or keys.
-6. Put the link the tool returns in your resolution comment, so the requester can find it again.
+6. The tool's `for_the_person` says what the requester can be given. If the article has a web link, put it in your resolution comment. If not, never mention the file name (they can't open it): write the steps in the message if they need them.
 7. If the tool reports `problems` (the docs URL or email failed), resolve anyway and tell the Lead, so a person can check the destination.
 8. Nothing was fixed (duplicate, spam, cancelled)? Resolve with `no_doc_reason` on `servicedesk_update_ticket` instead.

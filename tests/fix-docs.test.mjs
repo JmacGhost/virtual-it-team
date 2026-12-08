@@ -58,6 +58,10 @@ test('a ticket can only be resolved once its fix is documented', async (t) => {
 
     const nw = await call('servicedesk_document_fix', { ticket_id: a.id, file_name: 'printer-shows-offline-on-mac', markdown: ARTICLE });
     assert.equal(nw.data.known_fix, false);
+    assert.match(nw.data.for_the_person, /no web address/);
+    const named = await call('servicedesk_add_comment', { id: a.id, visibility: 'public', body: 'Written up in kb/printer-shows-offline-on-mac.md' });
+    assert.ok(named.error && /can't open/.test(named.data), 'a file name never reaches the person');
+    assert.equal((await call('servicedesk_add_comment', { id: c.id, visibility: 'internal', body: 'See kb/printer-shows-offline-on-mac.md' })).error, false, 'IT can still use it');
     assert.ok(fs.existsSync(path.join(kbDir, 'printer-shows-offline-on-mac.md')));
     assert.match(nw.data.sent_to[0], /docs@contoso.com/);
     assert.ok(fs.readdirSync(path.join(dir, 'outbox')).some((f) => f.includes('kb-article')));
@@ -78,4 +82,17 @@ test('a ticket can only be resolved once its fix is documented', async (t) => {
     assert.equal((await call('servicedesk_update_ticket', { id: d.id, status: 'closed', no_doc_reason: 'Duplicate of ' + a.id })).error, false);
     assert.match(sd.getTicket(d.id).comments.at(-1).body, /without fix documentation: Duplicate/);
   } finally { await client.close(); }
+});
+
+test('people get a link that opens or no link at all, never a file name', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-docs-'));
+  fs.writeFileSync(path.join(d, 'a.md'), ARTICLE);
+  fs.writeFileSync(path.join(d, 'kb-links.json'), JSON.stringify({ 'a.md': { link: 'kb/a.md' } }));
+  const make = (env) => createDocPublisher({ env, dataDir: d, kbDir: d, sendEmail: async () => {} });
+  const none = make({}), web = make({ DOCS_LINK_BASE: 'https://sp.example/kb' });
+  for (const x of ['See kb/a.md.', 'See `a.md`', 'See /app/kb/a.md', '[steps](kb/a.md)', 'kb/not-there.md']) assert.throws(() => none.publicText(x), /can't open/, x);
+  for (const x of ['Open README.md', 'https://sp.example/kb/a.md', 'Restart Teams.', 'Read https://x.example/kb/a.md.']) assert.equal(none.publicText(x), x);
+  assert.equal(web.publicText('See kb/a.md. [steps](kb/a.md)'), 'See https://sp.example/kb/a.md. [steps](https://sp.example/kb/a.md)');
+  assert.match(none.forPerson(none.linkFor('a.md')), /no web address/);
+  assert.match(web.forPerson(web.linkFor('a.md')), /https:\/\/sp\.example\/kb\/a\.md/);
 });
