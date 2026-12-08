@@ -3,7 +3,7 @@
 // the same limits as the Lead's own instructions (claude-config/dot-claude/agents/help-desk-lead.md).
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const REVIEWED = ['new', 'triaged', 'in_progress', 'waiting_on_user', 'escalated'];
-const NOT_REVIEWED = ['onboarding', 'offboarding', 'workflow', 'subtask', 'project', 'change'];
+const NOT_REVIEWED = ['onboarding', 'offboarding', 'workflow', 'subtask', 'project', 'change', 'demo'];
 
 export const isReviewed = (t) => !t.parent && REVIEWED.includes(t.status) && !NOT_REVIEWED.includes(t.type);
 

@@ -174,3 +174,11 @@ test('Jira copy: a refusal from Jira is never taken as done', async () => {
   jira.refuse = true; sd.updateTicket(t.id, { status: 'in_progress' }); await copy.pass();
   assert.match(logs.at(-1), /rejected.*not allowed/); jira.refuse = false; await copy.pass(); assert.equal(jira.issues[0].status, 'In Progress', 'tried again');
 });
+
+test('Jira copy: demos stay out of Jira, unless that is switched on', async () => {
+  const env = { VIT_JIRA_COPY: 'true' }, { sd, jira, copy } = setup(env); await copy.pass(); await wait();
+  const t = sd.createTicket({ type: 'demo', summary: '[Demo] Outlook', requester: 'maya@contoso.com' }); sd.updateTicket(t.id, { status: 'closed' });
+  await copy.pass(); assert.equal(jira.issues.length, 0);
+  env.VIT_JIRA_DEMO = 'true'; await copy.pass(); await copy.pass();
+  assert.equal(jira.issues.length, 1); assert.equal(jira.issues[0].status, 'Resolved');
+});
