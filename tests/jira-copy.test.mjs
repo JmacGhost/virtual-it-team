@@ -20,7 +20,8 @@ function setup(env = { VIT_JIRA_COPY: 'true' }) {
     if (name === 'searchJiraIssuesUsingJql') return ok({ issues: jira.issues.map((x) => ({ key: x.key, fields: { summary: x.summary } })) });
     if (name === 'addOrEditJiraIssueComment') { i.comments.push(a); return ok({}); }
     if (name === 'listJiraIssueTransitions') return ok({ transitions: Object.entries(to).map(([id, n]) => ({ id, to: { name: n }, isAvailable: true })) });
-    if (name === 'transitionJiraIssue') { if (a.fields && jira.noResolution) return { isError: true, content: [{ type: 'text', text: 'resolution is not on the screen' }] }; i.status = to[a.transitionId]; i.resolution = a.fields?.resolution?.name; return ok({}); }
+    if (name === 'transitionJiraIssue' && jira.refuse) return ok({ message: 'Jira rejected it', error: 'TRANSITION_FAILED', problems: [{ reason: 'not allowed' }] });
+    if (name === 'transitionJiraIssue') { if (a.fields && jira.noResolution) return ok({ message: 'Jira rejected the transition request', error: 'TRANSITION_FAILED', status: 400, problems: [{ field: 'resolution', reason: 'The selected resolution is invalid.' }] }); /* like the real one: a refusal that looks like an answer */ i.status = to[a.transitionId]; i.resolution = a.fields?.resolution?.name; return ok({}); }
     assert.fail(name);
   };
   const make = () => createJiraCopy({ env, dataDir: d, sd, log: (m) => logs.push(m), nameOf: (e) => (e === MAYA ? 'Maya Patel' : null), connect: () => ({ call, close: async () => {} }) });
@@ -79,7 +80,7 @@ function world(env = { VIT_JIRA_INTAKE: 'true' }) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-in-')), sd = createLocalBackend({ dataDir: d, kbDir: path.join(d, 'kb') }), logs = [];
   const jira = { issues: [], n: 10000, cid: 0, users: { [REP]: { emailAddress: SAM, displayName: 'Sam' }, me: { emailAddress: 'it@x.example', displayName: 'IT' } }, lose: null, jql: [] };
   const raise = (summary, reporter = REP, more = {}) => { const i = { id: String(++jira.n), key: `IT-${jira.n - 10000}`, summary, reporter, status: 'Waiting for support', comments: [], fields: [], ...more }; jira.issues.push(i); return i; };
-  const say = (i, accountId, body, jsdPublic = true) => i.comments.push({ id: String(++jira.cid), author: { accountId, displayName: jira.users[accountId]?.displayName || accountId }, body, jsdPublic });
+  const say = (i, accountId, body, jsdPublic = true) => i.comments.push({ id: String(++jira.cid), author: { accountId, displayName: jira.users[accountId]?.displayName || accountId }, body, ...(jsdPublic ? {} : { jsdPublic: false }) }); /* like the real one: no mark when it's public */
   const to = { 891: 'In Progress', 851: 'Waiting for customer', 761: 'Resolved' };
   const call = async (name, a) => {
     const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify({ data }) }] }), i = jira.issues.find((x) => x.key === a.issueIdOrKey);
@@ -116,7 +117,7 @@ test('from Jira: a new request becomes a ticket, and the conversation goes both 
   sd.addComment(id, { body: 'secret thought', visibility: 'internal', author: 'help-desk-tech' }); await wait();
   sd.addComment(id, { body: 'Please open tray 2.', visibility: 'public', author: 'help-desk-tech' }); sd.updateTicket(id, { status: 'waiting_on_user' });
   await copy.pass(); await copy.pass();
-  assert.deepEqual(i.comments.map((c) => [c.body, c.jsdPublic]), [['Please open tray 2.', true]]); assert.equal(i.status, 'Waiting for customer');
+  assert.deepEqual(i.comments.map((c) => [c.body, c.jsdPublic]), [['Please open tray 2.', undefined]]); assert.equal(i.status, 'Waiting for customer');
   await wait(); say(i, REP, 'That fixed it'); await copy.pass(); await copy.pass();
   assert.equal(i.comments.length, 2, 'their own words are not sent back to them');
   const last = t().comments.at(-1); assert.deepEqual([last.author, last.body, last.visibility], [`user:${SAM}`, 'That fixed it', 'public']);
@@ -166,4 +167,10 @@ test('Jira copy: a project whose last step takes no resolution still gets the st
   const { sd, jira, copy } = setup(); jira.noResolution = true;
   await copy.pass(); await wait(); const t = ticket(sd); await copy.pass(); await wait(); sd.updateTicket(t.id, { status: 'resolved' }); await copy.pass();
   assert.equal(jira.issues[0].status, 'Resolved');
+});
+
+test('Jira copy: a refusal from Jira is never taken as done', async () => {
+  const { sd, jira, copy, logs } = setup(); await copy.pass(); await wait(); const t = ticket(sd); await copy.pass(); await wait();
+  jira.refuse = true; sd.updateTicket(t.id, { status: 'in_progress' }); await copy.pass();
+  assert.match(logs.at(-1), /rejected.*not allowed/); jira.refuse = false; await copy.pass(); assert.equal(jira.issues[0].status, 'In Progress', 'tried again');
 });

@@ -29,8 +29,10 @@ const REQUEST_TYPE = /^(get it help|general|it help|ask a question)/i;
 const read = (r) => {
   const text = (r.content || []).map((c) => c.text || '').join('');
   if (r.isError) throw new Error(text.slice(0, 300));
-  const j = JSON.parse(text);
-  return j.data ?? j;
+  const j = JSON.parse(text), d = j.data ?? j;
+  // Atlassian can answer "it worked" with a refusal inside, so look for one
+  if (d?.error) throw new Error(`${d.message || d.error}${d.problems?.length ? ` (${d.problems.map((p) => p.reason).join('; ')})` : ''}`.slice(0, 300));
+  return d;
 };
 
 export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () => null, connect = () => createJsm({ env, pass: COPY_TOOLS }) }) {
@@ -102,6 +104,7 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () =
   }
 
   // ---------- from Jira to us ----------
+  const isPublic = (m) => m.jsdPublic !== false; // Jira only marks the private ones
   const same = (a, b) => { const n = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); return n(a) === n(b); };
   const value = (v) => (Array.isArray(v) ? v.map(value).filter(Boolean).join(', ') : v && typeof v === 'object' ? v.displayName || v.name || v.value || v.label || '' : String(v ?? ''));
   async function search(jsm, jql, fields) {
@@ -161,12 +164,12 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () =
       // our own reply whose number got lost on the way back
       const ours = (t.comments || []).some((x) => x.visibility === 'public' && !c.from_jira?.includes(x.at) && same(inJira(x, t, c), body));
       if (body && !ours) {
-        if (c.origin === 'jira' && m.jsdPublic === true && m.author?.accountId === c.reporter) {
+        if (c.origin === 'jira' && isPublic(m) && m.author?.accountId === c.reporter) {
           const added = await sd.addComment(id, { body, visibility: 'public', author: `user:${t.requester}` });
           (c.from_jira ||= []).push(added.at); c.stage = null;
           if (['resolved', 'closed'].includes(t.status)) c.reopened = true; // Jira still says done until we move it on
           if (t.status === 'closed') await sd.updateTicket(id, { status: 'in_progress' }); // a reply reopens it
-        } else await sd.addComment(id, { body: `${m.author?.displayName || 'Someone'} wrote in Jira (${c.key}${m.jsdPublic === true ? '' : ', private note'}): ${body}`, visibility: 'internal', author: 'jira' });
+        } else await sd.addComment(id, { body: `${m.author?.displayName || 'Someone'} wrote in Jira (${c.key}${isPublic(m) ? '' : ', private note'}): ${body}`, visibility: 'internal', author: 'jira' });
       }
       c.in.push(String(m.id)); save(s);
     }
