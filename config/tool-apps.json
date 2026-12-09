@@ -1,5 +1,5 @@
 {
-  "_help": "Apps within an MCP server, and which role groups may use them. Change it in the office under Settings > Access > Apps, or here, then npm run install-config. An agent gets the tools of every app its groups may use on that server, and nothing else from it. Only servers listed under servers are managed this way; tool names and sizes come from config/tool-catalog/<server>.json.",
+  "_help": "Apps within an MCP server, and which role groups may use them. Change it in the office under Settings > Access > Apps, or here, then npm run install-config. An agent gets the tools of every app its groups may use on that server, and nothing else from it. Only servers listed under servers are managed this way; tool names and sizes come from data/tool-catalog/<server>.json (listed on this machine) or config/tool-catalog/<server>.json.",
   "groups": {
     "help-desk-lookups": { "name": "Help Desk lookups", "agents": ["help-desk-lead", "help-desk-tech"] }
   },

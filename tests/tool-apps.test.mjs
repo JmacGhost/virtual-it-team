@@ -14,7 +14,8 @@ function sandbox() {
   fs.mkdirSync(path.join(dir, 'config/tool-catalog'), { recursive: true });
   const tools = [['verify-login', 100], ['list-users', 1000], ['list-groups', 1200], ['list-chat-messages', 1300], ['list-mail-messages', 1500], ['search-sharepoint-sites', 1100]];
   fs.writeFileSync(path.join(dir, 'config/tool-catalog/ms365.json'), JSON.stringify({ tools: tools.map(([name, tokens]) => ({ name, tokens })) }));
-  fs.writeFileSync(path.join(dir, 'config/tool-catalog/vendor.json'), JSON.stringify({ tools: [{ name: 'list_alerts', tokens: 500 }, { name: 'close_alert', tokens: 600 }, { name: 'list_devices', tokens: 700 }] }));
+  fs.mkdirSync(path.join(dir, 'data/tool-catalog'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'data/tool-catalog/vendor.json'), JSON.stringify({ tools: [{ name: 'list_alerts', tokens: 500 }, { name: 'close_alert', tokens: 600 }, { name: 'list_devices', tokens: 700 }] }));
   return dir;
 }
 
@@ -32,27 +33,44 @@ test('apps: Microsoft 365 tools fall into apps you would recognise', () => {
   assert.equal(apps.network, undefined);
 });
 
-test('apps: a built-in server gives each agent exactly the apps its groups may use', () => {
+test('apps: on Microsoft 365 an agent in a group gets exactly its apps; others keep what they had', () => {
   const dir = sandbox();
   const cfg = { groups: { hd: { name: 'Help Desk', agents: ['help-desk-lead'] } }, servers: { ms365: { grants: { hd: ['sign-in', 'users'] } } } };
-  const { line, changes } = A.applyToTools('Read, mcp__servicedesk__*, mcp__ms365__*', 'help-desk-lead', cfg, { root: dir, builtIn: new Set(['ms365']) });
+  const { line, changes } = A.applyToTools('Read, mcp__servicedesk__*, mcp__ms365__*', 'help-desk-lead', cfg, { root: dir });
   assert.equal(line, 'Read, mcp__servicedesk__*, mcp__ms365__verify-login, mcp__ms365__list-users');
   assert.deepEqual(changes.ms365, { tools: 2, tokens: 1100 });
-  // an agent in no group loses the server's tools; other servers are untouched
-  assert.equal(A.applyToTools('Read, mcp__ms365__*, mcp__servicedesk__*', 'help-desk-triage', cfg, { root: dir, builtIn: new Set(['ms365']) }).line, 'Read, mcp__servicedesk__*');
+  // an agent in no group with ticks here is left as it is
+  assert.equal(A.applyToTools('Read, mcp__ms365__list-groups', 'help-desk-triage', cfg, { root: dir }).line, 'Read, mcp__ms365__list-groups');
+  // a group with every tick removed still counts: its agents get nothing from the server
+  const none = { ...cfg, servers: { ms365: { grants: { hd: [] } } } };
+  assert.equal(A.applyToTools('Read, mcp__ms365__*', 'help-desk-lead', none, { root: dir }).line, 'Read');
   // a server that isn't split, or one the install left out (Okta), is left alone
   assert.equal(A.applyToTools('mcp__ms365__*', 'help-desk-lead', { groups: cfg.groups, servers: {} }, { root: dir }).line, 'mcp__ms365__*');
-  assert.equal(A.applyToTools('Read', 'help-desk-lead', cfg, { root: dir, builtIn: new Set(['ms365']), present: new Set() }).line, 'Read');
+  assert.equal(A.applyToTools('Read', 'help-desk-lead', cfg, { root: dir, present: new Set() }).line, 'Read');
+});
+
+test('apps: servers whose tools start with a thing are grouped by that word', () => {
+  const t = (n) => n.split(' ').map((name) => ({ name, tokens: 10 }));
+  const names = (tools) => Object.fromEntries(A.groupIntoApps(t(tools)).map((a) => [a.name, a.tools.map((x) => x.name)]));
+  const hr = names('hr_get_person hr_get_new_hire hr_set_status firstbase_order_status firstbase_register identity_find_user');
+  assert.deepEqual(hr.HR, ['hr_get_person', 'hr_get_new_hire', 'hr_set_status']);
+  assert.deepEqual(hr.Firstbase, ['firstbase_order_status', 'firstbase_register']);
+  // a prefix every tool shares is skipped, and alert / alerts are one app
+  const sec = names('security_alerts security_alert security_alert_verdict security_status');
+  assert.deepEqual(sec['Alerts and incidents'], ['security_alerts', 'security_alert', 'security_alert_verdict']);
+  assert.deepEqual(sec['Status and stats'], ['security_status']);
 });
 
 test('apps: on a server you added, apps only narrow what the Access level gives', () => {
   const dir = sandbox();
   const cfg = { groups: { sec: { name: 'Security', agents: ['security-analyst'] } }, servers: { vendor: { grants: { sec: ['alerts'] } } } };
   // a viewer level gives list_alerts and list_devices; the alerts app keeps list_alerts only, and never adds close_alert
-  const { line } = A.applyToTools('Read, mcp__vendor__list_alerts, mcp__vendor__list_devices', 'security-analyst', cfg, { root: dir, builtIn: new Set() });
+  const { line } = A.applyToTools('Read, mcp__vendor__list_alerts, mcp__vendor__list_devices', 'security-analyst', cfg, { root: dir });
   assert.equal(line, 'Read, mcp__vendor__list_alerts');
   assert.equal(A.applyToTools('Read, mcp__vendor__*', 'security-analyst', cfg, { root: dir }).line, 'Read, mcp__vendor__list_alerts, mcp__vendor__close_alert');
   assert.equal(A.applyToTools('Read', 'security-analyst', cfg, { root: dir }).line, 'Read', 'no level, no tools');
+  // a tool the server gained after its tools were listed isn't in any app yet, so the agent keeps it
+  assert.equal(A.applyToTools('Read, mcp__vendor__list_alerts, mcp__vendor__brand_new', 'security-analyst', cfg, { root: dir }).line, 'Read, mcp__vendor__list_alerts, mcp__vendor__brand_new');
 });
 
 test('apps: groups and ticks can be changed, and a removed group takes its ticks with it', () => {

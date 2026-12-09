@@ -150,31 +150,61 @@
     $('accessTable').innerHTML = `<thead>${head}</thead><tbody>${rows}</tbody>`;
   }
   // ---- apps within a server, and role groups ----
-  let appServer = null;
+  const openServers = new Set(['ms365']);
+  const listing = new Set();
   const k = (n) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
   const groupName = (id) => (S.toolApps.groups.find((g) => g.id === id) || {}).name || id;
+  const chev = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  function serverInside(s, groups) {
+    const head = `<div class="actions"><div class="left checks"><label><input type="checkbox" data-appmanaged="${esc(s.name)}"${s.managed ? ' checked' : ''}${s.known ? '' : ' disabled'}> Split into apps</label></div>
+      <button class="btn" data-appcatalog="${esc(s.name)}"${listing.has(s.name) ? ' disabled' : ''}>${listing.has(s.name) ? 'Asking the server…' : s.known ? 'List tools again' : 'List its tools'}</button></div>`;
+    if (!s.known) return head + `<p class="note">${listing.has(s.name) ? 'Asking the server what tools it has…' : 'Its tools haven\'t been listed yet. If it needs a key or a sign-in, add that first.'}</p>`;
+    const cols = s.managed ? groups : [];
+    const rows = s.apps.map((a) => `<tr><td><b>${esc(a.name)}</b>
+        <details><summary>${a.tools.length} tool${a.tools.length === 1 ? '' : 's'}</summary><div class="toollist">${a.tools.map((t) => `<span title="${esc(t.description)}">${esc(t.name)}</span><span>${k(t.tokens)}</span>`).join('')}</div></details></td>
+        <td class="size">${k(a.tokens)}</td>
+        ${cols.map((g) => `<td><input type="checkbox" data-grant="${esc(g.id)}" data-app="${esc(a.id)}" data-server="${esc(s.name)}"${(s.grants[g.id] || []).includes(a.id) ? ' checked' : ''} aria-label="${esc(g.name)} may use ${esc(a.name)} on ${esc(s.vendor)}"></td>`).join('')}</tr>`).join('');
+    const table = `<div class="wrap"><table class="apps"><thead><tr><th scope="col">App</th><th scope="col">Size</th>${cols.map((g) => `<th scope="col">${esc(g.name)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    const who = s.perAgent.map((x) => tag(x.tokens > 50000 ? 'warn' : x.tokens > 15000 ? 'info' : 'ok', `${nice(x.agent)}: ${x.tools} tools, about ${k(x.tokens)} a step${s.managed && !x.governed ? ' (own tools)' : ''}`)).join('');
+    return head + (s.managed && !groups.length ? '<p class="note">Add a role group below, then tick its apps here.</p>' : '') + table +
+      `<p class="note">${s.managed ? 'Agents in a group with ticks here get only those apps. Agents marked "own tools" aren\'t in such a group and keep their usual tools.' : 'Not split: each agent has the tools from its role and its Access level. Split it to choose apps by group.'}</p>
+      <div class="agentsizes">${who || '<span class="sub">No agent has tools on this server.</span>'}</div>`;
+  }
   function renderToolApps() {
     const T = S.toolApps;
-    if (!T || !T.servers.length) { $('appsServers').innerHTML = ''; $('appsBody').innerHTML = '<p class="note">No server can be split into apps yet.</p>'; return; }
-    if (!T.servers.some((s) => s.name === appServer)) appServer = (T.servers.find((s) => s.managed) || T.servers[0]).name;
-    $('appsServers').innerHTML = T.servers.map((s) => `<button class="btn${s.name === appServer ? ' on' : ''}" data-appserver="${esc(s.name)}">${esc(s.vendor)}</button>`).join('');
-    const s = T.servers.find((x) => x.name === appServer);
-    const top = `<p class="note">Every tool an agent can use is read again on every step it takes, so the fewer apps it has, the fewer tokens each job uses. ${s.builtIn ? '' : 'On a server you added, apps only narrow what each agent\'s level above already gives it.'}</p>
-      <div class="actions"><div class="left checks"><label><input type="checkbox" data-appmanaged="${esc(s.name)}"${s.managed ? ' checked' : ''}${s.known ? '' : ' disabled'}> Split ${esc(s.vendor)} into apps</label></div>
-      <button class="btn" data-appcatalog="${esc(s.name)}">${s.known ? 'List tools again' : 'List its tools'}</button></div>`;
-    if (!s.known) { $('appsBody').innerHTML = top + `<p class="note">The team doesn't know ${esc(s.vendor)}'s tools yet. List them first.</p>`; return; }
-    const groups = T.groups;
-    const head = `<tr><th scope="col">App</th><th scope="col">Size</th>${groups.map((g) => `<th scope="col">${esc(g.name)}</th>`).join('')}</tr>`;
-    const rows = s.apps.map((a) => `<tr><td><b>${esc(a.name)}</b>
-        <details><summary>${a.tools.length} tool${a.tools.length === 1 ? '' : 's'}</summary><div class="toolnames">${a.tools.map((t) => esc(t.name)).join(', ')}</div></details></td>
-        <td class="size">${k(a.tokens)}</td>
-        ${groups.map((g) => `<td><input type="checkbox" data-grant="${esc(g.id)}" data-app="${esc(a.id)}"${(s.grants[g.id] || []).includes(a.id) ? ' checked' : ''}${s.managed ? '' : ' disabled'} aria-label="${esc(g.name)} may use ${esc(a.name)}"></td>`).join('')}</tr>`).join('');
-    const sizes = s.perAgent.filter((x) => x.apps.length).map((x) => tag(x.tokens > 50000 ? 'warn' : 'ok', `${nice(x.agent)}: about ${k(x.tokens)} tokens a step`)).join('');
-    $('appsBody').innerHTML = top + (groups.length ? '' : '<p class="note">Add a role group below first.</p>') +
-      `<div class="wrap"><table class="apps">${`<thead>${head}</thead><tbody>${rows}</tbody>`}</table></div>
-      <p class="note">${s.known} tools in ${s.apps.length} apps: about ${k(s.totalTokens)} tokens for an agent that had them all.${s.managed ? '' : ' Not split yet: agents get this server\'s tools from their role files and levels, so ticks do nothing until you split it.'}</p>
-      ${s.managed ? `<div class="agentsizes">${sizes || '<span class="sub">No agent has any apps on this server.</span>'}</div>` : ''}`;
+    if (!T || !T.servers.length) { $('appsBody').innerHTML = '<p class="note">No servers yet.</p>'; return; }
+    $('appsBody').innerHTML = T.servers.map((s) => {
+      const most = Math.max(0, ...s.perAgent.map((x) => x.tokens));
+      const sum = s.known ? `${s.known} tools · ${s.apps.length} apps · about ${k(s.totalTokens)} tokens in all` : 'Tools not listed yet';
+      return `<details class="srvfold" data-fold="${esc(s.name)}"${openServers.has(s.name) ? ' open' : ''}>
+        <summary>${chev}<b>${esc(s.vendor)}</b><span class="sub">${esc(sum)}</span><span class="grow"></span>
+          ${s.known && s.perAgent.length ? tag(most > 50000 ? 'warn' : 'info', `Most for one agent: ${k(most)}`) : ''}${s.managed ? tag('ok', 'Split into apps') : ''}${s.enabled ? '' : tag('', 'Off')}</summary>
+        <div class="inside">${serverInside(s, T.groups)}</div></details>`;
+    }).join('');
   }
+  async function listTools(name, quiet) {
+    if (listing.has(name)) return;
+    listing.add(name); renderToolApps();
+    if (quiet) {
+      await fetch('/api/settings/tool-catalog', { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify({ server: name }) }).catch(() => {});
+      listing.delete(name); await load(false);
+    } else { await post('tool-catalog', { server: name }); listing.delete(name); renderToolApps(); }
+  }
+  $('appsPanel').addEventListener('toggle', (e) => {
+    const d = e.target.closest?.('details.srvfold'); if (!d || e.target !== d) return;
+    if (d.open) openServers.add(d.dataset.fold); else openServers.delete(d.dataset.fold);
+    const s = S.toolApps.servers.find((x) => x.name === d.dataset.fold);
+    if (d.open && s && !s.known && s.enabled) listTools(s.name, true); // opening a server whose tools aren't known yet looks them up
+  }, true);
+  $('appsPanel').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b?.dataset.appcatalog) listTools(b.dataset.appcatalog, false);
+  });
+  $('appsPanel').addEventListener('change', (e) => {
+    const c = e.target;
+    if (c.dataset.appmanaged) post('tool-apps-managed', { server: c.dataset.appmanaged, on: c.checked });
+    if (c.dataset.grant) post('tool-grant', { server: c.dataset.server, group: c.dataset.grant, app: c.dataset.app, on: c.checked });
+  });
   function renderGroups() {
     const T = S.toolApps;
     const box = (id, chosen) => S.agents.map((a) => `<label><input type="checkbox" value="${esc(a.name)}" data-groupagent="${esc(id)}"${chosen.includes(a.name) ? ' checked' : ''}> ${esc(nice(a.name))}</label>`).join('');
@@ -184,16 +214,6 @@
     const picked = new Set([...document.querySelectorAll('#newGroupAgents input:checked')].map((x) => x.value));
     $('newGroupAgents').innerHTML = S.agents.map((a) => `<label><input type="checkbox" value="${esc(a.name)}"${picked.has(a.name) ? ' checked' : ''}> ${esc(nice(a.name))}</label>`).join('');
   }
-  $('appsPanel').addEventListener('click', async (e) => {
-    const b = e.target.closest('button');
-    if (b?.dataset.appserver) { appServer = b.dataset.appserver; renderToolApps(); }
-    if (b?.dataset.appcatalog) { b.disabled = true; b.textContent = 'Asking the server…'; await post('tool-catalog', { server: b.dataset.appcatalog }); }
-  });
-  $('appsPanel').addEventListener('change', (e) => {
-    const c = e.target;
-    if (c.dataset.appmanaged) post('tool-apps-managed', { server: c.dataset.appmanaged, on: c.checked });
-    if (c.dataset.grant) post('tool-grant', { server: appServer, group: c.dataset.grant, app: c.dataset.app, on: c.checked });
-  });
   $('groupList').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.groupsave) {

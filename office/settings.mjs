@@ -11,7 +11,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { readEnv, updateEnv, addServer, loadConnections, listTools, pickReadOnly } from '../scripts/connect.mjs';
-import { agentAccess, setAccess, toolsForLevel, LEVELS } from '../scripts/access-levels.mjs';
+import { agentAccess, setAccess, toolsForLevel, LEVELS, grants as levelGrants } from '../scripts/access-levels.mjs';
 import * as toolApps from '../scripts/tool-apps.mjs';
 import { PROVIDERS, providerConfig, parseAgent } from '../scripts/agent-runner.mjs';
 import { PROVIDERS as SSO, FIELD_LABELS, ROLES as SSO_ROLES, secretKey, cleanProvider, cleanRoleMap, hashPassword } from './auth.mjs';
@@ -216,9 +216,12 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
       const ta = toolApps.loadToolApps(root);
-      // servers that can be split into apps: Microsoft 365 (built in) and the ones you added
-      const splittable = [...builtIn.filter((n) => n === 'ms365'), ...Object.keys(extras)];
-      const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: x.name === 'ms365' ? 'Microsoft 365' : extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled }));
+      // every server the agents can use: the built-in ones and the ones you switched on, each with its tools, apps and sizes
+      const splittable = [...builtIn, ...Object.keys(extras).filter((n) => extras[n].enabled || ta.servers[n] || toolApps.loadCatalog(root, n).length)];
+      const fromLevels = levelGrants(extras);
+      const lines = Object.fromEntries(agents.map((a) => [a.name, [a.tools, ...(fromLevels[a.name] || [])].filter(Boolean).join(', ')]));
+      const BUILT_IN_NAMES = { ms365: 'Microsoft 365', servicedesk: 'Service desk (built in)', integrations: 'HR, Firstbase and identity (built in)', network: 'Network checks (built in)', security: 'Security checks (built in)' };
+      const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable, { lines }).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: BUILT_IN_NAMES[x.name] || extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled }));
       const toolAppsView = { groups: Object.entries(ta.groups).map(([id, g]) => ({ id, name: g.name || id, agents: g.agents || [] })), servers: appServers };
       return { toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
         devices: Object.values(readJson(p('data/devices.json')).devices || {}).map((d) => ({ name: d.name, user: d.user, platform: d.platform, last_seen: d.last_seen, version: d.helper_version })), teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
@@ -296,6 +299,8 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       write(files.connections, JSON.stringify({ ...readJson(files.connections), roles: res.roles }, null, 2) + '\n');
       if (Object.keys(res.envUpdates).length) writeEnv(res.envUpdates);
       const r = done(by, 'mcp', `added the ${res.name} MCP server for ${(a.roles || []).join(', ')}${keys.length ? ` (keys: ${keys.map((k) => k.key).join(', ')})` : ''}`);
+      // look up its tools straight away, so Access can show its apps and sizes (a server that needs a sign-in first is listed later)
+      this.refreshToolCatalog(res.name).catch(() => {});
       return { ...r, name: res.name, note: 'Its agents get no tools until you choose them: Tools > ' + res.name + ' > Choose tools.' };
     },
 
@@ -346,10 +351,11 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     },
     setToolGrant({ server, group, app, on }, by) {
       const cfg = toolApps.loadToolApps(root);
-      if (!toolApps.loadCatalog(root, server).length) throw new Error(`List ${server}'s tools first`);
-      toolApps.setGrant(cfg, server, group, app, !!on);
+      const apps = toolApps.groupIntoApps(toolApps.loadCatalog(root, server));
+      if (!apps.length) throw new Error(`List ${server}'s tools first`);
+      toolApps.setGrant(cfg, server, group, app, !!on, apps.map((a) => a.id));
       write(files.toolApps, JSON.stringify(cfg, null, 2) + '\n');
-      const appName = (toolApps.APP_RULES.find(([id]) => id === app) || [])[1] || app;
+      const appName = (apps.find((a) => a.id === app) || {}).name || app;
       return done(by, 'access', `${cfg.groups[group].name} ${on ? 'may now use' : 'no longer uses'} ${appName} on ${server === 'ms365' ? 'Microsoft 365' : server}`);
     },
     setToolAppsManaged({ server, on }, by) {
@@ -362,13 +368,15 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     },
     // ask the server for its tools and remember their names and sizes
     async refreshToolCatalog(server, by) {
-      const def = server === 'ms365' ? readJson(files.mcp).mcpServers?.ms365 : readJson(files.extras).servers?.[server];
+      const def = readJson(files.mcp).mcpServers?.[server] || readJson(files.extras).servers?.[server];
       if (!def) throw new Error(`No MCP server called ${server}`);
       let found;
       try { found = await listTools(def, env(), { cwd: root, timeoutMs: 90000 }); }
       catch (e) { throw new Error(`${server} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key.`); }
       const tools = toolApps.saveCatalog(root, server, found, def.url || [def.command, ...(def.args || [])].join(' '));
-      return done(by, 'access', `listed ${tools.length} tools on ${server}`);
+      // only a server already split into apps needs the agents reinstalled; for the rest this is just a look
+      if (toolApps.loadToolApps(root).servers[server]) return done(by, 'access', `listed ${tools.length} tools on ${server}`);
+      return { ok: true, detail: `listed ${tools.length} tools on ${server}` };
     },
 
     removeServer(name, by) {

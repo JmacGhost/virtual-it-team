@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentAccess, toolsForLevel } from './access-levels.mjs';
-import { loadToolApps, applyToTools } from './tool-apps.mjs';
+import { loadToolApps, applyToTools, ADDABLE } from './tool-apps.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
@@ -53,7 +53,6 @@ for (const [agent, tools] of Object.entries(toolsFor)) {
 }
 // apps within a server: replace each agent's tools on that server with the tools of the apps its groups may use
 const apps = loadToolApps(root);
-const builtIn = new Set(Object.keys(JSON.parse(fs.readFileSync('claude-config/mcp.json', 'utf8')).mcpServers || {}));
 const present = new Set(Object.keys(mcp.mcpServers));
 const sized = {};
 for (const f of fs.readdirSync('.claude/agents').filter((x) => x.endsWith('.md'))) {
@@ -61,7 +60,7 @@ for (const f of fs.readdirSync('.claude/agents').filter((x) => x.endsWith('.md')
   const text = fs.readFileSync(`.claude/agents/${f}`, 'utf8');
   const m = text.match(/^tools: (.*)$/m);
   if (!m) continue;
-  const { line, changes } = applyToTools(m[1], agent, apps, { root, builtIn, present });
+  const { line, changes } = applyToTools(m[1], agent, apps, { root, addable: ADDABLE, present });
   if (line !== m[1]) fs.writeFileSync(`.claude/agents/${f}`, text.replace(/^tools: .*$/m, () => `tools: ${line}`));
   for (const [server, c] of Object.entries(changes)) (sized[server] ||= []).push(`${agent} ${c.tools} tools (about ${c.tokens.toLocaleString()} tokens)`);
 }
