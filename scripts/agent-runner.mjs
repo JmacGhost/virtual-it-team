@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const PROVIDERS = {
-  openai: { base: 'https://api.openai.com/v1', name: 'OpenAI (ChatGPT)' },
+  openai: { base: 'https://api.openai.com/v1', name: 'OpenAI (ChatGPT)', responses: true }, // its current models only use tools through the Responses API
   gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', name: 'Google Gemini' },
   'azure-openai': { base: '', name: 'Azure OpenAI', azure: true }, // https://<resource>.openai.azure.com/openai/v1
   'openai-compatible': { base: '', name: 'OpenAI-compatible server' }, // e.g. http://ollama:11434/v1
@@ -33,7 +33,7 @@ export function providerConfig(env = process.env) {
   if (!base) throw new Error(`${p.name} needs VIT_AI_BASE_URL in .env${p.azure ? ' (https://<resource>.openai.azure.com/openai/v1)' : ' (for example http://localhost:11434/v1)'}.`);
   if (!env.VIT_AI_MODEL) throw new Error(`Set VIT_AI_MODEL in .env to the ${p.name} model${p.azure ? ' deployment' : ''} the agents should use.`);
   if (!env.VIT_AI_API_KEY && id !== 'openai-compatible') throw new Error(`Set VIT_AI_API_KEY in .env (your ${p.name} API key).`);
-  return { id, name: p.name, base, azure: !!p.azure, key: env.VIT_AI_API_KEY || '',
+  return { id, name: p.name, base, azure: !!p.azure, responses: !!p.responses, key: env.VIT_AI_API_KEY || '',
     models: { main: env.VIT_AI_MODEL, fast: env.VIT_AI_MODEL_FAST || env.VIT_AI_MODEL, smart: env.VIT_AI_MODEL_SMART || env.VIT_AI_MODEL } };
 }
 
@@ -139,16 +139,58 @@ async function office(agent, status, text) {
   } catch { /* office not running */ }
 }
 
-export async function chat(cfg, body, fetchImpl = fetch) {
+export async function chat(cfg, body, fetchImpl = fetch, endpoint = 'chat/completions') {
   const headers = { 'content-type': 'application/json' };
   if (cfg.key) { headers.authorization = `Bearer ${cfg.key}`; if (cfg.azure) headers['api-key'] = cfg.key; }
   for (let attempt = 0; ; attempt++) {
-    const res = await fetchImpl(`${cfg.base}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) });
+    const res = await fetchImpl(`${cfg.base}/${endpoint}`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) });
     if (res.ok) return res.json();
     const text = (await res.text()).slice(0, 300);
     if ((res.status === 429 || res.status >= 500) && attempt < 3) { await new Promise((r) => setTimeout(r, 2000 * 2 ** attempt)); continue; }
     throw new Error(`${cfg.name} answered ${res.status}: ${text}`);
   }
+}
+
+// One agent's conversation with the model, the same for both APIs: next() gives { text, calls: [{ id, name, arguments }] },
+// result() adds what a tool answered.
+export function conversation(cfg, { model, system, prompt, defs, effort, fetchImpl }) {
+  if (!cfg.responses) {
+    const messages = [{ role: 'system', content: system }, { role: 'user', content: prompt }];
+    const tools = defs.map((d) => ({ type: 'function', function: d }));
+    return {
+      async next() {
+        const res = await chat(cfg, { model, messages, ...(tools.length ? { tools } : {}) }, fetchImpl);
+        const msg = res.choices?.[0]?.message;
+        if (!msg) throw new Error(`${cfg.name} returned no answer`);
+        messages.push({ role: 'assistant', content: msg.content ?? '', ...(msg.tool_calls?.length ? { tool_calls: msg.tool_calls } : {}) });
+        return { text: msg.content || '', calls: (msg.tool_calls || []).map((c) => ({ id: c.id, name: c.function?.name, arguments: c.function?.arguments })) };
+      },
+      result: (id, content) => messages.push({ role: 'tool', tool_call_id: id, content }),
+    };
+  }
+  // OpenAI's Responses API. store: false, so OpenAI doesn't keep the conversation for later calls: everything it
+  // answered (its reasoning too) is sent back each time, in the same order.
+  const input = [{ role: 'user', content: prompt }];
+  const tools = defs.map((d) => ({ type: 'function', ...d, strict: false }));
+  let reasoning = /^(low|medium|high)$/.test(effort || '') ? { effort } : null;
+  return {
+    async next() {
+      const ask = () => chat(cfg, { model, instructions: system, input, store: false, ...(tools.length ? { tools } : {}), ...(reasoning ? { reasoning } : {}) }, fetchImpl, 'responses');
+      let res;
+      try { res = await ask(); } catch (e) {
+        if (!reasoning || !/answered 400\b.*reasoning/is.test(e.message)) throw e;
+        reasoning = null; // a model without an effort setting
+        res = await ask();
+      }
+      if (res.status === 'failed' || res.status === 'incomplete') throw new Error(`${cfg.name} stopped early: ${res.error?.message || res.incomplete_details?.reason || res.status}`);
+      const out = res.output || [];
+      if (!out.length) throw new Error(`${cfg.name} returned no answer`);
+      input.push(...out);
+      return { text: out.filter((o) => o.type === 'message').flatMap((o) => o.content || []).map((c) => c.text || c.refusal || '').join('\n'),
+        calls: out.filter((o) => o.type === 'function_call').map((o) => ({ id: o.call_id, name: o.name, arguments: o.arguments })) };
+    },
+    result: (id, output) => input.push({ type: 'function_call_output', call_id: id, output }),
+  };
 }
 
 /**
@@ -190,26 +232,22 @@ export async function runAgent(opts) {
       (skills.length && tools.read_skill ? `# Skills\nWhen the instructions mention a skill, call read_skill first. Skills: ${skills.map((s) => `${s.name} (${s.description.slice(0, 120)})`).join('; ')}\n\n` : '') +
       `# How to work\nUse only the tools you have. Never invent ticket ids, people or results. When you are done, reply with a short summary for the person who asked. Today is ${new Date().toISOString().slice(0, 10)}.`;
     const model = /haiku/i.test(agent.meta.model || '') ? cfg.models.fast : /opus/i.test(agent.meta.model || '') ? cfg.models.smart : cfg.models.main;
-    const messages = [{ role: 'system', content: system }, { role: 'user', content: opts.prompt }];
-    const defs = Object.values(tools).map((t) => ({ type: 'function', function: t.def }));
+    const talk = conversation(cfg, { model, system, prompt: opts.prompt, defs: Object.values(tools).map((t) => t.def), effort: agent.meta.effort, fetchImpl: opts.fetchImpl });
     await office(agent.name, 'working', opts.prompt);
     const maxTurns = opts.maxTurns || Number(env.VIT_AI_MAX_TURNS || 40);
     for (let turn = 0; turn < maxTurns; turn++) {
-      const res = await chat(cfg, { model, messages, ...(defs.length ? { tools: defs } : {}) }, opts.fetchImpl);
-      const msg = res.choices?.[0]?.message;
-      if (!msg) throw new Error(`${cfg.name} returned no answer`);
-      messages.push({ role: 'assistant', content: msg.content ?? '', ...(msg.tool_calls?.length ? { tool_calls: msg.tool_calls } : {}) });
-      if (!msg.tool_calls?.length) { await office(agent.name, 'idle', 'Finished'); return String(msg.content || '').trim(); }
-      for (const call of msg.tool_calls) {
-        const t = tools[call.function?.name];
+      const { text, calls } = await talk.next();
+      if (!calls.length) { await office(agent.name, 'idle', 'Finished'); return text.trim(); }
+      for (const call of calls) {
+        const t = tools[call.name];
         let out;
         try {
-          if (!t) throw new Error(`No tool called ${call.function?.name}. You can use: ${Object.keys(tools).join(', ')}`);
-          const args = call.function.arguments ? JSON.parse(call.function.arguments) : {};
-          await office(agent.name, 'working', (t.full || call.function.name).replace(/^mcp__\w+?__/, '').replace(/_/g, ' '));
+          if (!t) throw new Error(`No tool called ${call.name}. You can use: ${Object.keys(tools).join(', ')}`);
+          const args = call.arguments ? JSON.parse(call.arguments) : {};
+          await office(agent.name, 'working', (t.full || call.name).replace(/^mcp__\w+?__/, '').replace(/_/g, ' '));
           out = String(await t.run(args));
         } catch (e) { out = `Error: ${e.message}`; }
-        messages.push({ role: 'tool', tool_call_id: call.id, content: out.length > 30000 ? out.slice(0, 30000) + '\n…(cut)' : out });
+        talk.result(call.id, out.length > 30000 ? out.slice(0, 30000) + '\n…(cut)' : out);
       }
     }
     throw new Error(`${agent.name} did not finish in ${maxTurns} steps`);

@@ -394,14 +394,14 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
       </section>
 
       <section id="ai" role="tabpanel" hidden>
-        <div class="head"><div><h2>AI engine</h2><p>The AI that runs the agents. Claude works through Claude Code; the others need an API key, saved under Keys as VIT_AI_API_KEY.</p></div></div>
+        <div class="head"><div><h2>AI engine</h2><p>The AI that runs the agents. Claude works through Claude Code; the others need an API key, saved under Keys as VIT_AI_API_KEY. Save the engine here first, then the key, then restart.</p></div></div>
         <div class="panel accent">
           <h3>Provider<span class="grow"></span><span id="aiStatus"></span></h3>
           <div class="body">
             <label class="f" for="aiProv">Provider</label><select id="aiProv"></select>
             <div class="grid2">
-              <div><label class="f" for="aiModel">Model (Azure: the deployment name)</label><input id="aiModel" /></div>
-              <div><label class="f" for="aiFast">Cheaper model for triage (optional)</label><input id="aiFast" /></div>
+              <div><label class="f" for="aiModel">Model (Azure: the deployment name)</label><input id="aiModel" placeholder="OpenAI: gpt-6.2-sol" /></div>
+              <div><label class="f" for="aiFast">Cheaper model for triage (optional)</label><input id="aiFast" placeholder="OpenAI: gpt-6-luna" /></div>
             </div>
             <label class="f" for="aiBase">Base address (Azure or your own server)</label><input id="aiBase" placeholder="https://" />
             <div class="actions"><span class="left">Changing the engine needs a restart.</span><button class="btn primary" id="aiSave">Save AI engine</button></div>

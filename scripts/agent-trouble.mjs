@@ -6,9 +6,9 @@ const NOISE = /^Ignoring \d+ permissions\.allow entr/i;
 export const said = (text) => String(text || '').split('\n').map((l) => l.trim()).filter((l) => l && !NOISE.test(l));
 
 const KINDS = [
-  ['limit', /limit reached|(hit|reached|exceeded) your [\w\s-]{0,30}limit|usage limit|rate.?limit|credit balance|insufficient_quota|(error|status|code)\W{0,5}429\b/i],
-  ['signin', /please run \/login|not logged in|invalid (x-)?api.?key|authentication_error|oauth token|(error|status|code)\W{0,5}401\b/i],
-  ['busy', /overloaded|API Error: 5\d\d|api error.*(connection|timed? ?out)|connection error|ECONNRESET|ENOTFOUND|EAI_AGAIN|fetch failed/i],
+  ['limit', /limit reached|(hit|reached|exceeded) your [\w\s-]{0,30}limit|usage limit|rate.?limit|credit balance|insufficient_quota|(error|status|code|answered)\W{0,5}429\b/i],
+  ['signin', /please run \/login|not logged in|(invalid|incorrect)[ _](x-)?api.?key|authentication_error|oauth token|(error|status|code|answered)\W{0,5}401\b/i],
+  ['busy', /overloaded|API Error: 5\d\d|\banswered 5\d\d\b|api error.*(connection|timed? ?out)|connection error|ECONNRESET|ENOTFOUND|EAI_AGAIN|fetch failed/i],
 ];
 
 export function agentTrouble(output) {

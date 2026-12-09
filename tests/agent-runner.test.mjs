@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { agentTrouble } from '../scripts/agent-trouble.mjs';
 import { providerConfig, matches, parseAgent, runAgent, BUILTINS, chat } from '../scripts/agent-runner.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 
@@ -50,7 +51,7 @@ test('an agent works a real ticket through the service desk on another model', {
     return Response.json({ choices: [{ message: { content: `Read ${t.id}.` } }] });
   };
   const out = await runAgent({ agent: 'help-desk-triage', prompt: `New ticket ${t.id}`, fetchImpl: fake,
-    env: { VIT_AI_PROVIDER: 'openai', VIT_AI_MODEL: 'main-model', VIT_AI_MODEL_FAST: 'fast-model', VIT_AI_API_KEY: 'k', SERVICEDESK_DATA_DIR: d, OFFICE_URL: 'http://127.0.0.1:9' } });
+    env: { VIT_AI_PROVIDER: 'gemini', VIT_AI_MODEL: 'main-model', VIT_AI_MODEL_FAST: 'fast-model', VIT_AI_API_KEY: 'k', SERVICEDESK_DATA_DIR: d, OFFICE_URL: 'http://127.0.0.1:9' } });
   assert.equal(out, `Read ${t.id}.`);
   assert.equal(seen[0].model, 'fast-model'); // triage is a haiku agent
   const names = seen[0].tools.map((x) => x.function.name);
@@ -59,4 +60,38 @@ test('an agent works a real ticket through the service desk on another model', {
   assert.ok(!names.some((n) => n.startsWith('mcp__security__')));
   assert.match(seen[0].messages[0].content, /Help Desk Triage[\s\S]*Team rules/);
   assert.match(seen[1].messages.at(-1).content, /VPN drops every hour/);
+});
+
+test('OpenAI works a ticket through the Responses API, and its reasoning goes back with the tool answer', { timeout: 60000 }, async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-runner-'));
+  const t = createLocalBackend({ dataDir: d, kbDir: path.join(d, 'kb') }).createTicket({ summary: 'VPN drops every hour', requester: 'maya@acme.test', category: 'network' });
+  const seen = [], urls = [];
+  const thought = { type: 'reasoning', id: 'rs_1', summary: [], encrypted_content: 'abc' };
+  const call = { type: 'function_call', id: 'fc_1', call_id: 'c1', name: 'mcp__servicedesk__servicedesk_get_ticket', arguments: JSON.stringify({ id: t.id }) };
+  const fake = async (url, init) => {
+    urls.push(url); seen.push(JSON.parse(init.body));
+    if (seen.length === 1) return new Response('{"error":{"message":"Unsupported parameter: reasoning.effort"}}', { status: 400 });
+    return Response.json(seen.length === 2 ? { status: 'completed', output: [thought, call] }
+      : { status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: `Read ${t.id}.` }] }] });
+  };
+  const out = await runAgent({ agent: 'help-desk-triage', prompt: `New ticket ${t.id}`, fetchImpl: fake,
+    env: { VIT_AI_PROVIDER: 'openai', VIT_AI_MODEL: 'main-model', VIT_AI_MODEL_FAST: 'fast-model', VIT_AI_API_KEY: 'k', SERVICEDESK_DATA_DIR: d, OFFICE_URL: 'http://127.0.0.1:9' } });
+  assert.equal(out, `Read ${t.id}.`);
+  assert.ok(urls.every((u) => u === 'https://api.openai.com/v1/responses'));
+  assert.deepEqual(seen[0].reasoning, { effort: 'low' });
+  assert.equal(seen[1].reasoning, undefined); // the model has no effort setting: asked again without it
+  assert.equal(seen[1].store, false); assert.equal(seen[1].model, 'fast-model');
+  const tool = seen[1].tools.find((x) => x.name === call.name);
+  assert.equal(tool.type, 'function'); assert.equal(tool.strict, false); assert.equal(tool.parameters.type, 'object');
+  assert.deepEqual(seen[2].input.slice(1, 3), [thought, call]);
+  assert.equal(seen[2].input[3].type, 'function_call_output'); assert.equal(seen[2].input[3].call_id, 'c1');
+  assert.match(seen[2].input[3].output, /VPN drops every hour/);
+});
+
+test('a wrong OpenAI key, no credit or an outage is recognised', () => {
+  const kind = (s) => agentTrouble(`[agent-runner] OpenAI (ChatGPT) answered ${s}`)?.kind;
+  assert.equal(kind('401: {"error":{"message":"Incorrect API key provided"}}'), 'signin');
+  assert.equal(kind('429: {"error":{"message":"You exceeded your current quota"}}'), 'limit');
+  assert.equal(kind('503: busy'), 'busy');
+  assert.equal(kind('404: {"error":{"message":"The model x does not exist"}}'), undefined);
 });
