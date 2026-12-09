@@ -10,6 +10,7 @@ import { createLocalBackend } from './backends/local.mjs';
 import { createJiraBackend } from './backends/jira.mjs';
 import { createWorkflowEngine } from './workflow.mjs';
 import { createDocPublisher } from './doc-publish.mjs';
+import { STANDARD, customAgents } from './agents.mjs';
 import { isDemo, isWorkflow } from './conversation.mjs';
 import { createIdentity } from '../integrations/lib.mjs';
 
@@ -264,9 +265,7 @@ server.registerTool(
 );
 
 // ---- Handoffs: agents pass part of a ticket to each other; the ticket closes when every part is done ----
-const AGENTS = ['help-desk-triage', 'help-desk-lead', 'help-desk-tech', 'help-desk-access-manager', 'onboarding-coordinator', 'it-asset-manager',
-  'endpoint-engineer', 'network-engineer', 'security-analyst', 'security-engineer', 'head-of-security', 'incident-manager'];
-const Agent = z.enum(AGENTS);
+const Agent = z.enum([...STANDARD, ...customAgents()]);
 server.registerTool(
   'servicedesk_handoff',
   {

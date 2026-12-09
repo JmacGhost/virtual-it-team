@@ -4,6 +4,8 @@
 // A comment counts as the user's when it came from chat (author "user:<email>"), was written by the
 // requester, or (Jira) was typed straight into Jira without the agents' "[public][agent]" tag.
 
+import { customAgents } from './agents.mjs';
+
 export const OPEN = ['new', 'triaged', 'in_progress', 'waiting_on_user', 'escalated', 'resolved'];
 const WORKERS = ['help-desk-tech', 'help-desk-lead', 'help-desk-access-manager', 'it-asset-manager', 'onboarding-coordinator'];
 
@@ -43,7 +45,7 @@ export async function findTicketWork(sd, state, { limit = 100 } = {}) {
     const full = await sd.getTicket(t.id);
     const c = pendingUserReply(full);
     if (!c || (state.replies[t.id] && c.at <= state.replies[t.id])) continue;
-    jobs.push({ kind: 'reply', ticket: full, comment: c, agent: WORKERS.includes(full.meta?.user_contact) ? full.meta.user_contact : WORKERS.includes(full.assignee) ? full.assignee : 'help-desk-tech' });
+    jobs.push({ kind: 'reply', ticket: full, comment: c, agent: [full.meta?.user_contact, full.assignee].find((a) => WORKERS.includes(a) || customAgents().includes(a)) || 'help-desk-tech' });
   }
   return jobs;
 }
