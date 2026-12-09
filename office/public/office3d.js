@@ -1223,6 +1223,7 @@ function renderPanels() {
   $('#company').textContent = STATE.company;
   $('#team').innerHTML = STATE.agents.filter((a) => !a.planned).map((a) =>
     `<li data-id="${esc(a.id)}" class="${selected === a.id ? 'sel' : ''}"><i class="dot" style="background:${STATUS_COLOR[a.status]}"></i><div>${esc(a.emoji)} ${esc(a.name)}<small>${esc(a.status)}</small></div></li>`).join('');
+  if (!STATE.feed.length && STATE.cleared_at) $('#feed').innerHTML = '<li class="muted">Cleared. New activity shows here.</li>';
   if (STATE.feed.length)
     $('#feed').innerHTML = STATE.feed.slice().reverse().map((f) => {
       const a = STATE.agents.find((x) => x.id === f.agent);
@@ -1241,9 +1242,16 @@ function steps(t) {
   return `<div class="meta">Subtasks ${done}/${subs.length}</div><ol class="subs">${subs.map((x) =>
     `<li class="${['resolved', 'closed'].includes(x.status) ? 'ok' : x.status}">${esc(x.summary.replace(/^\[\d+\/\d+\] /, ''))} <span class="muted">· ${esc(x.assignee)}</span>${x.approval_needed ? ' ⚠' : ''}</li>`).join('')}</ol>`;
 }
+// "Clear all" hides what was on the board; a ticket (or one of its steps) that changes after that shows again
+let showCleared = false;
+const isCleared = (t) => !!STATE.cleared_at && t.updated_at <= STATE.cleared_at && !STATE.tickets.some((x) => x.parent === t.id && x.updated_at > STATE.cleared_at);
+$('#show-cleared').onclick = () => { showCleared = !showCleared; renderBoard(); };
 function renderBoard() {
+  const main = STATE.tickets.filter((t) => t.type !== 'subtask'), hidden = main.filter(isCleared).length;
+  $('#show-cleared').hidden = !hidden;
+  $('#show-cleared').textContent = showCleared ? 'Hide cleared tickets' : `Show cleared tickets (${hidden})`;
   $('#board-cols').innerHTML = COLS.map(([title, sts]) => {
-    const ts = STATE.tickets.filter((t) => t.type !== 'subtask' && sts.includes(t.status));
+    const ts = main.filter((t) => sts.includes(t.status) && (showCleared || !isCleared(t)));
     return `<div class="col"><h4>${title} ${ts.length}</h4>${ts.map((t) => `<div class="card ${esc(t.priority)}"><b>${esc(t.id)}</b> ${esc(t.summary)}
       <div class="meta">${esc(t.priority)} · ${esc(t.category)} · ${esc(t.status.replace(/_/g, ' '))} · ${esc(t.assignee)}</div>
       ${steps(t)}${t.approval_needed ? '<div class="flag">⚠ Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
@@ -1280,6 +1288,15 @@ let night = false;
 $('#btn-time').onclick = () => { night = !night; $('#btn-time').textContent = night ? '☀️ Day' : '🌙 Night'; };
 $('#btn-tour').onclick = () => { controls.autoRotate = !controls.autoRotate; };
 $('#btn-clear').onclick = clearBubbles;
+if (STATIC) $('#btn-clear-all').remove();
+else $('#btn-clear-all').onclick = async () => {
+  const b = $('#btn-clear-all'), was = '🧽 Clear all';
+  b.disabled = true;
+  let ok = false;
+  try { ok = (await fetch('/api/clear', { method: 'POST', headers: { 'x-vit-office': '1' } })).ok; } catch { /* restarting */ }
+  b.textContent = ok ? '✓ Cleared' : 'Didn\'t work, try again'; b.disabled = false;
+  setTimeout(() => { b.textContent = was; }, 2500);
+};
 $('#btn-hall').onclick = () => (allHands.on ? endAllHands() : startAllHands());
 const post = (ev) => (STATIC ? Promise.resolve(localEvent(ev)) : fetch('/events', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ev) }));
 // the public demo's stand-in for the server: same rules as applyEvent in office/server.mjs, for status events
@@ -1529,11 +1546,16 @@ connect();
     who.onchange = () => { localStorage.setItem('vit-chat-user-name', who.value.trim()); lastChat = ''; loadChat(); };
     $('#chatToggle').onclick = () => { box.classList.toggle('min'); $('#chatToggle').textContent = box.classList.contains('min') ? '+' : '–'; };
     let lastChat = '';
+    let cleared = null, shown = 0; // "Clear all": only newer messages show
     async function loadChat() {
       try {
         const r = await fetch('/chat/api/messages?user=' + encodeURIComponent(who.value.trim()));
-        const msgs = await r.json();
+        let msgs = await r.json();
         if (!r.ok) { log.innerHTML = `<li class="muted">${esc(msgs.error || 'Chat is off')}</li>`; lastChat = ''; return; }
+        const at = STATE?.cleared_at || null;
+        if (at) msgs = msgs.filter((m) => m.at > at);
+        shown = msgs.length;
+        if (at !== cleared) { if (cleared !== null || at) { flowTicket = ''; lastFlow = ''; lastChat = ''; } cleared = at; loadFlow(); }
         const sig = JSON.stringify(msgs);
         if (sig === lastChat) return;
         lastChat = sig;
@@ -1635,6 +1657,7 @@ connect();
       try {
         const r = await fetch('/chat/api/workflow?user=' + encodeURIComponent(who.value.trim()) + (flowTicket ? '&ticket=' + encodeURIComponent(flowTicket) : ''));
         const w = await r.json();
+        if (cleared && !shown && !flowTicket) w.ticket = null; // cleared, and nothing new since
         if (!r.ok || (!w.ticket && !w.waiting?.length)) { flow.hidden = true; lastFlow = ''; return; }
         const sig = JSON.stringify(w);
         if (sig === lastFlow) return;
