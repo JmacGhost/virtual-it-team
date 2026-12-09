@@ -158,7 +158,8 @@
   function serverInside(s, groups) {
     const head = `<div class="actions"><div class="left checks"><label><input type="checkbox" data-appmanaged="${esc(s.name)}"${s.managed ? ' checked' : ''}${s.known ? '' : ' disabled'}> Split into apps</label></div>
       <button class="btn" data-appcatalog="${esc(s.name)}"${listing.has(s.name) ? ' disabled' : ''}>${listing.has(s.name) ? 'Asking the server…' : s.known ? 'List tools again' : 'List its tools'}</button></div>`;
-    if (!s.known) return head + `<p class="note">${listing.has(s.name) ? 'Asking the server what tools it has…' : 'Its tools haven\'t been listed yet. If it needs a key or a sign-in, add that first.'}</p>`;
+    const pretend = s.simulated ? `<p class="note"><b>Simulated:</b> its tools work, but there's no real system behind them yet (${esc(s.simulated)}). Nothing real changes until you add its keys under Keys.</p>` : '';
+    if (!s.known) return pretend + head + `<p class="note">${listing.has(s.name) ? 'Asking the server what tools it has…' : 'Its tools haven\'t been listed yet. If it needs a key or a sign-in, add that first.'}</p>`;
     const cols = s.managed ? groups : [];
     const rows = s.apps.map((a) => `<tr><td><b>${esc(a.name)}</b>
         <details><summary>${a.tools.length} tool${a.tools.length === 1 ? '' : 's'}</summary><div class="toollist">${a.tools.map((t) => `<span title="${esc(t.description)}">${esc(t.name)}</span><span>${k(t.tokens)}</span>`).join('')}</div></details></td>
@@ -166,7 +167,7 @@
         ${cols.map((g) => `<td><input type="checkbox" data-grant="${esc(g.id)}" data-app="${esc(a.id)}" data-server="${esc(s.name)}"${(s.grants[g.id] || []).includes(a.id) ? ' checked' : ''} aria-label="${esc(g.name)} may use ${esc(a.name)} on ${esc(s.vendor)}"></td>`).join('')}</tr>`).join('');
     const table = `<div class="wrap"><table class="apps"><thead><tr><th scope="col">App</th><th scope="col">Size</th>${cols.map((g) => `<th scope="col">${esc(g.name)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
     const who = s.perAgent.map((x) => tag(x.tokens > 50000 ? 'warn' : x.tokens > 15000 ? 'info' : 'ok', `${nice(x.agent)}: ${x.tools} tools, about ${k(x.tokens)} a step${s.managed && !x.governed ? ' (own tools)' : ''}`)).join('');
-    return head + (s.managed && !groups.length ? '<p class="note">Add a role group below, then tick its apps here.</p>' : '') + table +
+    return pretend + head + (s.managed && !groups.length ? '<p class="note">Add a role group below, then tick its apps here.</p>' : '') + table +
       `<p class="note">${s.managed ? 'Agents in a group with ticks here get only those apps. Agents marked "own tools" aren\'t in such a group and keep their usual tools.' : 'Not split: each agent has the tools from its role and its Access level. Split it to choose apps by group.'}</p>
       <div class="agentsizes">${who || '<span class="sub">No agent has tools on this server.</span>'}</div>`;
   }
@@ -178,7 +179,7 @@
       const sum = s.known ? `${s.known} tools · ${s.apps.length} apps · about ${k(s.totalTokens)} tokens in all` : 'Tools not listed yet';
       return `<details class="srvfold" data-fold="${esc(s.name)}"${openServers.has(s.name) ? ' open' : ''}>
         <summary>${chev}<b>${esc(s.vendor)}</b><span class="sub">${esc(sum)}</span><span class="grow"></span>
-          ${s.known && s.perAgent.length ? tag(most > 50000 ? 'warn' : 'info', `Most for one agent: ${k(most)}`) : ''}${s.managed ? tag('ok', 'Split into apps') : ''}${s.enabled ? '' : tag('', 'Off')}</summary>
+          ${s.known && s.perAgent.length ? tag(most > 50000 ? 'warn' : 'info', `Most for one agent: ${k(most)}`) : ''}${s.simulated ? `<span class="tag warn" title="${esc('Pretend data only: ' + s.simulated)}">Simulated</span>` : ''}${s.managed ? tag('ok', 'Split into apps') : ''}${s.enabled ? '' : tag('', 'Off')}</summary>
         <div class="inside">${serverInside(s, T.groups)}</div></details>`;
     }).join('');
   }

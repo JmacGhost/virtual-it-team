@@ -220,8 +220,17 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const splittable = [...builtIn, ...Object.keys(extras).filter((n) => extras[n].enabled || ta.servers[n] || toolApps.loadCatalog(root, n).length)];
       const fromLevels = levelGrants(extras);
       const lines = Object.fromEntries(agents.map((a) => [a.name, [a.tools, ...(fromLevels[a.name] || [])].filter(Boolean).join(', ')]));
-      const BUILT_IN_NAMES = { ms365: 'Microsoft 365', servicedesk: 'Service desk (built in)', integrations: 'HR, Firstbase and identity (built in)', network: 'Network checks (built in)', security: 'Security checks (built in)' };
-      const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable, { lines }).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: BUILT_IN_NAMES[x.name] || extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled }));
+      const BUILT_IN_NAMES = { ms365: 'Microsoft 365', servicedesk: 'Service desk (built in)', integrations: 'People, equipment and identity (built in)', network: 'Network checks (built in)', security: 'Security checks (built in)' };
+      // which servers only talk to stand-ins: no real system behind them until their keys are set
+      const sim = e.VIT_SIMULATE !== 'off';
+      const okta = (e.VIT_IDENTITY_PROVIDER || 'microsoft') === 'okta';
+      const pretend = {
+        integrations: [sim && 'Simulate connectors is on', 'HR is the made-up company in data/hr', !e.FIRSTBASE_API_KEY && 'no Firstbase key',
+          okta ? (!e.OKTA_API_TOKEN && !e.OKTA_CLIENT_ID && 'no Okta key') : ((e.M365_MODE || 'mock') === 'mock' && 'Microsoft 365 is in mock mode')].filter(Boolean),
+        microsoft: [!e.MS_CLIENT_ID && 'no Microsoft app keys'].filter(Boolean),
+      };
+      const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable, { lines }).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: BUILT_IN_NAMES[x.name] || extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled,
+        simulated: (pretend[x.name] || []).join('; ') }));
       const toolAppsView = { groups: Object.entries(ta.groups).map(([id, g]) => ({ id, name: g.name || id, agents: g.agents || [] })), servers: appServers };
       return { toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
         devices: Object.values(readJson(p('data/devices.json')).devices || {}).map((d) => ({ name: d.name, user: d.user, platform: d.platform, last_seen: d.last_seen, version: d.helper_version })), teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
