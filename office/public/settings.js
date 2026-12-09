@@ -149,6 +149,65 @@
     }).join('')}</tr>`).join('');
     $('accessTable').innerHTML = `<thead>${head}</thead><tbody>${rows}</tbody>`;
   }
+  // ---- apps within a server, and role groups ----
+  let appServer = null;
+  const k = (n) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+  const groupName = (id) => (S.toolApps.groups.find((g) => g.id === id) || {}).name || id;
+  function renderToolApps() {
+    const T = S.toolApps;
+    if (!T || !T.servers.length) { $('appsServers').innerHTML = ''; $('appsBody').innerHTML = '<p class="note">No server can be split into apps yet.</p>'; return; }
+    if (!T.servers.some((s) => s.name === appServer)) appServer = (T.servers.find((s) => s.managed) || T.servers[0]).name;
+    $('appsServers').innerHTML = T.servers.map((s) => `<button class="btn${s.name === appServer ? ' on' : ''}" data-appserver="${esc(s.name)}">${esc(s.vendor)}</button>`).join('');
+    const s = T.servers.find((x) => x.name === appServer);
+    const top = `<p class="note">Every tool an agent can use is read again on every step it takes, so the fewer apps it has, the fewer tokens each job uses. ${s.builtIn ? '' : 'On a server you added, apps only narrow what each agent\'s level above already gives it.'}</p>
+      <div class="actions"><div class="left checks"><label><input type="checkbox" data-appmanaged="${esc(s.name)}"${s.managed ? ' checked' : ''}${s.known ? '' : ' disabled'}> Split ${esc(s.vendor)} into apps</label></div>
+      <button class="btn" data-appcatalog="${esc(s.name)}">${s.known ? 'List tools again' : 'List its tools'}</button></div>`;
+    if (!s.known) { $('appsBody').innerHTML = top + `<p class="note">The team doesn't know ${esc(s.vendor)}'s tools yet. List them first.</p>`; return; }
+    const groups = T.groups;
+    const head = `<tr><th scope="col">App</th><th scope="col">Size</th>${groups.map((g) => `<th scope="col">${esc(g.name)}</th>`).join('')}</tr>`;
+    const rows = s.apps.map((a) => `<tr><td><b>${esc(a.name)}</b>
+        <details><summary>${a.tools.length} tool${a.tools.length === 1 ? '' : 's'}</summary><div class="toolnames">${a.tools.map((t) => esc(t.name)).join(', ')}</div></details></td>
+        <td class="size">${k(a.tokens)}</td>
+        ${groups.map((g) => `<td><input type="checkbox" data-grant="${esc(g.id)}" data-app="${esc(a.id)}"${(s.grants[g.id] || []).includes(a.id) ? ' checked' : ''}${s.managed ? '' : ' disabled'} aria-label="${esc(g.name)} may use ${esc(a.name)}"></td>`).join('')}</tr>`).join('');
+    const sizes = s.perAgent.filter((x) => x.apps.length).map((x) => tag(x.tokens > 50000 ? 'warn' : 'ok', `${nice(x.agent)}: about ${k(x.tokens)} tokens a step`)).join('');
+    $('appsBody').innerHTML = top + (groups.length ? '' : '<p class="note">Add a role group below first.</p>') +
+      `<div class="wrap"><table class="apps">${`<thead>${head}</thead><tbody>${rows}</tbody>`}</table></div>
+      <p class="note">${s.known} tools in ${s.apps.length} apps: about ${k(s.totalTokens)} tokens for an agent that had them all.${s.managed ? '' : ' Not split yet: agents get this server\'s tools from their role files and levels, so ticks do nothing until you split it.'}</p>
+      ${s.managed ? `<div class="agentsizes">${sizes || '<span class="sub">No agent has any apps on this server.</span>'}</div>` : ''}`;
+  }
+  function renderGroups() {
+    const T = S.toolApps;
+    const box = (id, chosen) => S.agents.map((a) => `<label><input type="checkbox" value="${esc(a.name)}" data-groupagent="${esc(id)}"${chosen.includes(a.name) ? ' checked' : ''}> ${esc(nice(a.name))}</label>`).join('');
+    $('groupList').innerHTML = !T.groups.length ? '<p class="note">No role groups yet.</p>' : T.groups.map((g) => `<div class="groupcard">
+        <div class="row"><input value="${esc(g.name)}" data-groupname="${esc(g.id)}" aria-label="Group name"><button class="btn primary" data-groupsave="${esc(g.id)}">Save</button><button class="btn danger" data-groupremove="${esc(g.id)}">Remove</button></div>
+        <div class="checks" style="margin-top:8px">${box(g.id, g.agents)}</div></div>`).join('');
+    const picked = new Set([...document.querySelectorAll('#newGroupAgents input:checked')].map((x) => x.value));
+    $('newGroupAgents').innerHTML = S.agents.map((a) => `<label><input type="checkbox" value="${esc(a.name)}"${picked.has(a.name) ? ' checked' : ''}> ${esc(nice(a.name))}</label>`).join('');
+  }
+  $('appsPanel').addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (b?.dataset.appserver) { appServer = b.dataset.appserver; renderToolApps(); }
+    if (b?.dataset.appcatalog) { b.disabled = true; b.textContent = 'Asking the server…'; await post('tool-catalog', { server: b.dataset.appcatalog }); }
+  });
+  $('appsPanel').addEventListener('change', (e) => {
+    const c = e.target;
+    if (c.dataset.appmanaged) post('tool-apps-managed', { server: c.dataset.appmanaged, on: c.checked });
+    if (c.dataset.grant) post('tool-grant', { server: appServer, group: c.dataset.grant, app: c.dataset.app, on: c.checked });
+  });
+  $('groupList').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.groupsave) {
+      const id = b.dataset.groupsave;
+      const agents = [...document.querySelectorAll(`[data-groupagent="${CSS.escape(id)}"]:checked`)].map((x) => x.value);
+      post('tool-group', { id, name: document.querySelector(`[data-groupname="${CSS.escape(id)}"]`).value, agents });
+    }
+    if (b.dataset.groupremove && confirmBox(`Remove the role group ${groupName(b.dataset.groupremove)}? Its agents lose the apps it gave them.`, b)) post('tool-group-remove', { id: b.dataset.groupremove });
+  });
+  $('newGroupAdd').addEventListener('click', async () => {
+    const agents = [...document.querySelectorAll('#newGroupAgents input:checked')].map((x) => x.value);
+    if (await post('tool-group', { name: $('newGroupName').value, agents })) { $('newGroupName').value = ''; document.querySelectorAll('#newGroupAgents input').forEach((x) => { x.checked = false; }); renderGroups(); }
+  });
+
   function renderRules() {
     const field = (r) => {
       const id = 'rule-' + r.key;
@@ -323,7 +382,7 @@
     S = j;
     for (const why of S.restartWhy || []) restartWhy.add(why);
     $('loadMsg').hidden = true;
-    renderRoles(); renderServers(); renderAccess(); renderRules(); renderAi(); renderSso(); renderChat(); renderKeys(); renderRail(); showRestart(); loadApps();
+    renderRoles(); renderServers(); renderAccess(); renderToolApps(); renderGroups(); renderRules(); renderAi(); renderSso(); renderChat(); renderKeys(); renderRail(); showRestart(); loadApps();
     // the address names a section (#keys); the browser would jump to it, under the top bar
     if (first) { $('rulesText').value = S.teamRules; requestAnimationFrame(() => setTimeout(() => window.scrollTo(0, 0), 30)); }
   }

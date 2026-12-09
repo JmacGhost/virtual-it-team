@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { readEnv, updateEnv, addServer, loadConnections, listTools, pickReadOnly } from '../scripts/connect.mjs';
 import { agentAccess, setAccess, toolsForLevel, LEVELS } from '../scripts/access-levels.mjs';
+import * as toolApps from '../scripts/tool-apps.mjs';
 import { PROVIDERS, providerConfig, parseAgent } from '../scripts/agent-runner.mjs';
 import { PROVIDERS as SSO, FIELD_LABELS, ROLES as SSO_ROLES, secretKey, cleanProvider, cleanRoleMap, hashPassword } from './auth.mjs';
 
@@ -72,6 +73,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     audit: p('data/settings-audit.jsonl'),
     state: p('data/settings-state.json'),
     customKeys: p('config/custom-keys.json'),
+    toolApps: p('config/tool-apps.json'),
   };
   const read = (f, d = '') => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : d);
   const readJson = (f) => JSON.parse(read(f, '{}'));
@@ -213,7 +215,12 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const info = keyInfo();
       const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
-      return { agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
+      const ta = toolApps.loadToolApps(root);
+      // servers that can be split into apps: Microsoft 365 (built in) and the ones you added
+      const splittable = [...builtIn.filter((n) => n === 'ms365'), ...Object.keys(extras)];
+      const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: x.name === 'ms365' ? 'Microsoft 365' : extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled }));
+      const toolAppsView = { groups: Object.entries(ta.groups).map(([id, g]) => ({ id, name: g.name || id, agents: g.agents || [] })), servers: appServers };
+      return { toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
         devices: Object.values(readJson(p('data/devices.json')).devices || {}).map((d) => ({ name: d.name, user: d.user, platform: d.platform, last_seen: d.last_seen, version: d.helper_version })), teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
     },
 
@@ -299,6 +306,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       let found;
       try { found = await listTools(s, env(), { cwd: root }); }
       catch (e) { throw new Error(`${name} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key${s.auth && /oauth|sso/i.test(s.auth) ? '; it also needs a browser sign-in first' : ''}.`); }
+      try { toolApps.saveCatalog(root, name, found, s.url || [s.command, ...(s.args || [])].join(' ')); } catch { /* sizes are a nice-to-have */ }
       const now = s.access ? (s.tools || {}) : { viewer: s.allow || [] };
       const chosen = LEVELS.some((l) => now[l] === '*' || (now[l] || []).length);
       const safe = pickReadOnly(found);
@@ -320,6 +328,47 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       s.tools = out;
       write(files.extras, JSON.stringify(x, null, 2) + '\n');
       return done(by, 'mcp', `${name} tools: ${LEVELS.map((l) => `${l} ${out[l].length}`).join(', ')}`);
+    },
+
+    // ---- apps within a server, and the role groups that may use them (config/tool-apps.json) ----
+    saveToolGroup({ id, name, agents }, by) {
+      const cfg = toolApps.loadToolApps(root);
+      const gid = toolApps.setGroup(cfg, id, { name, agents }, agentNames());
+      write(files.toolApps, JSON.stringify(cfg, null, 2) + '\n');
+      return done(by, 'access', `role group ${cfg.groups[gid].name}: ${cfg.groups[gid].agents.join(', ') || 'nobody yet'}`);
+    },
+    removeToolGroup(id, by) {
+      const cfg = toolApps.loadToolApps(root);
+      const name = cfg.groups[id]?.name || id;
+      toolApps.removeGroup(cfg, id);
+      write(files.toolApps, JSON.stringify(cfg, null, 2) + '\n');
+      return done(by, 'access', `removed the role group ${name}`);
+    },
+    setToolGrant({ server, group, app, on }, by) {
+      const cfg = toolApps.loadToolApps(root);
+      if (!toolApps.loadCatalog(root, server).length) throw new Error(`List ${server}'s tools first`);
+      toolApps.setGrant(cfg, server, group, app, !!on);
+      write(files.toolApps, JSON.stringify(cfg, null, 2) + '\n');
+      const appName = (toolApps.APP_RULES.find(([id]) => id === app) || [])[1] || app;
+      return done(by, 'access', `${cfg.groups[group].name} ${on ? 'may now use' : 'no longer uses'} ${appName} on ${server === 'ms365' ? 'Microsoft 365' : server}`);
+    },
+    setToolAppsManaged({ server, on }, by) {
+      const cfg = toolApps.loadToolApps(root);
+      if (on && !toolApps.loadCatalog(root, server).length) throw new Error(`List ${server}'s tools first`);
+      toolApps.setManaged(cfg, server, !!on);
+      write(files.toolApps, JSON.stringify(cfg, null, 2) + '\n');
+      return { ...done(by, 'access', `${on ? 'split' : 'stopped splitting'} ${server} into apps`),
+        note: on ? 'Agents now get only the apps you tick for their groups on this server.' : 'Agents get this server\'s tools from their role files and Access levels again.' };
+    },
+    // ask the server for its tools and remember their names and sizes
+    async refreshToolCatalog(server, by) {
+      const def = server === 'ms365' ? readJson(files.mcp).mcpServers?.ms365 : readJson(files.extras).servers?.[server];
+      if (!def) throw new Error(`No MCP server called ${server}`);
+      let found;
+      try { found = await listTools(def, env(), { cwd: root, timeoutMs: 90000 }); }
+      catch (e) { throw new Error(`${server} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key.`); }
+      const tools = toolApps.saveCatalog(root, server, found, def.url || [def.command, ...(def.args || [])].join(' '));
+      return done(by, 'access', `listed ${tools.length} tools on ${server}`);
     },
 
     removeServer(name, by) {
