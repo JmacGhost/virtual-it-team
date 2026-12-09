@@ -5,7 +5,7 @@
 # person (not admin), for up to 30 minutes; an "End session" window stays on screen to disconnect.
 # Installed by install-mac.sh (pushed by Jamf or another MDM).
 set -u
-VERSION="2.0.1"
+VERSION="2.0.2"
 CONF="/Library/Application Support/VITHelper/config"
 [ -r "$CONF" ] || exit 0
 VIT_URL="$(sed -n 's/^url=//p' "$CONF")"
@@ -28,7 +28,12 @@ poll() { api -X POST "$VIT_URL/device/poll" --data-urlencode "id=$ID" --data-url
 answer() { api -X POST "$VIT_URL/device/answer" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "session=$1" --data-urlencode "action=$2" --data-urlencode "error=${3:-}" >/dev/null; }
 result() { api -X POST "$VIT_URL/device/result" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "session=$SID" "$@" >/dev/null; }
 
-R="$(poll)" || exit 0
+if ! R="$(poll)"; then
+  # the office doesn't know this computer (any more), e.g. it was set up with another office before: join again at the next check-in
+  CODE="$(curl -s --max-time 60 -o /dev/null -w '%{http_code}' -X POST "$VIT_URL/device/poll" --data-urlencode "id=$ID" --data-urlencode "key=$KEY")"
+  [ "$CODE" = 401 ] && mv -f "$STATE/device" "$STATE/device.old"
+  exit 0
+fi
 ASK="$(echo "$R" | jget ask.id)"
 if [ -n "$ASK" ]; then
   TICKET="$(echo "$R" | jget ask.ticket)"; REASON="$(echo "$R" | jget ask.reason)"; BY="$(echo "$R" | jget ask.by)"
