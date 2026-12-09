@@ -14,6 +14,7 @@ import readline from 'node:readline';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { agentAccess, toolsForLevel } from './access-levels.mjs';
+import { saveCatalog } from './tool-apps.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -177,7 +178,7 @@ export async function listTools(server, env, { timeoutMs = 25000, cwd = root } =
   const client = new Client({ name: 'vit-connect', version: '1.0.0' });
   let timer;
   try {
-    const run = (async () => { await client.connect(transport); const all = []; let cursor; do { const pg = await client.listTools(cursor ? { cursor } : undefined); all.push(...pg.tools); cursor = pg.nextCursor; } while (cursor); return all.map((t) => ({ name: t.name, readOnly: t.annotations?.readOnlyHint === true, destructive: t.annotations?.destructiveHint === true, description: (t.description || '').split('\n')[0].slice(0, 90) })); })();
+    const run = (async () => { await client.connect(transport); const all = []; let cursor; do { const pg = await client.listTools(cursor ? { cursor } : undefined); all.push(...pg.tools); cursor = pg.nextCursor; } while (cursor); return all.map((t) => ({ name: t.name, tokens: Math.round(JSON.stringify(t).length / 3), readOnly: t.annotations?.readOnlyHint === true, destructive: t.annotations?.destructiveHint === true, description: (t.description || '').split('\n')[0].slice(0, 90) })); })();
     return await Promise.race([run, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timed out')), timeoutMs); })]);
   } finally { clearTimeout(timer); try { await client.close(); } catch {} }
 }
@@ -192,6 +193,7 @@ async function toolsFlow(name, ctx) {
   console.log(`Asking ${name} for its tools…`);
   let tools;
   try { tools = await listTools(s, { ...ctx.env, ...ctx.updates }); } catch (e) { console.log(`Could not list its tools (${e.message}). Add the read-only names to allow for ${name} in config/extra-mcp-servers.json by hand.`); return false; }
+  try { saveCatalog(root, name, tools, s.url || [s.command, ...(s.args || [])].join(' ')); } catch { /* sizes are a nice-to-have */ }
   const safe = pickReadOnly(tools);
   console.log(`\n${tools.length} tool(s). Read-only ones are marked ✓ and suggested:`);
   for (const t of tools) console.log(`  ${safe.includes(t.name) ? '✓' : ' '} ${t.name}${t.description ? `  ${t.description}` : ''}`);

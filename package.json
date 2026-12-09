@@ -20,7 +20,8 @@
     "public-demo": "node scripts/build-public-demo.mjs",
     "approve-change": "node scripts/approve-change.mjs",
     "brain": "node scripts/brain.mjs",
-    "access": "node scripts/access-levels.mjs"
+    "access": "node scripts/access-levels.mjs",
+    "tool-apps": "node scripts/tool-apps.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.0",

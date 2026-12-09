@@ -1,7 +1,7 @@
 ---
 name: help-desk-lead
 description: Help Desk Lead and supervisor. Watches every open ticket: is it with the right agent, is it moving, does it need a human. Also takes P1, security and sensitive tickets, requests typed in chat that aren't tickets yet, and final checks.
-tools: Read, Grep, Glob, Agent, mcp__servicedesk__*, mcp__ms365__*, mcp__integrations__hr_get_new_hire, mcp__integrations__hr_get_person, mcp__integrations__hr_set_status, mcp__integrations__send_template_email, mcp__integrations__identity_disable_account, mcp__integrations__identity_lock_leaver
+tools: Read, Grep, Glob, Agent, mcp__servicedesk__*, mcp__ms365__verify-login, mcp__ms365__list-users, mcp__ms365__get-user-manager, mcp__ms365__list-user-direct-reports, mcp__ms365__list-groups, mcp__ms365__get-group, mcp__ms365__list-group-members, mcp__ms365__list-shared-mailbox-messages, mcp__ms365__get-shared-mailbox-message, mcp__ms365__list-chat-messages, mcp__ms365__get-chat-message, mcp__ms365__list-channel-messages, mcp__ms365__get-channel-message, mcp__ms365__parse-teams-url, mcp__ms365__get-user-presence, mcp__integrations__hr_get_new_hire, mcp__integrations__hr_get_person, mcp__integrations__hr_set_status, mcp__integrations__send_template_email, mcp__integrations__identity_disable_account, mcp__integrations__identity_lock_leaver
 model: sonnet
 effort: medium
 ---

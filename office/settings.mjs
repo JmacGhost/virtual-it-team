@@ -11,7 +11,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { readEnv, updateEnv, addServer, loadConnections, listTools, pickReadOnly } from '../scripts/connect.mjs';
-import { agentAccess, setAccess, toolsForLevel, LEVELS } from '../scripts/access-levels.mjs';
+import { agentAccess, setAccess, toolsForLevel, LEVELS, grants as levelGrants } from '../scripts/access-levels.mjs';
+import * as toolApps from '../scripts/tool-apps.mjs';
 import { PROVIDERS, providerConfig, parseAgent } from '../scripts/agent-runner.mjs';
 import { PROVIDERS as SSO, FIELD_LABELS, ROLES as SSO_ROLES, secretKey, cleanProvider, cleanRoleMap, hashPassword } from './auth.mjs';
 
@@ -72,6 +73,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     audit: p('data/settings-audit.jsonl'),
     state: p('data/settings-state.json'),
     customKeys: p('config/custom-keys.json'),
+    toolApps: p('config/tool-apps.json'),
   };
   const read = (f, d = '') => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : d);
   const readJson = (f) => JSON.parse(read(f, '{}'));
@@ -213,7 +215,15 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const info = keyInfo();
       const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
-      return { agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
+      const ta = toolApps.loadToolApps(root);
+      // every server the agents can use: the built-in ones and the ones you switched on, each with its tools, apps and sizes
+      const splittable = [...builtIn, ...Object.keys(extras).filter((n) => extras[n].enabled || ta.servers[n] || toolApps.loadCatalog(root, n).length)];
+      const fromLevels = levelGrants(extras);
+      const lines = Object.fromEntries(agents.map((a) => [a.name, [a.tools, ...(fromLevels[a.name] || [])].filter(Boolean).join(', ')]));
+      const BUILT_IN_NAMES = { ms365: 'Microsoft 365', servicedesk: 'Service desk (built in)', integrations: 'HR, Firstbase and identity (built in)', network: 'Network checks (built in)', security: 'Security checks (built in)' };
+      const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable, { lines }).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: BUILT_IN_NAMES[x.name] || extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled }));
+      const toolAppsView = { groups: Object.entries(ta.groups).map(([id, g]) => ({ id, name: g.name || id, agents: g.agents || [] })), servers: appServers };
+      return { toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
         devices: Object.values(readJson(p('data/devices.json')).devices || {}).map((d) => ({ name: d.name, user: d.user, platform: d.platform, last_seen: d.last_seen, version: d.helper_version })), teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
     },
 
@@ -289,6 +299,8 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       write(files.connections, JSON.stringify({ ...readJson(files.connections), roles: res.roles }, null, 2) + '\n');
       if (Object.keys(res.envUpdates).length) writeEnv(res.envUpdates);
       const r = done(by, 'mcp', `added the ${res.name} MCP server for ${(a.roles || []).join(', ')}${keys.length ? ` (keys: ${keys.map((k) => k.key).join(', ')})` : ''}`);
+      // look up its tools straight away, so Access can show its apps and sizes (a server that needs a sign-in first is listed later)
+      this.refreshToolCatalog(res.name).catch(() => {});
       return { ...r, name: res.name, note: 'Its agents get no tools until you choose them: Tools > ' + res.name + ' > Choose tools.' };
     },
 
@@ -299,6 +311,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       let found;
       try { found = await listTools(s, env(), { cwd: root }); }
       catch (e) { throw new Error(`${name} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key${s.auth && /oauth|sso/i.test(s.auth) ? '; it also needs a browser sign-in first' : ''}.`); }
+      try { toolApps.saveCatalog(root, name, found, s.url || [s.command, ...(s.args || [])].join(' ')); } catch { /* sizes are a nice-to-have */ }
       const now = s.access ? (s.tools || {}) : { viewer: s.allow || [] };
       const chosen = LEVELS.some((l) => now[l] === '*' || (now[l] || []).length);
       const safe = pickReadOnly(found);
@@ -320,6 +333,50 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       s.tools = out;
       write(files.extras, JSON.stringify(x, null, 2) + '\n');
       return done(by, 'mcp', `${name} tools: ${LEVELS.map((l) => `${l} ${out[l].length}`).join(', ')}`);
+    },
+
+    // ---- apps within a server, and the role groups that may use them (config/tool-apps.json) ----
+    saveToolGroup({ id, name, agents }, by) {
+      const cfg = toolApps.loadToolApps(root);
+      const gid = toolApps.setGroup(cfg, id, { name, agents }, agentNames());
+      write(files.toolApps, JSON.stringify(cfg, null, 2) + '\n');
+      return done(by, 'access', `role group ${cfg.groups[gid].name}: ${cfg.groups[gid].agents.join(', ') || 'nobody yet'}`);
+    },
+    removeToolGroup(id, by) {
+      const cfg = toolApps.loadToolApps(root);
+      const name = cfg.groups[id]?.name || id;
+      toolApps.removeGroup(cfg, id);
+      write(files.toolApps, JSON.stringify(cfg, null, 2) + '\n');
+      return done(by, 'access', `removed the role group ${name}`);
+    },
+    setToolGrant({ server, group, app, on }, by) {
+      const cfg = toolApps.loadToolApps(root);
+      const apps = toolApps.groupIntoApps(toolApps.loadCatalog(root, server));
+      if (!apps.length) throw new Error(`List ${server}'s tools first`);
+      toolApps.setGrant(cfg, server, group, app, !!on, apps.map((a) => a.id));
+      write(files.toolApps, JSON.stringify(cfg, null, 2) + '\n');
+      const appName = (apps.find((a) => a.id === app) || {}).name || app;
+      return done(by, 'access', `${cfg.groups[group].name} ${on ? 'may now use' : 'no longer uses'} ${appName} on ${server === 'ms365' ? 'Microsoft 365' : server}`);
+    },
+    setToolAppsManaged({ server, on }, by) {
+      const cfg = toolApps.loadToolApps(root);
+      if (on && !toolApps.loadCatalog(root, server).length) throw new Error(`List ${server}'s tools first`);
+      toolApps.setManaged(cfg, server, !!on);
+      write(files.toolApps, JSON.stringify(cfg, null, 2) + '\n');
+      return { ...done(by, 'access', `${on ? 'split' : 'stopped splitting'} ${server} into apps`),
+        note: on ? 'Agents now get only the apps you tick for their groups on this server.' : 'Agents get this server\'s tools from their role files and Access levels again.' };
+    },
+    // ask the server for its tools and remember their names and sizes
+    async refreshToolCatalog(server, by) {
+      const def = readJson(files.mcp).mcpServers?.[server] || readJson(files.extras).servers?.[server];
+      if (!def) throw new Error(`No MCP server called ${server}`);
+      let found;
+      try { found = await listTools(def, env(), { cwd: root, timeoutMs: 90000 }); }
+      catch (e) { throw new Error(`${server} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key.`); }
+      const tools = toolApps.saveCatalog(root, server, found, def.url || [def.command, ...(def.args || [])].join(' '));
+      // only a server already split into apps needs the agents reinstalled; for the rest this is just a look
+      if (toolApps.loadToolApps(root).servers[server]) return done(by, 'access', `listed ${tools.length} tools on ${server}`);
+      return { ok: true, detail: `listed ${tools.length} tools on ${server}` };
     },
 
     removeServer(name, by) {

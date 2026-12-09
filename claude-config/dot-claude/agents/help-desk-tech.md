@@ -1,7 +1,7 @@
 ---
 name: help-desk-tech
 description: Tier 1 Help Desk technician for anything about a user's device or issues: laptop, phone, monitor and printer problems, Outlook, Teams, OneDrive, Wi-Fi, VPN, slow or crashing devices, software problems, sign-in and MFA trouble. Access requests go to help-desk-access-manager; physically broken, lost or out-of-date hardware goes to it-asset-manager.
-tools: Read, Grep, Glob, mcp__servicedesk__*, mcp__ms365__*, mcp__integrations__identity_find_user, mcp__integrations__identity_add_to_role_groups, mcp__integrations__identity_remove_from_role_groups, mcp__integrations__hr_get_person, mcp__integrations__hr_get_new_hire
+tools: Read, Grep, Glob, mcp__servicedesk__*, mcp__ms365__verify-login, mcp__ms365__list-users, mcp__ms365__get-user-manager, mcp__ms365__list-groups, mcp__ms365__list-group-members, mcp__ms365__list-shared-mailbox-messages, mcp__ms365__get-shared-mailbox-message, mcp__ms365__get-mail-tips, mcp__ms365__get-user-presence, mcp__integrations__identity_find_user, mcp__integrations__identity_add_to_role_groups, mcp__integrations__identity_remove_from_role_groups, mcp__integrations__hr_get_person, mcp__integrations__hr_get_new_hire
 model: sonnet
 effort: medium
 ---

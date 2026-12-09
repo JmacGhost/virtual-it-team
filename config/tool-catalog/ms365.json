@@ -1,0 +1,768 @@
+{
+ "server": "ms365",
+ "from": "@softeria/ms-365-mcp-server@0.196.0 --org-mode --read-only",
+ "listed": "2026-12-09",
+ "note": "Tool names and their approximate size in tokens. Refresh in Settings > Access > Apps.",
+ "tools": [
+  {
+   "name": "verify-login",
+   "tokens": 94
+  },
+  {
+   "name": "list-accounts",
+   "tokens": 138
+  },
+  {
+   "name": "get-chat",
+   "tokens": 656
+  },
+  {
+   "name": "list-chat-members",
+   "tokens": 1333
+  },
+  {
+   "name": "list-chat-messages",
+   "tokens": 1271
+  },
+  {
+   "name": "get-chat-message",
+   "tokens": 710
+  },
+  {
+   "name": "list-chat-message-hosted-contents",
+   "tokens": 1367
+  },
+  {
+   "name": "list-pinned-chat-messages",
+   "tokens": 1103
+  },
+  {
+   "name": "get-presences-by-user-id",
+   "tokens": 353
+  },
+  {
+   "name": "copilot-retrieve",
+   "tokens": 1071
+  },
+  {
+   "name": "get-drive-item",
+   "tokens": 865
+  },
+  {
+   "name": "list-folder-files",
+   "tokens": 1217
+  },
+  {
+   "name": "get-drive-delta",
+   "tokens": 1599
+  },
+  {
+   "name": "get-drive-item-list-item",
+   "tokens": 706
+  },
+  {
+   "name": "list-drive-item-permissions",
+   "tokens": 1260
+  },
+  {
+   "name": "list-drive-item-thumbnails",
+   "tokens": 1331
+  },
+  {
+   "name": "list-drive-item-versions",
+   "tokens": 1277
+  },
+  {
+   "name": "list-excel-tables",
+   "tokens": 1246
+  },
+  {
+   "name": "get-excel-table",
+   "tokens": 841
+  },
+  {
+   "name": "list-excel-table-rows",
+   "tokens": 1318
+  },
+  {
+   "name": "list-excel-worksheets",
+   "tokens": 1191
+  },
+  {
+   "name": "get-excel-range",
+   "tokens": 576
+  },
+  {
+   "name": "get-excel-range-format",
+   "tokens": 985
+  },
+  {
+   "name": "get-excel-used-range",
+   "tokens": 667
+  },
+  {
+   "name": "get-drive-list",
+   "tokens": 630
+  },
+  {
+   "name": "list-drive-list-columns",
+   "tokens": 616
+  },
+  {
+   "name": "list-drive-list-items",
+   "tokens": 889
+  },
+  {
+   "name": "get-drive-root-item",
+   "tokens": 623
+  },
+  {
+   "name": "search-onedrive-files",
+   "tokens": 1250
+  },
+  {
+   "name": "list-groups",
+   "tokens": 1376
+  },
+  {
+   "name": "get-group",
+   "tokens": 791
+  },
+  {
+   "name": "get-group-calendar-view",
+   "tokens": 1327
+  },
+  {
+   "name": "list-group-conversations",
+   "tokens": 1140
+  },
+  {
+   "name": "list-group-events",
+   "tokens": 1161
+  },
+  {
+   "name": "list-group-members",
+   "tokens": 1267
+  },
+  {
+   "name": "list-group-owners",
+   "tokens": 1300
+  },
+  {
+   "name": "list-group-planner-plans",
+   "tokens": 1147
+  },
+  {
+   "name": "list-group-threads",
+   "tokens": 1126
+  },
+  {
+   "name": "get-current-user",
+   "tokens": 795
+  },
+  {
+   "name": "get-adhoc-call-transcript-content",
+   "tokens": 678
+  },
+  {
+   "name": "list-adhoc-call-transcripts",
+   "tokens": 677
+  },
+  {
+   "name": "list-my-calendar-permissions",
+   "tokens": 1235
+  },
+  {
+   "name": "get-schedule",
+   "tokens": 736
+  },
+  {
+   "name": "list-calendars",
+   "tokens": 1051
+  },
+  {
+   "name": "get-specific-calendar-view",
+   "tokens": 1713
+  },
+  {
+   "name": "list-specific-calendar-events",
+   "tokens": 1316
+  },
+  {
+   "name": "get-specific-calendar-event",
+   "tokens": 895
+  },
+  {
+   "name": "list-calendar-event-instances",
+   "tokens": 1612
+  },
+  {
+   "name": "get-calendar-view",
+   "tokens": 1621
+  },
+  {
+   "name": "list-calendar-view-delta",
+   "tokens": 878
+  },
+  {
+   "name": "list-chats",
+   "tokens": 844
+  },
+  {
+   "name": "list-contact-folders",
+   "tokens": 1180
+  },
+  {
+   "name": "list-contact-folder-child-folders",
+   "tokens": 1257
+  },
+  {
+   "name": "list-contact-folder-contacts",
+   "tokens": 1266
+  },
+  {
+   "name": "list-outlook-contacts",
+   "tokens": 1147
+  },
+  {
+   "name": "get-outlook-contact",
+   "tokens": 664
+  },
+  {
+   "name": "list-sensitivity-labels",
+   "tokens": 1107
+  },
+  {
+   "name": "get-sensitivity-label",
+   "tokens": 689
+  },
+  {
+   "name": "list-my-direct-reports",
+   "tokens": 1204
+  },
+  {
+   "name": "list-drives",
+   "tokens": 1026
+  },
+  {
+   "name": "list-calendar-events",
+   "tokens": 1332
+  },
+  {
+   "name": "get-calendar-event",
+   "tokens": 874
+  },
+  {
+   "name": "list-calendar-events-delta",
+   "tokens": 500
+  },
+  {
+   "name": "find-meeting-times",
+   "tokens": 2334
+  },
+  {
+   "name": "get-mail-tips",
+   "tokens": 700
+  },
+  {
+   "name": "list-focused-inbox-overrides",
+   "tokens": 1223
+  },
+  {
+   "name": "list-trending-insights",
+   "tokens": 1157
+  },
+  {
+   "name": "list-joined-teams",
+   "tokens": 289
+  },
+  {
+   "name": "get-mailbox-settings",
+   "tokens": 1016
+  },
+  {
+   "name": "list-mail-folders",
+   "tokens": 1198
+  },
+  {
+   "name": "list-mail-child-folders",
+   "tokens": 1226
+  },
+  {
+   "name": "list-mail-rules",
+   "tokens": 1209
+  },
+  {
+   "name": "list-mail-folder-messages",
+   "tokens": 1492
+  },
+  {
+   "name": "list-mail-folder-messages-delta",
+   "tokens": 1510
+  },
+  {
+   "name": "get-my-manager",
+   "tokens": 678
+  },
+  {
+   "name": "list-my-memberships",
+   "tokens": 1190
+  },
+  {
+   "name": "list-mail-messages",
+   "tokens": 1500
+  },
+  {
+   "name": "get-mail-message",
+   "tokens": 670
+  },
+  {
+   "name": "get-mail-message-mime",
+   "tokens": 702
+  },
+  {
+   "name": "list-mail-attachments",
+   "tokens": 1268
+  },
+  {
+   "name": "get-mail-attachment-content",
+   "tokens": 657
+  },
+  {
+   "name": "list-onenote-notebooks",
+   "tokens": 1022
+  },
+  {
+   "name": "list-onenote-notebook-sections",
+   "tokens": 1123
+  },
+  {
+   "name": "get-onenote-notebook-from-web-url",
+   "tokens": 480
+  },
+  {
+   "name": "list-onenote-pages",
+   "tokens": 1206
+  },
+  {
+   "name": "get-onenote-page-content",
+   "tokens": 431
+  },
+  {
+   "name": "list-onenote-section-groups",
+   "tokens": 1190
+  },
+  {
+   "name": "list-all-onenote-sections",
+   "tokens": 1077
+  },
+  {
+   "name": "list-onenote-section-pages",
+   "tokens": 1126
+  },
+  {
+   "name": "list-online-meetings",
+   "tokens": 1293
+  },
+  {
+   "name": "get-online-meeting",
+   "tokens": 881
+  },
+  {
+   "name": "list-meeting-attendance-reports",
+   "tokens": 1257
+  },
+  {
+   "name": "get-meeting-attendance-report",
+   "tokens": 829
+  },
+  {
+   "name": "list-meeting-attendance-records",
+   "tokens": 1340
+  },
+  {
+   "name": "list-meeting-recordings",
+   "tokens": 1318
+  },
+  {
+   "name": "get-meeting-recording",
+   "tokens": 831
+  },
+  {
+   "name": "get-meeting-recording-content",
+   "tokens": 580
+  },
+  {
+   "name": "list-meeting-transcripts",
+   "tokens": 1157
+  },
+  {
+   "name": "get-meeting-transcript",
+   "tokens": 833
+  },
+  {
+   "name": "get-meeting-transcript-content",
+   "tokens": 658
+  },
+  {
+   "name": "list-outlook-categories",
+   "tokens": 1146
+  },
+  {
+   "name": "list-supported-languages",
+   "tokens": 936
+  },
+  {
+   "name": "list-supported-time-zones",
+   "tokens": 1171
+  },
+  {
+   "name": "list-relevant-people",
+   "tokens": 1239
+  },
+  {
+   "name": "list-planner-tasks",
+   "tokens": 1070
+  },
+  {
+   "name": "get-my-presence",
+   "tokens": 628
+  },
+  {
+   "name": "list-my-associated-teams",
+   "tokens": 424
+  },
+  {
+   "name": "list-my-installed-teams-apps",
+   "tokens": 1156
+  },
+  {
+   "name": "list-todo-task-lists",
+   "tokens": 531
+  },
+  {
+   "name": "list-todo-tasks",
+   "tokens": 985
+  },
+  {
+   "name": "get-todo-task",
+   "tokens": 676
+  },
+  {
+   "name": "list-todo-checklist-items",
+   "tokens": 554
+  },
+  {
+   "name": "list-todo-linked-resources",
+   "tokens": 860
+  },
+  {
+   "name": "list-todo-task-lists-delta",
+   "tokens": 637
+  },
+  {
+   "name": "get-room",
+   "tokens": 818
+  },
+  {
+   "name": "get-room-list",
+   "tokens": 741
+  },
+  {
+   "name": "list-room-list-rooms",
+   "tokens": 1199
+  },
+  {
+   "name": "get-room-list-room",
+   "tokens": 770
+  },
+  {
+   "name": "list-rooms",
+   "tokens": 620
+  },
+  {
+   "name": "get-planner-bucket",
+   "tokens": 698
+  },
+  {
+   "name": "get-planner-plan",
+   "tokens": 639
+  },
+  {
+   "name": "list-plan-buckets",
+   "tokens": 1117
+  },
+  {
+   "name": "list-plan-tasks",
+   "tokens": 1160
+  },
+  {
+   "name": "get-planner-task",
+   "tokens": 692
+  },
+  {
+   "name": "get-planner-task-details",
+   "tokens": 691
+  },
+  {
+   "name": "search-query",
+   "tokens": 3150
+  },
+  {
+   "name": "search-sharepoint-sites",
+   "tokens": 1171
+  },
+  {
+   "name": "get-sharepoint-site",
+   "tokens": 646
+  },
+  {
+   "name": "get-sharepoint-site-by-path",
+   "tokens": 506
+  },
+  {
+   "name": "list-sharepoint-site-columns",
+   "tokens": 669
+  },
+  {
+   "name": "list-sharepoint-site-content-types",
+   "tokens": 862
+  },
+  {
+   "name": "list-sharepoint-site-drives",
+   "tokens": 1111
+  },
+  {
+   "name": "get-sharepoint-site-drive-by-id",
+   "tokens": 713
+  },
+  {
+   "name": "list-sharepoint-site-items",
+   "tokens": 1118
+  },
+  {
+   "name": "get-sharepoint-site-item",
+   "tokens": 719
+  },
+  {
+   "name": "list-sharepoint-site-lists",
+   "tokens": 1138
+  },
+  {
+   "name": "get-sharepoint-site-list",
+   "tokens": 694
+  },
+  {
+   "name": "list-sharepoint-list-columns",
+   "tokens": 1305
+  },
+  {
+   "name": "get-sharepoint-list-column",
+   "tokens": 866
+  },
+  {
+   "name": "list-sharepoint-list-content-types",
+   "tokens": 933
+  },
+  {
+   "name": "list-sharepoint-site-list-items",
+   "tokens": 979
+  },
+  {
+   "name": "get-sharepoint-site-list-item",
+   "tokens": 818
+  },
+  {
+   "name": "list-sharepoint-site-list-item-versions",
+   "tokens": 1316
+  },
+  {
+   "name": "get-sharepoint-site-list-item-version",
+   "tokens": 883
+  },
+  {
+   "name": "list-sharepoint-site-list-items-delta",
+   "tokens": 1200
+  },
+  {
+   "name": "list-sharepoint-site-onenote-notebooks",
+   "tokens": 1132
+  },
+  {
+   "name": "list-sharepoint-site-onenote-notebook-section-groups",
+   "tokens": 1211
+  },
+  {
+   "name": "list-sharepoint-site-onenote-notebook-sections",
+   "tokens": 1203
+  },
+  {
+   "name": "get-sharepoint-site-onenote-page-content",
+   "tokens": 517
+  },
+  {
+   "name": "list-sharepoint-site-onenote-child-section-groups",
+   "tokens": 1215
+  },
+  {
+   "name": "list-sharepoint-site-onenote-section-group-sections",
+   "tokens": 1217
+  },
+  {
+   "name": "list-sharepoint-site-onenote-section-pages",
+   "tokens": 1213
+  },
+  {
+   "name": "get-sharepoint-sites-delta",
+   "tokens": 1459
+  },
+  {
+   "name": "get-virtual-event-webinar",
+   "tokens": 744
+  },
+  {
+   "name": "list-webinar-sessions",
+   "tokens": 1287
+  },
+  {
+   "name": "list-subscriptions",
+   "tokens": 1252
+  },
+  {
+   "name": "get-subscription",
+   "tokens": 571
+  },
+  {
+   "name": "get-team",
+   "tokens": 619
+  },
+  {
+   "name": "list-team-channels",
+   "tokens": 1096
+  },
+  {
+   "name": "get-team-channel",
+   "tokens": 738
+  },
+  {
+   "name": "get-channel-files-folder",
+   "tokens": 807
+  },
+  {
+   "name": "list-channel-messages",
+   "tokens": 860
+  },
+  {
+   "name": "get-channel-message",
+   "tokens": 789
+  },
+  {
+   "name": "list-channel-message-hosted-contents",
+   "tokens": 1418
+  },
+  {
+   "name": "list-channel-message-replies",
+   "tokens": 717
+  },
+  {
+   "name": "list-channel-tabs",
+   "tokens": 1178
+  },
+  {
+   "name": "list-team-members",
+   "tokens": 1394
+  },
+  {
+   "name": "list-users",
+   "tokens": 1227
+  },
+  {
+   "name": "list-shared-calendar-events",
+   "tokens": 1236
+  },
+  {
+   "name": "get-shared-calendar-view",
+   "tokens": 1375
+  },
+  {
+   "name": "list-user-direct-reports",
+   "tokens": 1227
+  },
+  {
+   "name": "list-shared-mailbox-folders",
+   "tokens": 1163
+  },
+  {
+   "name": "list-shared-mailbox-child-folders",
+   "tokens": 1253
+  },
+  {
+   "name": "list-shared-mailbox-folder-messages",
+   "tokens": 1534
+  },
+  {
+   "name": "get-user-manager",
+   "tokens": 738
+  },
+  {
+   "name": "list-shared-mailbox-messages",
+   "tokens": 1479
+  },
+  {
+   "name": "get-shared-mailbox-message",
+   "tokens": 769
+  },
+  {
+   "name": "get-shared-mailbox-message-mime",
+   "tokens": 736
+  },
+  {
+   "name": "list-shared-mailbox-attachments",
+   "tokens": 1321
+  },
+  {
+   "name": "get-shared-mailbox-attachment-content",
+   "tokens": 761
+  },
+  {
+   "name": "get-user-presence",
+   "tokens": 675
+  },
+  {
+   "name": "get-my-profile",
+   "tokens": 741
+  },
+  {
+   "name": "list-planner-task-messages",
+   "tokens": 1288
+  },
+  {
+   "name": "list-custom-emojis",
+   "tokens": 738
+  },
+  {
+   "name": "search-files",
+   "tokens": 481
+  },
+  {
+   "name": "parse-teams-url",
+   "tokens": 191
+  },
+  {
+   "name": "read-mail-text",
+   "tokens": 982
+  },
+  {
+   "name": "download-bytes",
+   "tokens": 774
+  },
+  {
+   "name": "download-bytes-to-file",
+   "tokens": 840
+  },
+  {
+   "name": "get-download-url",
+   "tokens": 726
+  }
+ ]
+}

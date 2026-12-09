@@ -381,7 +381,7 @@ async function check() {
       const { full, tickets } = reviewDue(await sd.search({ limit: 1000 }), { ...last, fullEveryMs: limit('VIT_SUPERVISE_FULL_EVERY_HOURS', 24) * 3600e3 });
       if (tickets.length) {
         office('help-desk-lead', 'briefing', `Reviewing ${tickets.length} ${full ? 'open' : 'changed or waiting'} ticket(s)`);
-        const scope = full ? `This is the full review: check all ${tickets.length} open tickets.`
+        const scope = full ? `This is the full review: check all ${tickets.length} open tickets: ${tickets.map((t) => t.id).join(', ')}. You don't need to search for them.`
           : `Check only these tickets, which changed or have waited too long since your last review: ${tickets.map((t) => t.id).join(', ')}. Leave the other open tickets alone.`;
         enqueue({ ticket: 'supervision', run: async () => {
           const startedAt = Date.now();

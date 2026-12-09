@@ -3,10 +3,12 @@
 // - Okta + Google (VIT_IDENTITY_PROVIDER=okta): the Microsoft 365 read-only server is left out.
 // - Vendors' own MCP servers enabled in config/extra-mcp-servers.json are added, and only their
 //   tools for each agent's access level (viewer / editor / lead, or the old agents + allow list) are given to it.
+// - Servers split into apps (config/tool-apps.json): each agent gets only the tools of the apps its role groups may use.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentAccess, toolsForLevel } from './access-levels.mjs';
+import { loadToolApps, applyToTools, ADDABLE } from './tool-apps.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
@@ -49,4 +51,18 @@ for (const [agent, tools] of Object.entries(toolsFor)) {
   const f = `.claude/agents/${agent}.md`;
   if (fs.existsSync(f)) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^tools: (.*)$/m, (m, t) => `tools: ${t}, ${tools.join(', ')}`));
 }
+// apps within a server: replace each agent's tools on that server with the tools of the apps its groups may use
+const apps = loadToolApps(root);
+const present = new Set(Object.keys(mcp.mcpServers));
+const sized = {};
+for (const f of fs.readdirSync('.claude/agents').filter((x) => x.endsWith('.md'))) {
+  const agent = f.replace(/\.md$/, '');
+  const text = fs.readFileSync(`.claude/agents/${f}`, 'utf8');
+  const m = text.match(/^tools: (.*)$/m);
+  if (!m) continue;
+  const { line, changes } = applyToTools(m[1], agent, apps, { root, addable: ADDABLE, present });
+  if (line !== m[1]) fs.writeFileSync(`.claude/agents/${f}`, text.replace(/^tools: .*$/m, () => `tools: ${line}`));
+  for (const [server, c] of Object.entries(changes)) (sized[server] ||= []).push(`${agent} ${c.tools} tools (about ${c.tokens.toLocaleString()} tokens)`);
+}
+for (const [server, list] of Object.entries(sized)) console.log(`Apps on ${server}: ${list.join(', ')}`);
 console.log(`Installed .claude/ (agents, skills, settings) and .mcp.json for ${provider === 'okta' ? 'Okta + Google Workspace' : 'Microsoft 365'}`);
