@@ -47,6 +47,16 @@ function readRole(id) {
   const m = fs.readFileSync(f, 'utf8').match(/^description:\s*(.+)$/m);
   return m ? m[1].trim() : '';
 }
+// "Clear all" (chat, live feed and ticket board): the office shows only what is newer, on every device and after a restart. Nothing is deleted.
+const CLEARED = path.join(path.dirname(TICKETS), 'office-cleared.json');
+let clearedAt = (() => { try { return JSON.parse(fs.readFileSync(CLEARED, 'utf8')).at || null; } catch { return null; } })();
+function clearOffice() {
+  clearedAt = new Date().toISOString();
+  feed.length = 0;
+  fs.mkdirSync(path.dirname(CLEARED), { recursive: true });
+  fs.writeFileSync(CLEARED, JSON.stringify({ at: clearedAt }));
+  broadcast();
+}
 function tickets() {
   try {
     return JSON.parse(fs.readFileSync(TICKETS, 'utf8')).tickets.map(({ comments, ...t }) => ({ ...t, comment_count: comments.length }));
@@ -55,7 +65,7 @@ function tickets() {
   }
 }
 function state() {
-  return { company: team.company, departments: team.departments.map((d) => ({ id: d.id, name: d.name, color: d.color })), agents: [...agents.values()], feed: feed.slice(-100), tickets: tickets() };
+  return { company: team.company, departments: team.departments.map((d) => ({ id: d.id, name: d.name, color: d.color })), agents: [...agents.values()], feed: feed.slice(-100), cleared_at: clearedAt, tickets: tickets() };
 }
 function broadcast() {
   const data = `data: ${JSON.stringify(state())}\n\n`;
@@ -312,6 +322,11 @@ const server = http.createServer((req, res) => {
       }
     });
     return;
+  }
+  if (url.pathname === '/api/clear') {
+    if (req.method !== 'POST' || req.headers['x-vit-office'] !== '1') return res.writeHead(405).end(); // the header keeps other websites out
+    clearOffice();
+    return res.writeHead(204).end();
   }
   if (url.pathname === '/api/state') {
     res.writeHead(200, { 'content-type': 'application/json' });

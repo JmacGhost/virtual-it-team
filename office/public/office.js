@@ -22,6 +22,7 @@ function render() {
     }).join('')}</div></div>`).join('');
   $('#team').innerHTML = S.agents.filter((a) => !a.planned).map((a) =>
     `<li data-id="${esc(a.id)}"><i class="dot" style="background:${color(a.status)}"></i><div>${esc(a.emoji)} ${esc(a.name)}<small>${esc(a.status)}</small></div></li>`).join('');
+  if (!S.feed.length && S.cleared_at) $('#feed').innerHTML = '<li class="muted">Cleared. New activity shows here.</li>';
   if (S.feed.length)
     $('#feed').innerHTML = S.feed.slice().reverse().map((f) => {
       const a = S.agents.find((x) => x.id === f.agent);
@@ -48,9 +49,16 @@ function steps(t) {
   return `<div class="meta">Subtasks ${done}/${subs.length}</div><ol class="subs">${subs.map((x) =>
     `<li class="${['resolved', 'closed'].includes(x.status) ? 'ok' : x.status}">${esc(x.summary.replace(/^\[\d+\/\d+\] /, ''))} <span class="muted">· ${esc(x.assignee)}</span>${x.approval_needed ? ' ⚠' : ''}</li>`).join('')}</ol>`;
 }
+// "Clear all" hides what was on the board; a ticket (or one of its steps) that changes after that shows again
+let showCleared = false;
+const isCleared = (t) => !!S.cleared_at && t.updated_at <= S.cleared_at && !S.tickets.some((x) => x.parent === t.id && x.updated_at > S.cleared_at);
+$('#show-cleared').onclick = () => { showCleared = !showCleared; renderBoard(); };
 function renderBoard() {
+  const main = S.tickets.filter((t) => t.type !== 'subtask'), hidden = main.filter(isCleared).length;
+  $('#show-cleared').hidden = !hidden;
+  $('#show-cleared').textContent = showCleared ? 'Hide cleared tickets' : `Show cleared tickets (${hidden})`;
   $('#board-cols').innerHTML = COLS.map(([title, sts]) => {
-    const ts = S.tickets.filter((t) => t.type !== 'subtask' && sts.includes(t.status));
+    const ts = main.filter((t) => sts.includes(t.status) && (showCleared || !isCleared(t)));
     return `<div class="col"><h4>${title} ${ts.length}</h4>${ts.map((t) => `<div class="card ${esc(t.priority)}"><b>${esc(t.id)}</b> ${esc(t.summary)}
       <div class="meta">${esc(t.priority)} · ${esc(t.category)} · ${esc(t.status.replace(/_/g, ' '))} · ${esc(t.assignee)}</div>
       ${steps(t)}${t.approval_needed ? '<div class="flag">⚠ Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;

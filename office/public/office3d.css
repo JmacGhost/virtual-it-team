@@ -6,6 +6,8 @@ header{top:12px;left:12px;right:12px;display:flex;justify-content:space-between;
 .brand{display:flex;align-items:center;gap:8px}.logo{background:linear-gradient(135deg,#4cc3ff,#a78bfa);color:#0b1220;font-weight:800;border-radius:6px;padding:2px 6px;font-size:12px}
 .pill{font-size:12px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.08);color:var(--muted)}.pill.on{color:var(--done)}
 nav{display:flex;gap:6px}nav button,nav .btn,dialog button{background:rgba(255,255,255,.07);color:var(--text);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit;font-size:13px;text-decoration:none}
+header{gap:12px}header>*:first-child{flex:none;white-space:nowrap}nav{min-width:0;overflow-x:auto;scrollbar-width:none}nav button,nav .btn{flex:none;white-space:nowrap}
+@media (max-width:1700px){nav{gap:4px}nav button,nav .btn{padding:6px 7px;font-size:12px}}
 nav button:hover,nav .btn:hover{background:rgba(255,255,255,.14)}
 aside{top:68px;bottom:12px;width:270px;padding:12px;overflow:auto;z-index:4}#feedPanel{left:12px}#teamPanel{right:12px}
 h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
@@ -33,6 +35,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}.board-head{display:flex;gap:10px;ali
 .flag{color:var(--working);font-size:11px}
 .subs{margin:6px 0 0;padding-left:18px;font-size:11.5px}.subs li{margin:2px 0;color:var(--muted)}.subs li.ok{color:var(--done);text-decoration:line-through}.subs li.triaged,.subs li.in_progress{color:var(--working)}.subs li.waiting_on_user{color:var(--meeting)}.subs li.escalated{color:var(--problem)}
 @media (max-width:1100px){aside{display:none}}
+@media (max-width:700px){#company{display:none}}
 .tag .name.starter{background:rgba(236,72,153,.9);border-color:rgba(255,255,255,.35)}
 /* test chat */
 #chatBox{top:68px;left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 600px));min-width:300px;padding:10px;z-index:5;display:flex;flex-direction:column;gap:8px}

@@ -20,6 +20,7 @@
     <button id="btn-demo">▶ Onboarding demo</button>
     <button id="btn-demo-off">▶ Offboarding demo</button>
     <button id="btn-hall">📣 All hands</button>
+    <button id="btn-clear-all" title="Empties the IT Help test chat, the live feed and the ticket board, on every device. Nothing is deleted: the board can show cleared tickets again.">🧽 Clear all</button>
     <button id="btn-clear" title="Clear the speech bubbles over everyone's heads. New activity still shows.">🧹 Clear bubbles</button>
     <button id="btn-time">🌙 Night</button>
     <button id="btn-tour">🎥 Tour</button>
@@ -47,7 +48,7 @@
 </section>
 <div id="hint" class="glass">Drag to look around · Scroll to zoom · Click an agent</div>
 <dialog id="board">
-  <div class="board-head"><h2>📋 Ticket board</h2><span class="muted">Live from the service desk</span><button id="close-board" aria-label="Close">✕</button></div>
+  <div class="board-head"><h2>📋 Ticket board</h2><span class="muted">Live from the service desk</span><button id="show-cleared" class="btn" hidden></button><button id="close-board" aria-label="Close">✕</button></div>
   <div id="board-cols"></div>
 </dialog>
 <div id="loading">Building the office…</div>
