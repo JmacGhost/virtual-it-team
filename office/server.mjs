@@ -189,7 +189,7 @@ async function handleSettings(req, res, url) {
   if (req.method !== 'POST') return send(405, { error: 'POST only' });
   // only the Settings page itself: a custom header (no cross-site form can send it) and the same origin
   if (req.headers['x-vit-settings'] !== '1') return send(403, { error: 'missing x-vit-settings header' });
-  if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return send(403, { error: 'wrong origin' });
+  if (!sameOrigin(req)) return send(403, { error: 'wrong origin' });
   let body = '';
   for await (const c of req) { body += c; if (body.length > 256e3) return send(413, { error: 'too big' }); }
   const j = JSON.parse(body || '{}');
@@ -243,6 +243,14 @@ async function handleSettings(req, res, url) {
 }
 
 // ── Office sign-in (office/auth.mjs, set up in Settings > Sign-in)
+// Browsers send "Origin: null" on a form post when the page has Referrer-Policy: no-referrer (the Caddy front sets it).
+// Then the browser's own Sec-Fetch-Site says whether the post came from this site.
+function sameOrigin(req) {
+  const o = req.headers.origin;
+  if (!o) return true;
+  if (o === 'null') return [undefined, 'same-origin'].includes(req.headers['sec-fetch-site']);
+  try { return new URL(o).host === req.headers.host; } catch { return false; }
+}
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function loginPage(res, { next = '/', error = '' } = {}, code = 200) {
   const c = auth.config();
@@ -262,7 +270,7 @@ async function handleAuth(req, res, url) {
     if (url.pathname === '/auth/logout') return go('/login', auth.logout(req));
     if (url.pathname === '/auth/me') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(auth.user(req) || null)); }
     if (url.pathname === '/auth/local' && req.method === 'POST') {
-      if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return loginPage(res, { error: 'Wrong origin' }, 403);
+      if (!sameOrigin(req)) return loginPage(res, { error: 'Wrong origin' }, 403);
       let body = ''; for await (const c of req) { body += c; if (body.length > 8e3) return res.writeHead(413).end(); }
       const f = new URLSearchParams(body);
       const n = f.get('next') || '/';
