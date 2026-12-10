@@ -22,3 +22,4 @@ Then run `npm run install-config` and restart the listener.
 | network-engineer | network-wifi |
 | help-desk-access-manager | sso-app-setup |
 | incident-manager | major-incident |
+| people-tech | hr-idp-sync |

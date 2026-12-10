@@ -42,6 +42,7 @@ The team serves **end users** and is **Microsoft 365 first**, with **Okta + Goog
 | help-desk-tech | Help Desk | Live |
 | onboarding-coordinator | People & Onboarding | Live |
 | it-asset-manager | People & Onboarding | Live |
+| people-tech | People & Onboarding: HR-to-IdP sync (HiBob, BambooHR or any HR platform into Okta, Entra or Google): design, attribute mapping (`config/hr-idp-sync.json`), drift checks; IdP read-only, every change to senior IT | Live |
 | incident-manager | IT Operations: runs major incidents (P1 outages) and problem management: one parent ticket, specialists engaged, a human in charge, updates every 30 minutes, post-incident review. Coordinates, never changes systems | Live |
 
 ## Project layout
