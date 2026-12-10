@@ -85,6 +85,9 @@ test('leaver: lock + device return run in parallel, then offboarding COMPLETE', 
   const { sd, hr, wf, fb, m365 } = company();
   const p = hr.markLeaving('Jordan Blake', { last_day: '2026-12-04' });
   assert.equal(hr.listLeavers().length, 1);
+  const everyone = hr.listPeople();
+  assert.ok(everyone.some((x) => x.key === p.key && x.status === 'leaving'));
+  assert.ok(everyone.every((x) => !('personal_email' in x) && !('address' in x)));
   let r = await wf.start({ workflow: 'offboarding', person: { key: p.key, name: p.name, last_day: p.last_day } });
   assert.equal(r.ticket.summary, 'Leaver offboarding: Jordan Blake (last day 2026-12-04)');
   assert.equal(r.steps.length, 6);

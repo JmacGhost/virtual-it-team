@@ -31,7 +31,7 @@ The default is in `config/hr-idp-sync.json` under `attributes`. The rules:
 
 ## Health check (run when asked, or when a sync ticket comes in)
 1. `integrations_status`: which HR and IdP are live or simulated. Say so in the report.
-2. For each upcoming starter (`hr_list_new_hires`) and each leaver (`hr_list_leavers`), and any person named on the ticket (`hr_get_person`), look them up in the IdP (`identity_find_user`).
+2. List everyone in HR (`hr_list_people`), plus upcoming starters (`hr_list_new_hires`) and leavers (`hr_list_leavers`). Look each one up in the IdP (`identity_find_user`) and compare department, title, manager and status. Check that every department has a group mapping and every manager is in HR.
 3. Report each finding as one line: HR key, what's wrong, the cause, the fix, who does it.
    - Starter within `create_days_before_start` with no account: sync not running or a required HR field missing.
    - Leaver past their last day still active: hand to `onboarding-coordinator` on their offboarding ticket, and tell `security-engineer` if it's a pattern.
