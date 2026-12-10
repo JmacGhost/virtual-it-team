@@ -61,7 +61,7 @@ the key and model before you save. One engine runs the whole team; a saved chang
   - Claude: choose **Claude subscription token** (run `claude setup-token` and paste it; it uses your Pro or Max plan)
     or **Anthropic API key** (pay per use, from console.anthropic.com). Use one, not both: if both are saved, the API key is used.
   - Other engines: their API key (you can also paste it on the AI engine page).
-- **Quick add:** one click for Microsoft Entra, Intune, Jamf Pro, Azure, Jira Service Management, Okta, CrowdStrike and Freshdesk.
+- **Quick add:** one click for Microsoft Entra, Intune, Jamf Pro, Azure, Jira Service Management, Okta, CrowdStrike, Jamf Protect and Freshdesk.
 - **One panel per MCP server** you switch on or add (step 4), with a box for each key it needs. Your own server's keys are
   the names you list when you add it under Tools.
 

@@ -88,6 +88,11 @@ export const QUICK_SERVERS = {
     about: 'CrowdStrike\'s official Falcon MCP server, read-only (detections, incidents, hosts, threat intel), for the Security role. Running commands on hosts is left out. In Falcon > Support and resources > API clients and keys, make a client with Read scopes only. Keys: client ID, secret and your API base URL (for example https://api.crowdstrike.com or https://api.eu-1.crowdstrike.com). Needs uv (uvx).',
     command: 'uvx falcon-mcp --read-only --exclude-tools falcon_execute_rtr_read_only_command', roles: ['security'],
     keys: [{ key: 'FALCON_CLIENT_ID' }, { key: 'FALCON_CLIENT_SECRET' }, { key: 'FALCON_BASE_URL' }] },
+  'jamf-protect': { name: 'jamf-protect', vendor: 'Jamf Protect', docs: 'https://github.com/Jamf-Concepts/mcp-hub',
+    about: 'Jamf\'s open-source MCP Hub (Jamf Concepts, beta), with only its Jamf Protect tools switched on: alerts, enrolled computers and analytics, for the Security role. Its Jamf Pro tools (which can lock or wipe devices) are left off. In Jamf Protect > Administrative > API Clients, make a client with read-only access. Keys: your Protect URL (yourorg.protect.jamfcloud.com), client ID and password. Needs uv (uvx).',
+    // pinned to a reviewed commit: it isn't published as a package, and a beta can change
+    command: 'uvx --from git+https://github.com/Jamf-Concepts/mcp-hub@eb041c64517739f01db31d00acee2f92b71da30e jamf-mcp --products protect', roles: ['security'],
+    keys: [{ key: 'JAMF_PROTECT_URL' }, { key: 'JAMF_PROTECT_CLIENT_ID' }, { key: 'JAMF_PROTECT_PASSWORD' }] },
   freshdesk: { name: 'freshdesk', vendor: 'Freshdesk', docs: 'https://github.com/effytech/freshdesk_mcp',
     about: 'A community Freshdesk MCP server (effytech, not made by Freshworks), for the Help Desk role. Keys: your Freshdesk API key (Profile settings) and domain (yourcompany.freshdesk.com). Needs uv (uvx).',
     command: 'uvx freshdesk-mcp', roles: ['helpdesk'], keys: [{ key: 'FRESHDESK_API_KEY' }, { key: 'FRESHDESK_DOMAIN' }] },
