@@ -52,11 +52,8 @@
     const a = S.ai;
     const aiBad = a.provider === 'claude' ? !a.claudeSignedIn : !!a.problem; // your own server may need no key
     $('meta-ai').textContent = aiBad ? '!' : '';
-    // count only what the Keys page shows: the one AI key for the engine, plus server and your own keys
-    const aiShown = S.ai.provider !== 'claude' ? 'VIT_AI_API_KEY' : null;
-    const shown = S.keys.filter((k) => k.group !== 'ai' || (aiShown ? k.key === aiShown : ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'].includes(k.key)));
-    const claudeBoth = !aiShown ? shown.filter((k) => k.group === 'ai') : [];
-    const list = claudeBoth.length ? [...shown.filter((k) => k.group !== 'ai'), { set: claudeBoth.some((k) => k.set) }] : shown;
+    // count only what the Keys page shows: keys for the MCP servers that are on, and your own (AI sign-in is on AI engine)
+    const list = S.keys.filter((k) => k.group !== 'ai');
     const unset = list.filter((k) => !k.set).length;
     $('meta-keys').textContent = '';
     $('mcpMeta').innerHTML = `${on.length} of ${vendor.length} on${missing.length ? `<br>${missing.length} missing a key` : ''}`;
@@ -64,7 +61,7 @@
     // setup checklist: each step goes green once it is set up properly (Roles and Team rules are optional)
     const r = (k) => (S.rules.find((x) => x.key === k) || {}).value || '';
     const aiKeySet = a.provider === 'claude' ? a.claudeSignedIn : !a.problem;
-    const keysOk = aiKeySet && S.keys.filter((k) => k.group === 'server').every((k) => k.set);
+    const keysOk = aiKeySet && list.filter((k) => k.group === 'server').every((k) => k.set);
     const ok = {
       ai: !aiBad, keys: keysOk,
       guards: !!r('VIT_COMPANY_DOMAIN') && r('VIT_COMPANY_DOMAIN') !== 'yourcompany.com' && !!r('SENIOR_IT_EMAIL'),
@@ -304,47 +301,21 @@
       ? dot(a.claudeSignedIn, 'Claude is signed in on the server', 'Not signed in yet: paste a Claude token or API key below')
       : a.problem ? dot(false, '', esc(a.problem)) : dot(true, a.keySet ? 'Ready: the API key is set' : 'Ready: no API key needed', '');
   }
-  const KEY_GROUPS = [
-    ['ai', 'AI sign-in', ''],
-    ['server', '', ''],
-    ['custom', 'Your keys', 'Keys you added yourself. Use one in an MCP server as ${KEY_NAME}.'],
-  ];
-  let aiMode = null;
+  // The Keys page starts empty: a panel appears for each MCP server you switch on or add (under Tools) and for keys
+  // you add yourself. The AI's own sign-in is on the AI engine page.
   function renderKeys() {
     const row = (k) => `<tr><td><span class="k">${esc(k.key)}</span>${k.for ? `<div class="sub">${esc(k.for)}</div>` : ''}${k.help ? `<div class="sub" title="${esc(k.help)}">${esc(k.help.length > 140 ? k.help.slice(0, 137) + '…' : k.help)}</div>` : ''}</td><td>${k.set ? tag('ok', 'Set') : tag('warn', 'Not set')}</td>
       <td><input type="password" autocomplete="off" data-keyval="${esc(k.key)}" placeholder="Paste a new value" aria-label="New value for ${esc(k.key)}"></td>
       <td class="end"><button class="btn" data-key="${esc(k.key)}">Save key</button>${k.group === 'custom' ? ` <button class="btn danger" data-keyremove="${esc(k.key)}">Remove</button>` : ''}</td></tr>`;
-    // AI sign-in: only the one key the chosen AI engine needs (Claude: subscription token or API key)
-    const byKey = (k) => S.keys.find((x) => x.key === k) || { key: k, set: false, group: 'ai' };
-    const claude = S.ai.provider === 'claude';
-    if (claude && !aiMode) aiMode = byKey('CLAUDE_CODE_OAUTH_TOKEN').set ? 'token' : byKey('ANTHROPIC_API_KEY').set ? 'api' : 'token';
-    const aiKey = !claude ? 'VIT_AI_API_KEY' : aiMode === 'api' ? 'ANTHROPIC_API_KEY' : 'CLAUDE_CODE_OAUTH_TOKEN';
-    const aiAbout = !claude ? `Your ${nice(S.ai.provider)} API key. Change the engine under AI engine.`
-      : aiMode === 'api' ? 'An Anthropic API key from console.anthropic.com: billed per use.' : 'A token from your Claude Pro or Max subscription: run claude setup-token and paste what it prints.';
-    const other = claude && aiMode === 'token' && byKey('ANTHROPIC_API_KEY').set ? ' Note: an Anthropic API key is also saved, and Claude uses that one first. To stop that, switch to Anthropic API key above and press Save key with the box empty to clear it.' : '';
-    const aiPick = claude ? `<div class="body" style="padding-bottom:0"><label class="f" for="aiMode">How the agents sign in to Claude</label><select id="aiMode"><option value="token"${aiMode === 'token' ? ' selected' : ''}>Claude subscription token</option><option value="api"${aiMode === 'api' ? ' selected' : ''}>Anthropic API key</option></select></div>` : '';
-    $('keyGroups').innerHTML = KEY_GROUPS.map(([g, title, about]) => {
-      // one panel per MCP server you added, made when you add it
-      if (g === 'server') {
-        const keys = S.keys.filter((k) => k.group === 'server');
-        return [...new Set(keys.map((k) => k.for))].sort().map((srv) => {
-          const mine = keys.filter((k) => k.for === srv);
-          return `<div class="panel"><h3>${esc(srv)} <span class="sub" style="font-weight:400">MCP server, ${mine.filter((k) => k.set).length} of ${mine.length} set</span></h3>
-            <div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${mine.map((k) => row({ ...k, for: '', help: '' })).join('')}</tbody></table></div></div>`;
-        }).join('');
-      }
-      const list = g === 'ai' ? [{ ...byKey(aiKey), for: '', help: '' }] : S.keys.filter((k) => (k.group || 'custom') === g);
-      if (g === 'ai') return `<div class="panel"><h3>${esc(title)} <span class="grow"></span>${list[0].set ? tag('ok', 'Set') : tag('warn', 'Not set')}</h3>${aiPick}
-        <div class="body"><p class="note">${esc(aiAbout + other)}</p></div>
-        <div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${row(list[0])}</tbody></table></div></div>`;
-      if (!list.length && g !== 'custom') return '';
-      const set = list.filter((k) => k.set).length;
-      const rows = list.map(row).join('');
-      return `<div class="panel"><h3>${esc(title)} <span class="sub" style="font-weight:400">${set} of ${list.length} set</span></h3>
-        <div class="body"><p class="note">${esc(about)}</p></div>
-        ${list.length ? `<div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${rows}</tbody></table></div>`
-          : '<div class="body"><p class="note">None yet. Add one below.</p></div>'}</div>`;
-    }).join('');
+    const table = (rows) => `<div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    const server = S.keys.filter((k) => k.group === 'server'), mine = S.keys.filter((k) => k.group === 'custom');
+    const panels = [...new Set(server.map((k) => k.for))].sort().map((srv) => {
+      const keys = server.filter((k) => k.for === srv);
+      return `<div class="panel"><h3>${esc(srv)} <span class="sub" style="font-weight:400">MCP server, ${keys.filter((k) => k.set).length} of ${keys.length} set</span></h3>${table(keys.map((k) => row({ ...k, for: '', help: '' })).join(''))}</div>`;
+    });
+    if (mine.length) panels.push(`<div class="panel"><h3>Your keys <span class="sub" style="font-weight:400">${mine.filter((k) => k.set).length} of ${mine.length} set</span></h3>
+      <div class="body"><p class="note">Keys you added yourself. Use one in an MCP server as \${KEY_NAME}.</p></div>${table(mine.map(row).join(''))}</div>`);
+    $('keyGroups').innerHTML = panels.join('') || '<div class="panel"><div class="body"><p class="note">No keys yet. Switch on or add an MCP server under Tools and the keys it needs show up here, or add one of your own below. The AI\'s sign-in is on the AI engine page.</p></div></div>';
   }
 
   // ── Sign-in: provider cards (like an identity provider page), one editor at a time, and groups → roles
@@ -565,7 +536,6 @@
     input.value = '';
     if (j) { restartWhy.add(`${b.dataset.key} replaced`); showRestart(); }
   });
-  $('keyGroups').addEventListener('change', (e) => { if (e.target.id === 'aiMode') { aiMode = e.target.value; renderKeys(); } });
   $('addKey').addEventListener('click', async () => {
     const j = await post('key-add', { key: $('newKeyName').value, note: $('newKeyNote').value, value: $('newKeyVal').value });
     $('newKeyVal').value = '';

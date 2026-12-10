@@ -56,7 +56,8 @@ model list follow the provider you pick. Optionally set a cheaper model for Tria
 the key and model before you save. One engine runs the whole team; a saved change applies to the next job, no restart.
 
 ### 2. Keys
-- **AI sign-in:** one box, for the engine you picked.
+- The page starts empty. **AI sign-in** is on the AI engine page (step 1).
+- **AI sign-in (AI engine page):** one box, for the engine you picked.
   - Claude: choose **Claude subscription token** (run `claude setup-token` and paste it; it uses your Pro or Max plan)
     or **Anthropic API key** (pay per use, from console.anthropic.com). Use one, not both: if both are saved, the API key is used.
   - Other engines: their API key (you can also paste it on the AI engine page).

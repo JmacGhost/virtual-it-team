@@ -162,16 +162,19 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     return i < 0 ? '' : out.join(' ').slice(0, 400);
   }
   // the Keys page lists only what you need: the AI sign-in, the keys your own MCP servers use, and keys you added
-  function serverKeys() {
-    const use = {};
-    for (const [name, s] of Object.entries(readJson(files.extras).servers || {}))
+  // keys the MCP servers need. onlyOn (what the Keys page shows): servers that are switched on, or whose key is
+  // already saved, so the page starts empty and fills as you switch servers on or add them under Tools.
+  function serverKeys(onlyOn = false) {
+    const use = {}, e = onlyOn ? env() : {};
+    const keysOf = (s) => [...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''].flatMap((v) => [...String(v).matchAll(/\$\{([A-Z0-9_]+)/g)].map((m) => m[1]));
+    for (const [name, s] of Object.entries(readJson(files.extras).servers || {}).filter(([, x]) => !onlyOn || x.enabled || keysOf(x).some((k) => e[k])))
       for (const v of [...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || ''])
         for (const m of String(v).matchAll(/\$\{([A-Z0-9_]+)/g)) (use[m[1]] ||= new Set()).add(s.vendor || name);
     if (readJson(files.extras).servers?.remote?.enabled) (use.VIT_DEVICE_ENROL_TOKEN ||= new Set()).add('Remote support (MDM enrolment token)');
     return use;
   }
-  function keyNames() {
-    const names = new Set([...AI_SECRET, ...Object.keys(serverKeys()), ...Object.keys(customKeys())]);
+  function keyNames(onlyOn = false) {
+    const names = new Set([...AI_SECRET, ...Object.keys(serverKeys(onlyOn)), ...Object.keys(customKeys())]);
     for (const n of NEVER) names.delete(n);
     return [...names].sort();
   }
@@ -213,7 +216,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       try { providerConfig(e); } catch (err) { aiProblem = err.message; }
       const ai = { provider: e.VIT_AI_PROVIDER || 'claude', model: e.VIT_AI_MODEL || '', modelFast: e.VIT_AI_MODEL_FAST || '', baseUrl: e.VIT_AI_BASE_URL || '', keySet: !!e.VIT_AI_API_KEY, claudeSignedIn: !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1'), claudeMode: !e.CLAUDE_CODE_OAUTH_TOKEN && e.ANTHROPIC_API_KEY ? 'api' : 'token', claudeTokenSet: !!e.CLAUDE_CODE_OAUTH_TOKEN, claudeApiKeySet: !!e.ANTHROPIC_API_KEY, providers: ['claude', ...Object.keys(PROVIDERS)], names: { claude: 'Claude (Claude Code)', ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, x]) => [id, x.name])) }, problem: aiProblem };
       const info = keyInfo();
-      const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
+      const keys = keyNames(true).map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
       const ta = toolApps.loadToolApps(root);
       // every server the agents can use: the built-in ones and the ones you switched on, each with its tools, apps and sizes
