@@ -63,6 +63,7 @@ const AI_SECRET = new Set(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'VIT_
 // Connections built into the team's own servers: switched on by a value in .env, then their keys show on the Keys page.
 const BUILT_IN_KEYS = {
   jamf: { vendor: 'Jamf Pro (built in)', on: { JAMF_MODE: 'live' }, keys: ['JAMF_URL', 'JAMF_CLIENT_ID', 'JAMF_CLIENT_SECRET'] },
+  firstbase: { vendor: 'Firstbase (built in)', on: { FIRSTBASE_MODE: 'live' }, keys: ['FIRSTBASE_API_KEY'] },
   intune: { vendor: 'Microsoft Intune (built in)', on: { INTUNE_MODE: 'live' }, keys: ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'] },
 };
 
@@ -88,6 +89,8 @@ export const QUICK_SERVERS = {
     about: 'CrowdStrike\'s official Falcon MCP server, read-only (detections, incidents, hosts, threat intel), for the Security role. Running commands on hosts is left out. In Falcon > Support and resources > API clients and keys, make a client with Read scopes only. Keys: client ID, secret and your API base URL (for example https://api.crowdstrike.com or https://api.eu-1.crowdstrike.com). Needs uv (uvx).',
     command: 'uvx falcon-mcp --read-only --exclude-tools falcon_execute_rtr_read_only_command', roles: ['security'],
     keys: [{ key: 'FALCON_CLIENT_ID' }, { key: 'FALCON_CLIENT_SECRET' }, { key: 'FALCON_BASE_URL' }] },
+  firstbase: { builtInKeys: 'firstbase', vendor: 'Firstbase',
+    about: 'The built-in Firstbase connection for People & Onboarding: register new starters and leavers and track their equipment orders. Agents never place, change or cancel orders. Key: an API key from Firstbase > Settings > API. Until it is set, Firstbase stays simulated.' },
   'microsoft-defender': { vendor: 'Microsoft Defender (via Sentinel)', docs: 'https://learn.microsoft.com/azure/sentinel/datalake/sentinel-mcp-tools-overview',
     about: 'Microsoft\'s hosted Sentinel MCP servers: triage (Defender XDR and Defender for Endpoint alerts and incidents) and data exploration, for the Security role. Needs Defender XDR or Defender for Endpoint with Microsoft Sentinel in the Defender portal (most tools need the Sentinel data lake), and the Security Reader role. Sign in once with Entra: start claude and run /mcp. Choose read-only tools under Tools.',
     servers: [['defender-triage', 'Microsoft Defender triage (Sentinel)', 'https://sentinel.microsoft.com/mcp/triage'], ['sentinel-data', 'Microsoft Sentinel data exploration', 'https://sentinel.microsoft.com/mcp/data-exploration']], roles: ['security'] },

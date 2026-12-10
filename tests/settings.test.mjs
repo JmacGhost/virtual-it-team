@@ -170,7 +170,7 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.equal(v.removable, true);
   assert.deepEqual(v.keys, [{ key: 'TESTDESK_API_KEY', set: true }]);
   s.removeServer('test-desk', 'admin');
-  assert.deepEqual(s.view().quick.map((q) => q.id), ['microsoft', 'intune', 'jamf', 'azure', 'jsm', 'okta', 'crowdstrike', 'microsoft-defender', 'jamf-protect', 'google-apps', 'google-cloud', 'freshdesk'], 'Keys offers one-click servers');
+  assert.deepEqual(s.view().quick.map((q) => q.id), ['microsoft', 'intune', 'jamf', 'azure', 'jsm', 'okta', 'crowdstrike', 'firstbase', 'microsoft-defender', 'jamf-protect', 'google-apps', 'google-cloud', 'freshdesk'], 'Keys offers one-click servers');
   s.addQuickServer('intune', 'admin');
   assert.equal(env().INTUNE_MODE, 'live');
   assert.notEqual(env().M365_MODE, 'live', 'only Intune goes live');
@@ -178,6 +178,9 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   s.addQuickServer('microsoft', 'admin');
   assert.equal(extras().microsoft.enabled, true);
   assert.ok(s.view().keys.some((k) => k.key === 'MS_CLIENT_SECRET'));
+  s.addQuickServer('firstbase', 'admin');
+  assert.equal(env().FIRSTBASE_MODE, 'live');
+  assert.ok(s.view().keys.some((k) => k.key === 'FIRSTBASE_API_KEY'));
   s.addQuickServer('jamf', 'admin');
   assert.equal(env().JAMF_MODE, 'live');
   assert.deepEqual(s.view().keys.filter((k) => k.for === 'Jamf Pro (built in)').map((k) => k.key), ['JAMF_CLIENT_ID', 'JAMF_CLIENT_SECRET', 'JAMF_URL']);
