@@ -22,7 +22,7 @@ const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const tempPassword = () => `${crypto.randomBytes(9).toString('base64').replace(/[+/=]/g, '')}!a7`;
 
 export function createSso({ env = {}, dataDir, configDir, sd, idp, apps = null, fetchImpl = fetch }) {
-  const provider = env.VIT_IDENTITY_PROVIDER === 'okta' ? 'okta' : 'microsoft';
+  const provider = String(env.VIT_IDENTITY_PROVIDER || '').toLowerCase().startsWith('okta') ? 'okta' : 'microsoft';
   const live = provider === 'okta' ? !!(env.OKTA_MODE === 'live' && env.OKTA_ORG_URL && env.OKTA_API_TOKEN) : !!(env.M365_MODE === 'live' && env.AZURE_TENANT_ID && env.AZURE_CLIENT_ID && env.AZURE_CLIENT_SECRET);
   const allowed = env.VIT_ALLOW_SSO_SETUP === 'true';
   const domain = env.VIT_COMPANY_DOMAIN || 'contoso.com';

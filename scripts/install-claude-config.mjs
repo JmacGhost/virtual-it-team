@@ -65,4 +65,4 @@ for (const f of fs.readdirSync('.claude/agents').filter((x) => x.endsWith('.md')
   for (const [server, c] of Object.entries(changes)) (sized[server] ||= []).push(`${agent} ${c.tools} tools (about ${c.tokens.toLocaleString()} tokens)`);
 }
 for (const [server, list] of Object.entries(sized)) console.log(`Apps on ${server}: ${list.join(', ')}`);
-console.log(`Installed .claude/ (agents, skills, settings) and .mcp.json for ${provider === 'okta' ? 'Okta + Google Workspace' : 'Microsoft 365'}`);
+console.log(`Installed .claude/ (agents, skills, settings) and .mcp.json for ${provider === 'okta' ? 'Okta + Google Workspace' : provider === 'okta-microsoft' ? 'Okta + Microsoft 365' : 'Microsoft 365'}`);

@@ -50,7 +50,9 @@ export function loadConnections(dir = root) {
     extras: JSON.parse(fs.readFileSync(path.join(dir, 'config/extra-mcp-servers.json'), 'utf8')),
   };
 }
-const applies = (c, env) => !c.when || Object.entries(c.when).every(([k, v]) => (env[k] || (k === 'VIT_IDENTITY_PROVIDER' ? 'microsoft' : '')).toLowerCase() === v);
+const setupOf = (env) => (env.VIT_IDENTITY_PROVIDER || 'microsoft').toLowerCase();
+// okta-microsoft (Okta + Microsoft 365) needs both the Okta and the Microsoft connections, but not Google.
+const applies = (c, env) => !c.when || Object.entries(c.when).every(([k, v]) => (k === 'VIT_IDENTITY_PROVIDER' ? setupOf(env) === v || (setupOf(env) === 'okta-microsoft' && c.id !== 'google') : (env[k] || '').toLowerCase() === v));
 const filled = (s) => !!s && (s.url ? !String(s.url).startsWith('REPLACE') : !!s.command && s.command !== 'REPLACE' && !(s.args || []).some((a) => String(a).startsWith('REPLACE')));
 export function connStatus(c, env, extras) {
   if (!applies(c, env)) return 'not used';
