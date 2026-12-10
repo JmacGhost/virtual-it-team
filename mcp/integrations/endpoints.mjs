@@ -4,7 +4,7 @@
 // (checked against the MacAdmins SOFA feed). It never changes a device or a policy; findings become a
 // project ticket with a checklist for a person.
 //
-// Intune live: M365_MODE=live + the Entra app (DeviceManagementConfiguration.Read.All,
+// Intune live: INTUNE_MODE=live (only Intune) or M365_MODE=live (all of Microsoft 365) + the Entra app (DeviceManagementConfiguration.Read.All,
 //   DeviceManagementManagedDevices.Read.All, DeviceManagementServiceConfig.Read.All, ServiceMessage.Read.All).
 // Jamf live: JAMF_MODE=live + JAMF_URL + JAMF_CLIENT_ID + JAMF_CLIENT_SECRET (an API client with read privileges).
 // Neither live: a simulated Windows + Mac fleet (data/mock/endpoints.json).
@@ -20,7 +20,7 @@ const osFamily = (os = '') => (/mac|os x/i.test(os) ? 'macOS' : /windows/i.test(
 const TOOL = { intune: 'Intune', jamf: 'Jamf Pro' };
 
 export function createEndpoints({ env = {}, dataDir, configDir, fetchImpl = fetch }) {
-  const intuneLive = !!(env.M365_MODE === 'live' && env.AZURE_TENANT_ID && env.AZURE_CLIENT_ID && env.AZURE_CLIENT_SECRET && env.VIT_IDENTITY_PROVIDER !== 'okta');
+  const intuneLive = !!((env.INTUNE_MODE === 'live' || env.M365_MODE === 'live') && env.AZURE_TENANT_ID && env.AZURE_CLIENT_ID && env.AZURE_CLIENT_SECRET && env.VIT_IDENTITY_PROVIDER !== 'okta');
   const jamfLive = !!(env.JAMF_MODE === 'live' && env.JAMF_URL && env.JAMF_CLIENT_ID && env.JAMF_CLIENT_SECRET);
   const live = intuneLive || jamfLive;
   const baseline = () => ({ stale_after_days: 14, unused_after_days: 30, review_policies_older_than_days: 365, minimum_os: {}, certificate_warning_days: 30, ...readJson(path.join(configDir, 'endpoint-baseline.json'), {}) });

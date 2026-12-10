@@ -63,9 +63,14 @@ const AI_SECRET = new Set(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'VIT_
 // Connections built into the team's own servers: switched on by a value in .env, then their keys show on the Keys page.
 const BUILT_IN_KEYS = {
   jamf: { vendor: 'Jamf Pro (built in)', on: { JAMF_MODE: 'live' }, keys: ['JAMF_URL', 'JAMF_CLIENT_ID', 'JAMF_CLIENT_SECRET'] },
+  intune: { vendor: 'Microsoft Intune (built in)', on: { INTUNE_MODE: 'live' }, keys: ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'] },
 };
 
 export const QUICK_SERVERS = {
+  microsoft: { builtIn: 'microsoft', vendor: 'Microsoft Entra',
+    about: 'The built-in Entra server: find users and groups and list members, for the Access Manager (and the Help Desk Lead to look). Group changes only happen after senior IT approves each one. In Entra > App registrations, make an app with a client secret and the Graph application permissions User.Read.All, GroupMember.ReadWrite.All and Group.Create, with admin consent. Keys: tenant ID, client ID and secret.' },
+  intune: { builtInKeys: 'intune', vendor: 'Microsoft Intune',
+    about: 'The Endpoint Engineer\'s built-in Intune connection, read-only (devices, configuration profiles, compliance, certificates). Only Intune goes live; the rest of Microsoft 365 stays as it is. Give an Entra app the Graph application permissions DeviceManagementManagedDevices.Read.All, DeviceManagementConfiguration.Read.All, DeviceManagementServiceConfig.Read.All and ServiceMessage.Read.All, with admin consent. Keys: tenant ID, client ID and secret (the same app can serve Azure too).' },
   jamf: { builtInKeys: 'jamf', vendor: 'Jamf Pro',
     about: 'The Endpoint Engineer\'s built-in Jamf Pro connection, read-only (Macs, iPhones, iPads, profiles). In Jamf Pro > Settings > API roles and clients, make a role with Read Computers, Read Mobile Devices and Read macOS / iOS Configuration Profiles, then an API client with it. Keys: your Jamf URL (yourcompany.jamfcloud.com), client ID and secret.' },
   azure: { name: 'azure', vendor: 'Microsoft Azure', docs: 'https://learn.microsoft.com/azure/developer/azure-mcp-server/get-started',
