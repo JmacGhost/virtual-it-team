@@ -316,7 +316,7 @@
     if (mine.length) panels.push(`<div class="panel"><h3>Your keys <span class="sub" style="font-weight:400">${mine.filter((k) => k.set).length} of ${mine.length} set</span></h3>
       <div class="body"><p class="note">Keys added on their own in an earlier version. Used in an MCP server as \${KEY_NAME}.</p></div>${table(mine.map(row).join(''))}</div>`);
     // one-click servers: each adds itself (or switches on), then its key boxes appear below
-    $('keyQuick').innerHTML = (S.quick || []).length ? `<div class="panel"><h3>Quick add an MCP server</h3><div class="qgrid">${S.quick.map((q) => `<div class="qtile" title="${esc(q.about)}"><div class="qlogo">${q.site ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(q.site)}&sz=64" alt="" width="40" height="40" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'${esc(q.vendor).slice(0, 1)}'}))">` : `<span>${esc(q.vendor).slice(0, 1)}</span>`}</div><b>${esc(q.vendor)}</b><details><summary>About</summary><p class="note">${esc(q.about)}</p></details>${q.pending ? `<span class="pill warn" title="Paste these on this page: ${esc(q.needs.join(', '))}">Needs keys</span>` : ''}<button class="btn primary" data-quick="${esc(q.id)}"${q.pending ? ` data-needs="${esc(q.needs[0] || '')}"` : ''}>${q.pending ? 'Finish setup' : 'Add'}</button></div>`).join('')}</div>
+    $('keyQuick').innerHTML = (S.quick || []).length ? `<div class="panel"><h3>Quick add an MCP server</h3><div class="qgrid">${S.quick.map((q) => `<div class="qtile" title="${esc(q.about)}"><div class="qlogo">${q.site ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(q.site)}&sz=64" alt="" width="40" height="40" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'${esc(q.vendor).slice(0, 1)}'}))">` : `<span>${esc(q.vendor).slice(0, 1)}</span>`}</div><b>${esc(q.vendor)}</b><details><summary>About</summary><p class="note">${esc(q.about)}</p></details>${q.pending ? `<span class="pill warn" title="Paste these on this page: ${esc(q.needs.join(', '))}">Needs keys</span>` : ''}<button class="btn primary" data-quick="${esc(q.id)}"${q.pending ? ` data-needs="${esc(q.needs[0] || '')}"` : ''}>${q.pending ? 'Finish setup' : 'Add'}</button>${q.pending ? `<button class="btn" data-quickremove="${esc(q.id)}" title="Not using it: undo the add">Remove</button>` : ''}</div>`).join('')}</div>
       <div class="body"><p class="note">After adding one, paste its keys below, then choose its tools under Tools. Agents get no tools until you do.</p></div></div>` : '';
     $('keyGroups').innerHTML = panels.join('') || '<div class="panel"><div class="body"><p class="note">No keys yet. Quick add a server above, or add your own under Tools, and the keys it needs show up here. The AI\'s sign-in is on the AI engine page.</p></div></div>';
   }
@@ -528,6 +528,8 @@
   });
   $('aiSave').addEventListener('click', () => post('ai', aiForm()));
   $('keyQuick').addEventListener('click', async (e) => {
+    const rm = e.target.closest('button[data-quickremove]');
+    if (rm) { rm.disabled = true; if (!(await post('server-quick-remove', { id: rm.dataset.quickremove }))) rm.disabled = false; return; }
     const b = e.target.closest('button[data-quick]'); if (!b) return;
     if (b.dataset.needs) { // already added: jump to the first key it still needs
       const input = document.querySelector(`input[data-keyval="${CSS.escape(b.dataset.needs)}"]`);

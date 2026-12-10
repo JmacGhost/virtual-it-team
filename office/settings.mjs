@@ -403,6 +403,23 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       return this.addServer({ ...q, roles: q.roles.filter((r) => roles.includes(r)) }, by, q.env); // fixed settings come only from here, never from the page
     },
 
+    // undo a quick add that won't be used: built-in ones are switched back off, added servers are removed
+    removeQuickServer(id, by) {
+      const q = QUICK_SERVERS[id];
+      if (!q) throw new Error('Unknown server');
+      if (q.builtIn) return this.setServerEnabled(q.builtIn, false, by);
+      if (q.builtInKeys) {
+        const b = BUILT_IN_KEYS[q.builtInKeys];
+        writeEnv(Object.fromEntries(Object.keys(b.on).map((k) => [k, ''])));
+        return done(by, 'mcp', `switched off ${b.vendor}`, { installAgents: false });
+      }
+      const extras = readJson(files.extras).servers || {};
+      const names = (q.servers ? q.servers.map(([n]) => n) : [q.name || id]).filter((n) => extras[n]?.added);
+      if (!names.length) throw new Error(`${q.vendor} isn't added`);
+      let last; for (const n of names) last = this.removeServer(n, by);
+      return { ...last, detail: `removed ${q.vendor}` };
+    },
+
     // ask the server itself what it can do, with the level each tool has now (or a safe suggestion the first time)
     async serverTools(name) {
       const s = readJson(files.extras).servers?.[name];

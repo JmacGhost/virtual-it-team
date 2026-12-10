@@ -192,6 +192,11 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.ok(s.view().quick.find((q) => q.id === 'firstbase').pending, 'added, keys still empty');
   s.setKey('FIRSTBASE_API_KEY', 'fb-key-value-123', 'admin');
   assert.equal(s.view().quick.find((q) => q.id === 'firstbase'), undefined, 'keys filled in: it leaves the list');
+  s.removeQuickServer('jamf', 'admin');
+  assert.notEqual(env().JAMF_MODE, 'live'); assert.equal(s.view().quick.find((q) => q.id === 'jamf').pending, false, 'Remove undoes the add');
+  s.removeQuickServer('azure', 'admin');
+  assert.equal(extras().azure, undefined); assert.equal(s.view().quick.find((q) => q.id === 'azure').pending, false);
+  s.addQuickServer('jamf', 'admin'); s.addQuickServer('azure', 'admin');
   s.addQuickServer('jsm', 'admin');
   assert.equal(extras().jsm.enabled, true, 'Jira is built in: the button switches it on');
   assert.ok(s.view().keys.some((k) => k.key === 'ATLASSIAN_API_TOKEN'));
