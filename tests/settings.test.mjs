@@ -170,7 +170,7 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.equal(v.removable, true);
   assert.deepEqual(v.keys, [{ key: 'TESTDESK_API_KEY', set: true }]);
   s.removeServer('test-desk', 'admin');
-  assert.deepEqual(s.view().quick.map((q) => q.id), ['microsoft', 'intune', 'jamf', 'azure', 'jsm', 'okta', 'crowdstrike', 'fleet', 'iru', 'addigy', 'atlassian-assets', 'confluence', 'notion', 'github', 'salesforce', 'netsuite', 'splunk', 'datadog', 'firstbase', 'microsoft-defender', 'jamf-protect', 'google-apps', 'microsoft-365', 'google-cloud', 'oomnitza', 'freshdesk', 'hibob', 'bamboohr', 'workday'], 'Keys offers one-click servers');
+  assert.deepEqual(s.view().quick.map((q) => q.id), ['microsoft', 'intune', 'jamf', 'azure', 'jsm', 'okta', 'crowdstrike', 'fleet', 'iru', 'addigy', 'atlassian-assets', 'confluence', 'notion', 'github', 'salesforce', 'netsuite', 'splunk', 'datadog', 'unifi', 'meraki', 'mist', 'firstbase', 'microsoft-defender', 'jamf-protect', 'google-apps', 'microsoft-365', 'google-cloud', 'oomnitza', 'freshdesk', 'hibob', 'bamboohr', 'workday'], 'Keys offers one-click servers');
   s.addQuickServer('intune', 'admin');
   assert.equal(env().INTUNE_MODE, 'live');
   assert.notEqual(env().M365_MODE, 'live', 'only Intune goes live');
@@ -197,7 +197,7 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.match([extras().azure.command, ...extras().azure.args].join(' '), /npx -y @azure\/mcp@latest server start --read-only/);
   assert.equal(extras().azure.env.AZURE_MCP_COLLECT_TELEMETRY, 'false');
   assert.deepEqual(s.view().keys.filter((k) => k.for.includes('Microsoft Azure')).map((k) => [k.key, k.set]), [['AZURE_CLIENT_ID', false], ['AZURE_CLIENT_SECRET', false], ['AZURE_TENANT_ID', false]], 'its key boxes appear, empty');
-  assert.deepEqual(s.view().quick.filter((q) => !q.pending).map((q) => q.id), ['jsm', 'okta', 'crowdstrike', 'fleet', 'confluence', 'notion', 'netsuite', 'splunk', 'datadog', 'microsoft-defender', 'jamf-protect', 'google-apps', 'microsoft-365', 'google-cloud', 'oomnitza', 'freshdesk', 'hibob', 'bamboohr', 'workday']);
+  assert.deepEqual(s.view().quick.filter((q) => !q.pending).map((q) => q.id), ['jsm', 'okta', 'crowdstrike', 'fleet', 'confluence', 'notion', 'netsuite', 'splunk', 'datadog', 'unifi', 'meraki', 'mist', 'microsoft-defender', 'jamf-protect', 'google-apps', 'microsoft-365', 'google-cloud', 'oomnitza', 'freshdesk', 'hibob', 'bamboohr', 'workday']);
   assert.ok(s.view().quick.find((q) => q.id === 'firstbase').pending, 'added, keys still empty');
   s.setKey('FIRSTBASE_API_KEY', 'fb-key-value-123', 'admin');
   assert.equal(s.view().quick.find((q) => q.id === 'firstbase'), undefined, 'keys filled in: it leaves the list');
@@ -252,7 +252,7 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.deepEqual(extras()['google-drive'].oauth, { clientId: '${GOOGLE_MCP_CLIENT_ID}', callbackPort: 8765, clientSecretKey: 'GOOGLE_MCP_CLIENT_SECRET' }, 'Google signs in with your own OAuth client');
   assert.equal(extras()['google-drive'].headers.Authorization, undefined);
   assert.deepEqual(s.view().quick.find((q) => q.id === 'google-apps').needs, ['GOOGLE_MCP_CLIENT_ID', 'GOOGLE_MCP_CLIENT_SECRET'], 'Google asks for its client ID and secret');
-  assert.deepEqual(s.view().quick.filter((q) => !q.pending).map((q) => q.id), ['microsoft', 'confluence', 'notion', 'netsuite', 'splunk', 'datadog'], 'the removed Microsoft Entra is back on the list');
+  assert.deepEqual(s.view().quick.filter((q) => !q.pending).map((q) => q.id), ['microsoft', 'confluence', 'notion', 'netsuite', 'splunk', 'datadog', 'unifi', 'meraki', 'mist'], 'the removed Microsoft Entra is back on the list');
   assert.equal(extras()['test-desk'], undefined);
   const conns = JSON.parse(fs.readFileSync(path.join(root, 'config/connections.json'), 'utf8'));
   assert.ok(!conns.roles.some((r) => (r.connections || []).some((c) => c.mcp === 'test-desk')));

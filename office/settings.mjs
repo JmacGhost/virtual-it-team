@@ -65,6 +65,9 @@ const BUILT_IN_KEYS = {
   jamf: { vendor: 'Jamf Pro (built in)', on: { JAMF_MODE: 'live' }, keys: ['JAMF_URL', 'JAMF_CLIENT_ID', 'JAMF_CLIENT_SECRET'] },
   firstbase: { vendor: 'Firstbase (built in)', on: { FIRSTBASE_MODE: 'live' }, keys: ['FIRSTBASE_API_KEY'] },
   intune: { vendor: 'Microsoft Intune (built in)', on: { INTUNE_MODE: 'live' }, keys: ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'] },
+  unifi: { vendor: 'UniFi (built in)', on: { UNIFI_MODE: 'live' }, keys: ['UNIFI_API_KEY'] },
+  meraki: { vendor: 'Cisco Meraki (built in)', on: { MERAKI_MODE: 'live' }, keys: ['MERAKI_API_KEY', 'MERAKI_ORG_ID'] },
+  mist: { vendor: 'Juniper Mist (built in)', on: { MIST_MODE: 'live' }, keys: ['MIST_API_TOKEN', 'MIST_ORG_ID'] },
 };
 
 // standard servers that can be removed (switched off, back to a Keys tile); the remote-support server stays
@@ -73,9 +76,9 @@ const QUICK_BUILT_IN_OF = () => new Set(Object.values(QUICK_SERVERS).map((q) => 
 const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and access', 'google-apps': 'Email and workspace', 'microsoft-365': 'Email and workspace',
   intune: 'Devices', jamf: 'Devices', fleet: 'Devices', iru: 'Devices', addigy: 'Devices', crowdstrike: 'Security', 'microsoft-defender': 'Security', 'jamf-protect': 'Security',
   azure: 'Cloud', 'google-cloud': 'Cloud', jsm: 'Service desk', freshdesk: 'Service desk',
-  hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets', 'atlassian-assets': 'IT assets', confluence: 'Documentation', notion: 'Documentation', github: 'Developer tools', salesforce: 'Business apps', netsuite: 'Business apps', splunk: 'Monitoring and logs', datadog: 'Monitoring and logs' };
+  hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets', 'atlassian-assets': 'IT assets', confluence: 'Documentation', notion: 'Documentation', github: 'Developer tools', salesforce: 'Business apps', netsuite: 'Business apps', splunk: 'Monitoring and logs', datadog: 'Monitoring and logs', unifi: 'Network', meraki: 'Network', mist: 'Network' };
 // each quick add's own web address, for its logo on the Keys page
-const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', 'atlassian-assets': 'atlassian.com', confluence: 'atlassian.com', notion: 'notion.so', github: 'github.com', salesforce: 'salesforce.com', netsuite: 'netsuite.com', splunk: 'splunk.com', datadog: 'datadoghq.com', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
+const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', 'atlassian-assets': 'atlassian.com', confluence: 'atlassian.com', notion: 'notion.so', github: 'github.com', salesforce: 'salesforce.com', netsuite: 'netsuite.com', splunk: 'splunk.com', datadog: 'datadoghq.com', unifi: 'ui.com', meraki: 'meraki.cisco.com', mist: 'mist.com', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
   crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com', 'microsoft-365': 'microsoft365.com',
   'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
 export const QUICK_SERVERS = {
@@ -135,6 +138,12 @@ export const QUICK_SERVERS = {
   datadog: { name: 'datadog', vendor: 'Datadog', docs: 'https://docs.datadoghq.com/mcp_server/setup/?tab=claude',
     about: 'Datadog\'s own hosted MCP server for Security and Network: logs, metrics, monitors and incidents. Key: the address for your site, e.g. https://mcp.datadoghq.com/v1/mcp (US1) or https://mcp.datadoghq.eu/v1/mcp (EU1). Then sign in once with a user that has mcp_read but not mcp_write: start claude and run /mcp.',
     url: '${DATADOG_MCP_URL}', oauth: true, roles: ['security', 'network'], keys: [{ key: 'DATADOG_MCP_URL' }] },
+  unifi: { builtInKeys: 'unifi', vendor: 'UniFi',
+    about: 'The Network Engineer\'s built-in UniFi connection, read-only (sites, devices, clients, Wi-Fi). Make an API key at unifi.ui.com > Settings > API (Site Manager). For a local console, also set UNIFI_CONSOLE_URL and UNIFI_LOCAL_API_KEY. Key: the API key.' },
+  meraki: { builtInKeys: 'meraki', vendor: 'Cisco Meraki',
+    about: 'The Network Engineer\'s built-in Meraki connection, read-only (networks, devices, clients, uplinks, Wi-Fi). In the Meraki dashboard, give a read-only admin an API key (My profile > API access). Keys: the API key and your organisation ID.' },
+  mist: { builtInKeys: 'mist', vendor: 'Juniper Mist',
+    about: 'The Network Engineer\'s built-in Juniper Mist connection, read-only (sites, APs, switches, clients, SLEs). In Mist, make an API token for an Observer role (Organization > Settings > API token). Keys: the token and your org ID (set MIST_HOST if you are not on api.mist.com, e.g. api.eu.mist.com).' },
   firstbase: { builtInKeys: 'firstbase', vendor: 'Firstbase',
     about: 'The built-in Firstbase connection for People & Onboarding: register new starters and leavers and track their equipment orders. Agents never place, change or cancel orders. Key: an API key from Firstbase > Settings > API. Until it is set, Firstbase stays simulated.' },
   'microsoft-defender': { vendor: 'Microsoft Defender (via Sentinel)', docs: 'https://learn.microsoft.com/azure/sentinel/datalake/sentinel-mcp-tools-overview',
