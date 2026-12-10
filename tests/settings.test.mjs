@@ -90,9 +90,14 @@ test('guard rails and the AI engine are written to .env (mode 600) without losin
   assert.equal(env().M365_ALLOW_ACCOUNT_DISABLE, 'true');
   assert.equal(s.setRule('VIT_LISTEN_INTERVAL_SEC', '30', 'admin').restart, true);
   const ai = s.setAi({ provider: 'gemini', model: 'gemini-2.5-pro' }, 'admin');
-  assert.equal(ai.restart, true);
+  assert.equal(ai.restart, false, 'the listener picks the engine up from .env before the next job');
   assert.equal(env().VIT_AI_PROVIDER, 'gemini');
   assert.equal(env().OPENAI_API_KEY, SECRET_VALUE, 'other values kept');
+  s.setAi({ provider: 'openrouter', model: 'moonshotai/kimi-k2', apiKey: 'sk-or-new' }, 'admin');
+  assert.equal(env().VIT_AI_API_KEY, 'sk-or-new', 'the key typed with the engine is saved with it');
+  assert.ok(!JSON.stringify(s.view().ai).includes('sk-or-new'), 'the key is never read back');
+  assert.throws(() => s.setAi({ provider: 'deepseek', model: 'deepseek-chat' }, 'admin'), /Paste your DeepSeek API key: the saved one is for OpenRouter/);
+  assert.equal(s.aiEnv({ provider: 'deepseek' }).VIT_AI_API_KEY, '', 'another provider\'s key is not used for a test');
   assert.equal(fs.statSync(path.join(root, '.env')).mode & 0o777, 0o600);
   const envBackup = backups(root).find((f) => f.endsWith('.env'));
   assert.equal(fs.statSync(path.join(root, 'data/settings-backups', envBackup)).mode & 0o777, 0o600);

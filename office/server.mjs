@@ -215,6 +215,8 @@ async function handleSettings(req, res, url) {
       'tool-catalog': () => settings.refreshToolCatalog(j.server, by),
       rule: () => settings.setRule(j.key, j.value, by),
       ai: () => settings.setAi(j, by),
+      'ai-models': () => settings.aiModels(j),
+      'ai-test': () => settings.testAi(j),
       key: () => settings.setKey(j.key, j.value, by),
       'device-code': () => settings.deviceCode(j, by),
       'key-add': () => settings.addKey(j, by),

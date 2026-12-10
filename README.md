@@ -164,16 +164,19 @@ Servers that still use `agents` + `allow` keep working: every listed agent is a 
 `npm run access -- set` on such a server moves it over to levels. For real enforcement, give a Lead
 connection its own, stronger service account and keep the shared one read-only where the vendor allows it.
 
-## Any AI: Claude, ChatGPT, Gemini or Azure OpenAI
+## Any AI: Claude, OpenRouter, ChatGPT, Gemini, Kimi, DeepSeek or Azure OpenAI
 
-The agents run on Claude Code by default. To run them on another AI, set these in `.env` (or answer
-`npm run connect`) and restart:
+The agents run on Claude Code by default. To run them on another AI, pick it in Settings > AI engine
+(key, searchable model list and **Test connection**; it applies to the next job, no restart), or set these in `.env`:
 
 | Provider | `VIT_AI_PROVIDER` | Also set |
 |---|---|---|
 | Claude (default) | `claude` | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` |
+| OpenRouter (one key; Claude, Gemini, Kimi, DeepSeek, GPT… as `provider/model`) | `openrouter` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` |
 | ChatGPT / OpenAI API | `openai` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` |
 | Google Gemini | `gemini` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` |
+| Kimi (Moonshot) | `kimi` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` (China accounts: `VIT_AI_BASE_URL=https://api.moonshot.cn/v1`) |
+| DeepSeek | `deepseek` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` |
 | Azure OpenAI (most Microsoft / Copilot enterprise setups) | `azure-openai` | `VIT_AI_API_KEY`, `VIT_AI_MODEL` (deployment), `VIT_AI_BASE_URL` |
 | Your own server (Ollama, LM Studio, vLLM, a company gateway) | `openai-compatible` | `VIT_AI_MODEL`, `VIT_AI_BASE_URL` |
 

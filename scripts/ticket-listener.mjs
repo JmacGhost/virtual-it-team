@@ -112,12 +112,12 @@ function extraTools(agent) {
     return (grants(x)[agent] || []).map((t) => t.replace(/__\*$/, ''));
   } catch { return []; }
 }
-// Which AI runs the agents: Claude Code (default) or scripts/agent-runner.mjs for OpenAI, Gemini, Azure OpenAI
-// and OpenAI-compatible servers (VIT_AI_PROVIDER in .env).
-const AI = String(env.VIT_AI_PROVIDER || 'claude').toLowerCase();
-const useRunner = !['claude', 'anthropic', ''].includes(AI);
+// Which AI runs the agents: Claude Code (default) or scripts/agent-runner.mjs for OpenRouter, OpenAI, Gemini, Kimi,
+// DeepSeek, Azure OpenAI and OpenAI-compatible servers (VIT_AI_PROVIDER in .env). Read for every job, so a change
+// saved in Settings applies to the next job without a restart.
+const runnerOn = () => !['claude', 'anthropic', ''].includes(String(env.VIT_AI_PROVIDER || 'claude').trim().toLowerCase());
 function agentCommand(agent, prompt, allowed, { effort, builtins } = {}) {
-  if (useRunner) return [process.execPath, [path.join(root, 'scripts/agent-runner.mjs'), '--agent', agent, '--prompt', prompt, '--allowed', allowed.join(','), ...(builtins ? ['--builtins', builtins.join(',')] : [])]];
+  if (runnerOn()) return [process.execPath, [path.join(root, 'scripts/agent-runner.mjs'), '--agent', agent, '--prompt', prompt, '--allowed', allowed.join(','), ...(builtins ? ['--builtins', builtins.join(',')] : [])]];
   const cmd = ['-p', prompt, '--agent', agent, ...(builtins ? ['--tools', builtins.join(',')] : []), '--allowedTools', ...allowed];
   if (effort) cmd.push('--effort', effort);
   return [env.CLAUDE_BIN || 'claude', cmd];
@@ -126,7 +126,7 @@ const WAIT = 'wait'; // what runClaude gives back when the job has to wait for t
 function runClaude(label, agent, prompt, effort) {
   const [bin, cmd] = agentCommand(agent, prompt, ['mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(agent), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'], { effort });
   const maxUsd = limit('VIT_JOB_MAX_USD', 0);
-  if (maxUsd && !useRunner) cmd.push('--max-budget-usd', String(maxUsd));
+  if (maxUsd && !runnerOn()) cmd.push('--max-budget-usd', String(maxUsd));
   const maxMin = limit('VIT_JOB_TIMEOUT_MIN', 60);
   if (DRY) { log(`[dry-run] would start ${agent}: ${label}`); return Promise.resolve(0); }
   running++; jobsOf[agent] = (jobsOf[agent] || 0) + 1;
@@ -149,7 +149,7 @@ function runClaude(label, agent, prompt, effort) {
       if (!jobsOf[agent]) office(agent, 'idle', text);
       if (!running && !asking) teamIdle();
     };
-    p.on('error', (e) => { end(`Could not start: ${label}`); log(`could not start ${useRunner ? 'the agent runner' : 'claude'}: ${e.message}`); resolve(1); });
+    p.on('error', (e) => { end(`Could not start: ${label}`); log(`could not start ${runnerOn() ? 'the agent runner' : 'claude'}: ${e.message}`); resolve(1); });
     p.on('exit', (code) => setTimeout(() => { // a moment for the last words to arrive
       const t = code !== 0 && !timedOut ? agentTrouble(tail) : null;
       if (t) { end(`Waiting: ${t.short}`); log(`${agent} could not work on ${label}: ${t.short}`); pause(t); return resolve(WAIT); }
@@ -175,7 +175,7 @@ function askTeam(q) {
     'If the team has no rule for it, say so plainly, say what happens today instead, and who would decide (senior IT). No greeting, no sign-off.\n\n' +
     `Question: ${q.question.slice(0, 2000)}`;
   const [bin, cmd] = agentCommand('help-desk-lead', prompt, ASK_TOOLS, { effort: 'low', builtins: ['Read', 'Grep', 'Glob'] });
-  if (!useRunner) cmd.push('--permission-mode', 'default');
+  if (!runnerOn()) cmd.push('--permission-mode', 'default');
   asking++;
   office('help-desk-lead', 'working', `Answering a question from ${q.user}`);
   log(`answering a question from ${q.user}`);
@@ -458,7 +458,7 @@ if (!ONCE && !DRY && env.CHAT_GATEWAY !== 'off') {
 let checking = false;
 let again = false;
 // Settings saved in the office (guard rails, keys) land in .env: pick them up before each check, so agents
-// started from now on see them. Timers, the AI provider and the chat gateway still need a restart.
+// started from now on see them (the AI engine and its key too). Timers and the chat gateway still need a restart.
 const envFile = path.join(root, '.env');
 let envSeen = 0;
 let envBefore = null;

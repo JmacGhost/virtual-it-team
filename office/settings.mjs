@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import { readEnv, updateEnv, addServer, loadConnections, listTools, pickReadOnly } from '../scripts/connect.mjs';
 import { agentAccess, setAccess, toolsForLevel, LEVELS, grants as levelGrants } from '../scripts/access-levels.mjs';
 import * as toolApps from '../scripts/tool-apps.mjs';
-import { PROVIDERS, providerConfig, parseAgent } from '../scripts/agent-runner.mjs';
+import { PROVIDERS, providerConfig, parseAgent, listModels, testConnection } from '../scripts/agent-runner.mjs';
 import { PROVIDERS as SSO, FIELD_LABELS, ROLES as SSO_ROLES, secretKey, cleanProvider, cleanRoleMap, hashPassword } from './auth.mjs';
 
 // The guard rails and team switches senior IT can change here (all in .env).
@@ -211,7 +211,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const rules = RULES.map((r) => ({ ...r, value: e[r.key] ?? '', help: helpFor(r.key) }));
       let aiProblem = '';
       try { providerConfig(e); } catch (err) { aiProblem = err.message; }
-      const ai = { provider: e.VIT_AI_PROVIDER || 'claude', model: e.VIT_AI_MODEL || '', modelFast: e.VIT_AI_MODEL_FAST || '', baseUrl: e.VIT_AI_BASE_URL || '', keySet: !!e.VIT_AI_API_KEY, claudeSignedIn: !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1'), providers: ['claude', ...Object.keys(PROVIDERS)], problem: aiProblem };
+      const ai = { provider: e.VIT_AI_PROVIDER || 'claude', model: e.VIT_AI_MODEL || '', modelFast: e.VIT_AI_MODEL_FAST || '', baseUrl: e.VIT_AI_BASE_URL || '', keySet: !!e.VIT_AI_API_KEY, claudeSignedIn: !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1'), providers: ['claude', ...Object.keys(PROVIDERS)], names: { claude: 'Claude (Claude Code)', ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, x]) => [id, x.name])) }, problem: aiProblem };
       const info = keyInfo();
       const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
@@ -405,15 +405,49 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       return done(by, 'rule', `${key} = ${v}`, { installAgents: key === 'VIT_IDENTITY_PROVIDER', restart: !!r.restart });
     },
 
-    setAi({ provider, model = '', modelFast = '', baseUrl = '' }, by) {
+    // The engine as the form has it, for the model list, the test and saving. The API key the form left empty is the
+    // saved one, but only when it was saved for this provider: another provider's key would only fail.
+    aiEnv({ provider, model = '', modelFast = '', baseUrl = '', apiKey = '' } = {}) {
       const ids = ['claude', ...Object.keys(PROVIDERS)];
       if (!ids.includes(provider)) throw new Error('Provider must be one of ' + ids.join(', '));
       for (const v of [model, modelFast, baseUrl]) if (String(v).length > 300 || /[\n\r]/.test(String(v))) throw new Error('That value is too long');
+      if (String(apiKey).length > 8000 || /[\n\r]/.test(String(apiKey))) throw new Error('Paste the key on one line');
       if (baseUrl && !/^https?:\/\/[^\s]+$/.test(baseUrl)) throw new Error('The base URL must start with http:// or https://');
-      writeEnv({ VIT_AI_PROVIDER: provider, VIT_AI_MODEL: String(model).trim(), VIT_AI_MODEL_FAST: String(modelFast).trim(), VIT_AI_BASE_URL: String(baseUrl).trim() });
+      const e = env(), saved = e.VIT_AI_PROVIDER || 'claude';
+      const key = String(apiKey).trim() || (saved === provider || saved === 'claude' ? e.VIT_AI_API_KEY || '' : '');
+      return { ...e, VIT_AI_PROVIDER: provider, VIT_AI_MODEL: String(model).trim(), VIT_AI_MODEL_FAST: String(modelFast).trim(), VIT_AI_BASE_URL: String(baseUrl).trim(), VIT_AI_API_KEY: key };
+    },
+
+    async aiModels(form) {
+      return { models: await listModels(this.aiEnv(form)) };
+    },
+
+    // Checks the key and model(s) without saving anything. Claude runs through Claude Code: its API key is checked
+    // with Anthropic; a subscription token can only be checked by Claude Code on the next job.
+    async testAi(form) {
+      const e = this.aiEnv(form);
+      try {
+        if (e.VIT_AI_PROVIDER !== 'claude') return { ok: true, detail: await testConnection(e) };
+        if (e.ANTHROPIC_API_KEY) {
+          const r = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': e.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(20000) });
+          return r.ok ? { ok: true, detail: 'Anthropic accepted the API key.' } : { ok: false, detail: `Anthropic answered ${r.status}: check ANTHROPIC_API_KEY under Keys.` };
+        }
+        if (e.CLAUDE_CODE_OAUTH_TOKEN) return { ok: true, detail: 'A Claude subscription token is saved. Claude Code checks it on the next job.' };
+        return { ok: false, detail: 'Claude isn\'t signed in yet: add a Claude token or Anthropic API key under Keys.' };
+      } catch (err) { return { ok: false, detail: err.message }; }
+    },
+
+    // Saved to .env. The ticket listener reads .env again before each check, so the next job uses the new engine: no restart.
+    setAi(form, by) {
+      const before = env().VIT_AI_PROVIDER || 'claude';
+      const e = this.aiEnv(form);
+      const { provider } = form, apiKey = String(form.apiKey || '').trim();
+      // one key is kept (VIT_AI_API_KEY): moving from one keyed provider to another needs the new provider's key
+      if (!apiKey && !['claude', 'openai-compatible', before].includes(provider) && before !== 'claude' && env().VIT_AI_API_KEY) throw new Error(`Paste your ${PROVIDERS[provider].name} API key: the saved one is for ${PROVIDERS[before]?.name || before}.`);
+      writeEnv({ VIT_AI_PROVIDER: provider, VIT_AI_MODEL: e.VIT_AI_MODEL, VIT_AI_MODEL_FAST: e.VIT_AI_MODEL_FAST, VIT_AI_BASE_URL: e.VIT_AI_BASE_URL, ...(apiKey ? { VIT_AI_API_KEY: apiKey } : {}) });
       let problem = '';
-      try { providerConfig(env()); } catch (e) { problem = e.message; }
-      return { ...done(by, 'ai', `AI engine: ${provider}${model ? ' / ' + model : ''}`, { installAgents: false, restart: true }), problem };
+      try { providerConfig(env()); } catch (err) { problem = err.message; }
+      return { ...done(by, 'ai', `AI engine: ${provider}${e.VIT_AI_MODEL ? ' / ' + e.VIT_AI_MODEL : ''}${apiKey ? ' (API key replaced)' : ''}`, { installAgents: false, restart: false }), problem };
     },
 
 

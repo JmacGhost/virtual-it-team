@@ -437,17 +437,22 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
       </section>
 
       <section id="ai" role="tabpanel" hidden>
-        <div class="head"><div><h2>AI engine</h2><p>The AI that runs the agents. Claude works through Claude Code; the others need an API key, saved under Keys as VIT_AI_API_KEY. Save the engine here first, then the key, then restart.</p></div></div>
+        <div class="head"><div><h2>AI engine</h2><p>The AI that runs the agents. <b>OpenRouter</b> is the simplest: one OpenRouter key, then pick any model (Claude, Gemini, Kimi, DeepSeek, GPT…), so switching is just a model change. Or connect a provider directly with its own key. Claude direct runs through Claude Code, signed in under Keys. Keys stay on the server and are never shown again. Saved changes apply to the next job, no restart.</p></div></div>
         <div class="panel accent">
           <h3>Provider<span class="grow"></span><span id="aiStatus"></span></h3>
           <div class="body">
             <label class="f" for="aiProv">Provider</label><select id="aiProv"></select>
-            <div class="grid2">
-              <div><label class="f" for="aiModel">Model (Azure: the deployment name)</label><input id="aiModel" placeholder="OpenAI: gpt-6.2-sol" /></div>
-              <div><label class="f" for="aiFast">Cheaper model for triage (optional)</label><input id="aiFast" placeholder="OpenAI: gpt-6-luna" /></div>
+            <p class="note" id="aiAbout" style="margin-top:8px"></p>
+            <div id="aiFields">
+              <div id="aiKeyRow"><label class="f" for="aiKey" id="aiKeyLabel">API key</label><input id="aiKey" type="password" autocomplete="off" spellcheck="false" /></div>
+              <div id="aiBaseRow"><label class="f" for="aiBase" id="aiBaseLabel">Base address</label><input id="aiBase" placeholder="https://" /></div>
+              <div class="grid2">
+                <div><label class="f" for="aiModel">Model <small id="aiCount"></small></label><input id="aiModel" list="aiModelList" autocomplete="off" placeholder="Type to search" /></div>
+                <div><label class="f" for="aiFast">Cheaper model for triage (optional)</label><input id="aiFast" list="aiModelList" autocomplete="off" placeholder="Type to search" /></div>
+              </div>
+              <datalist id="aiModelList"></datalist>
             </div>
-            <label class="f" for="aiBase">Base address (Azure or your own server)</label><input id="aiBase" placeholder="https://" />
-            <div class="actions"><span class="left">Changing the engine needs a restart.</span><button class="btn primary" id="aiSave">Save AI engine</button></div>
+            <div class="actions"><span class="left" id="aiTestOut"></span><button class="btn" id="aiTest">Test connection</button><button class="btn primary" id="aiSave">Save AI engine</button></div>
           </div>
         </div>
       </section>

@@ -241,10 +241,57 @@
     const groups = [...new Set(S.rules.map((r) => r.group))];
     $('ruleList').innerHTML = groups.map((g) => `<div class="panel"><h3>${esc(g)}</h3>${S.rules.filter((r) => r.group === g).map(field).join('')}</div>`).join('');
   }
+  // What each provider needs. The form changes with the provider: its key, its base address (only where one is
+  // needed) and its models, fetched from the provider by the server so the key never reaches this page.
+  const AI_INFO = {
+    claude: { about: 'Runs through Claude Code. Sign it in under Keys with a Claude subscription token or an Anthropic API key. Each role\'s model (Haiku, Sonnet, Opus) is set under Roles.' },
+    openrouter: { about: 'One OpenRouter key (openrouter.ai/keys), then any model that can use tools, from Anthropic, Google, Moonshot (Kimi), DeepSeek, OpenAI and more. Switching AI is a model change.', key: 'OpenRouter API key' },
+    openai: { about: 'Direct to OpenAI with an OpenAI API key (a ChatGPT Plus subscription can\'t be used).', key: 'OpenAI API key' },
+    gemini: { about: 'Direct to Google with a Gemini API key from Google AI Studio.', key: 'Gemini API key' },
+    kimi: { about: 'Direct to Moonshot with a Kimi API key (OpenAI-compatible API).', key: 'Moonshot API key', base: 'Base address (optional: https://api.moonshot.cn/v1 for China accounts)' },
+    deepseek: { about: 'Direct to DeepSeek with a DeepSeek API key (OpenAI-compatible API).', key: 'DeepSeek API key' },
+    'azure-openai': { about: 'Your Azure OpenAI resource. The model is your deployment name.', key: 'Azure OpenAI key', base: 'Base address: https://<resource>.openai.azure.com/openai/v1' },
+    'openai-compatible': { about: 'Your own server or gateway (Ollama, LM Studio, vLLM…) that speaks the OpenAI API.', key: 'API key (only if your server needs one)', base: 'Base address, for example http://localhost:11434/v1' },
+  };
+  const aiForm = () => ({ provider: $('aiProv').value, model: $('aiModel').value.trim(), modelFast: $('aiFast').value.trim(), baseUrl: $('aiBase').value.trim(), apiKey: $('aiKey').value.trim() });
+  async function aiAsk(action) {
+    const r = await fetch(`/api/settings/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify(aiForm()) });
+    const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+    if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  }
+  let modelsAsked = 0;
+  async function loadAiModels() {
+    const f = aiForm(), ask = ++modelsAsked;
+    $('aiModelList').innerHTML = ''; $('aiCount').textContent = '';
+    if (f.provider === 'claude' || (AI_INFO[f.provider].base && f.provider !== 'kimi' && !f.baseUrl)) return;
+    $('aiCount').textContent = '(loading models…)';
+    try {
+      const { models } = await aiAsk('ai-models');
+      if (ask !== modelsAsked) return; // the provider changed meanwhile
+      $('aiModelList').innerHTML = models.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+      $('aiCount').textContent = models.length ? `(${models.length} to choose from: type to search)` : '';
+    } catch (e) { if (ask === modelsAsked) $('aiCount').textContent = `(${e.message.replace(/\.$/, '')}: type the model name)`; }
+  }
+  // fill the provider-dependent fields: the saved values for the saved provider, empty ones for another
+  function showAiProvider(id) {
+    const a = S.ai, info = AI_INFO[id] || {}, saved = id === a.provider;
+    $('aiAbout').textContent = info.about || '';
+    $('aiFields').hidden = id === 'claude';
+    $('aiKeyLabel').textContent = info.key || 'API key';
+    $('aiKey').value = '';
+    $('aiKey').placeholder = saved && a.keySet ? 'Saved. Leave empty to keep it.' : 'Paste the key';
+    $('aiBaseRow').hidden = !info.base;
+    $('aiBaseLabel').textContent = info.base || '';
+    $('aiBase').value = saved ? a.baseUrl : '';
+    $('aiModel').value = saved ? a.model : ''; $('aiFast').value = saved ? a.modelFast : '';
+    $('aiTestOut').textContent = '';
+    loadAiModels();
+  }
   function renderAi() {
     const a = S.ai;
-    $('aiProv').innerHTML = a.providers.map((p) => `<option value="${esc(p)}"${p === a.provider ? ' selected' : ''}>${esc(p === 'claude' ? 'Claude' : nice(p))}</option>`).join('');
-    $('aiModel').value = a.model; $('aiFast').value = a.modelFast; $('aiBase').value = a.baseUrl;
+    $('aiProv').innerHTML = a.providers.map((p) => `<option value="${esc(p)}"${p === a.provider ? ' selected' : ''}>${esc(a.names?.[p] || nice(p))}</option>`).join('');
+    showAiProvider(a.provider);
     $('aiStatus').innerHTML = a.provider === 'claude'
       ? dot(a.claudeSignedIn, 'Claude is signed in on the server', 'No Claude token or API key yet: add CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY under Keys')
       : a.problem ? dot(false, '', esc(a.problem)) : dot(true, a.keySet ? 'Ready: the API key is set' : 'Ready: no API key needed', '');
@@ -487,7 +534,16 @@
   $('ruleList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-rule]'); if (b) post('rule', { key: b.dataset.rule, value: $('rule-' + b.dataset.rule).value });
   });
-  $('aiSave').addEventListener('click', () => post('ai', { provider: $('aiProv').value, model: $('aiModel').value, modelFast: $('aiFast').value, baseUrl: $('aiBase').value }));
+  $('aiProv').addEventListener('change', () => showAiProvider($('aiProv').value));
+  $('aiKey').addEventListener('change', loadAiModels);
+  $('aiBase').addEventListener('change', loadAiModels);
+  $('aiTest').addEventListener('click', async () => {
+    const b = $('aiTest'); b.disabled = true; $('aiTestOut').textContent = 'Testing…';
+    try { const r = await aiAsk('ai-test'); $('aiTestOut').innerHTML = dot(r.ok, esc(r.detail), esc(r.detail)); }
+    catch (e) { $('aiTestOut').innerHTML = dot(false, '', esc(e.message)); }
+    b.disabled = false;
+  });
+  $('aiSave').addEventListener('click', () => post('ai', aiForm()));
   $('keyGroups').addEventListener('click', async (e) => {
     const rm = e.target.closest('button[data-keyremove]');
     if (rm) { if (confirmBox(`Remove ${rm.dataset.keyremove} and its value?`, rm)) post('key-remove', { key: rm.dataset.keyremove }); return; }
