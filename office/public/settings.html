@@ -69,6 +69,12 @@ nav.rail .num.opt{border-style:dashed}
 main{padding:28px 28px 80px;max-width:1240px}
 main > section[hidden]{display:none}
 main > section{scroll-margin-top:400px} /* #keys in the address must not scroll the page */
+.setuplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.setuplist li{display:flex;align-items:center;gap:14px;border:1px solid var(--line2);border-radius:10px;padding:12px 14px}
+.setuplist li .num{width:26px;height:26px;flex:none;border-radius:999px;display:grid;place-items:center;font:600 13px var(--sans);color:var(--muted);border:1.5px solid var(--line2)}
+.setuplist li .num.ok{background:#1f9d63;border-color:#1f9d63;color:#fff}.setuplist li .num.opt{border-style:dashed}
+.setuplist li .txt{flex:1;min-width:0}.setuplist li .txt b{display:block}.setuplist li .txt span{color:var(--muted);font-size:13.5px}
+.setuplist li .btn{white-space:nowrap;flex:none}
 .head{display:flex;align-items:flex-end;gap:20px;margin-bottom:22px}.quickset{margin-bottom:12px}.quickset ol{margin:10px 0 0;padding-left:20px}.quickset li{margin:4px 0}.head .donebtn{margin-left:auto;white-space:nowrap;flex:none}
 .head h2{font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em;margin:0}
 .head p{color:var(--muted);font-size:15.5px;margin:6px 0 0;max-width:72ch}
@@ -242,6 +248,7 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
   <aside class="side">
     <div class="brand"><span class="logo" aria-hidden="true">VIT</span>Virtual IT Team</div>
     <nav class="rail" role="tablist" aria-label="Settings, in setup order">
+      <button role="tab" data-tab="setup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg><span class="lbl">Setup</span><span class="count bad" id="meta-setup"></span></button>
       <button role="tab" data-tab="ai"><span class="num" id="step-ai" aria-hidden="true">1</span><span class="lbl">AI engine</span><span class="count bad" id="meta-ai"></span></button>
       <button role="tab" data-tab="keys"><span class="num" id="step-keys" aria-hidden="true">2</span><span class="lbl">API keys &amp; MCP servers</span><span class="count bad" id="meta-keys"></span></button>
       <button role="tab" data-tab="guards"><span class="num" id="step-guards" aria-hidden="true">3</span><span class="lbl">Guard rails</span></button>
@@ -271,6 +278,11 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
         <button class="btn primary" id="restartBtn">Restart the team</button>
       </div>
       <p id="loadMsg">Loading settings…</p>
+
+      <section id="setup" role="tabpanel" hidden>
+        <div class="head"><div><h2>Setup</h2><p>Set the team up in this order. Open each step, finish it, then mark it complete here or on its page.</p></div></div>
+        <ol id="setupList" class="setuplist"></ol>
+      </section>
 
       <section id="chat" role="tabpanel" hidden>
         <div class="head"><div><h2>Chat</h2><p>Where people ask IT for help. Each new post in your IT channel becomes a ticket, and the team answers in the same thread. Saved tokens are never shown again. Changes apply after a restart.</p></div></div>

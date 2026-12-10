@@ -42,9 +42,11 @@
   const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
-  const TITLES = { apps: 'Apps and owners', chat: 'Chat', restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'API keys & MCP servers' };
+  const TITLES = { setup: 'Setup', apps: 'Apps and owners', chat: 'Chat', restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'API keys & MCP servers' };
   const doneSteps = () => { try { return JSON.parse(localStorage.getItem('vitSetupDone') || '{}'); } catch { return {}; } };
   document.addEventListener('click', (e) => {
+    const o = e.target.closest('[data-open]');
+    if (o) { history.replaceState(null, '', '#' + o.dataset.open); show(o.dataset.open); return; }
     const b = e.target.closest('.donebtn'); if (!b) return;
     const d = doneSteps(); d[b.dataset.step] = !d[b.dataset.step]; localStorage.setItem('vitSetupDone', JSON.stringify(d)); renderRail();
   });
@@ -90,10 +92,23 @@
         b.title = marked[t] && auto === false ? 'Marked complete, but some of it still looks unfinished' : '';
       }
       const el = $('step-' + t); if (!el) continue;
-      el.textContent = v ? '✓' : String([...document.querySelectorAll('nav.rail button')].findIndex((b) => b.dataset.tab === t) + 1);
+      el.textContent = v ? '✓' : String([...document.querySelectorAll('nav.rail button .num')].findIndex((n) => n.id === 'step-' + t) + 1);
       el.className = 'num' + (v ? ' ok' : v === null ? ' opt' : '');
       el.parentElement.title = v ? 'Set up' : v === null ? 'Optional' : 'Not set up yet';
     }
+    // the Setup tab: steps 1 to 9 in order, each with its state, a way to open it and to mark it complete
+    const STEPS = [['ai', 'Pick the AI the agents use and sign it in.'], ['keys', 'Add the MCP servers you use and fill in their keys.'],
+      ['guards', 'Company domain, senior IT and what agents may do on their own.'], ['mcp', 'Switch on the tools each server gives the team.'],
+      ['access', 'Choose which agents use each server, and at what level.'], ['chat', 'Connect Slack, Teams or a webhook so people can ask for help.'],
+      ['roles', 'Optional: adjust or add roles.'], ['rules', 'Optional: adjust the rules every agent follows.'], ['signin', 'Turn on sign-in so only your team can open Settings.']];
+    let todo = 0;
+    $('setupList').innerHTML = STEPS.map(([t, what], i) => {
+      const v = marked[t] ? true : ok[t] === null ? null : false; // ticked only when you mark it complete
+      if (v === false) todo++;
+      return `<li><span class="num${v ? ' ok' : v === null ? ' opt' : ''}" aria-hidden="true">${v ? '✓' : i + 1}</span><span class="txt"><b>${i + 1}. ${esc(TITLES[t])}</b><span>${esc(what)}</span></span>`
+        + `<button class="btn" data-open="${t}">Open</button><button class="btn donebtn${marked[t] ? '' : ' primary'}" data-step="${t}">${marked[t] ? '✓ Completed (undo)' : 'Mark as complete'}</button></li>`;
+    }).join('');
+    $('meta-setup').textContent = todo || '';
     $('restartState').innerHTML = restartWhy.size ? tag('warn', 'Restart needed') : tag('ok', 'Up to date');
     $('restartNote').textContent = restartWhy.size ? `Waiting to apply: ${[...restartWhy].join('; ')}.` : (S.canRestart ? 'Nothing waiting. You can still restart if the team seems stuck.' : 'Restart it yourself here: stop and start npm run office and npm run listen.');
     $('restartBtn2').hidden = !S.canRestart;
@@ -459,7 +474,7 @@
   // tabs, remembered in the address (#mcp, #keys…)
   const tabs = [...document.querySelectorAll('nav.rail button')];
   function show(id) {
-    if (!tabs.some((b) => b.dataset.tab === id)) id = 'ai';
+    if (!tabs.some((b) => b.dataset.tab === id)) id = 'setup';
     for (const b of tabs) { b.classList.toggle('on', b.dataset.tab === id); b.setAttribute('aria-selected', String(b.dataset.tab === id)); }
     for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== id;
     $('pageTitle').textContent = TITLES[id] || 'Settings';
