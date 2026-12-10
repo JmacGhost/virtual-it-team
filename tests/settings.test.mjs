@@ -98,6 +98,13 @@ test('guard rails and the AI engine are written to .env (mode 600) without losin
   assert.ok(!JSON.stringify(s.view().ai).includes('sk-or-new'), 'the key is never read back');
   assert.throws(() => s.setAi({ provider: 'deepseek', model: 'deepseek-chat' }, 'admin'), /Paste your DeepSeek API key: the saved one is for OpenRouter/);
   assert.equal(s.aiEnv({ provider: 'deepseek' }).VIT_AI_API_KEY, '', 'another provider\'s key is not used for a test');
+  s.setAi({ provider: 'claude', claudeMode: 'api', apiKey: 'sk-ant-api-x' }, 'admin');
+  assert.equal(env().ANTHROPIC_API_KEY, 'sk-ant-api-x');
+  const claude = s.setAi({ provider: 'claude', claudeMode: 'token', apiKey: 'sk-ant-oat-y' }, 'admin');
+  assert.equal(claude.problem, '');
+  assert.deepEqual([env().VIT_AI_PROVIDER, env().CLAUDE_CODE_OAUTH_TOKEN, env().ANTHROPIC_API_KEY || ''], ['claude', 'sk-ant-oat-y', ''], 'one Claude sign-in at a time');
+  assert.equal(s.view().ai.claudeMode, 'token');
+  assert.ok(!JSON.stringify(s.view().ai).includes('sk-ant-oat-y'));
   assert.equal(fs.statSync(path.join(root, '.env')).mode & 0o777, 0o600);
   const envBackup = backups(root).find((f) => f.endsWith('.env'));
   assert.equal(fs.statSync(path.join(root, 'data/settings-backups', envBackup)).mode & 0o777, 0o600);

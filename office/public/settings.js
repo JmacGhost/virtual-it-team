@@ -244,7 +244,7 @@
   // What each provider needs. The form changes with the provider: its key, its base address (only where one is
   // needed) and its models, fetched from the provider by the server so the key never reaches this page.
   const AI_INFO = {
-    claude: { about: 'Runs through Claude Code. Sign it in under Keys with a Claude subscription token or an Anthropic API key. Each role\'s model (Haiku, Sonnet, Opus) is set under Roles.' },
+    claude: { about: 'Runs through Claude Code. Each role\'s model (Haiku, Sonnet, Opus) is set under Roles.' },
     openrouter: { about: 'One OpenRouter key (openrouter.ai/keys), then any model that can use tools, from Anthropic, Google, Moonshot (Kimi), DeepSeek, OpenAI and more. Switching AI is a model change.', key: 'OpenRouter API key' },
     openai: { about: 'Direct to OpenAI with an OpenAI API key (a ChatGPT Plus subscription can\'t be used).', key: 'OpenAI API key' },
     gemini: { about: 'Direct to Google with a Gemini API key from Google AI Studio.', key: 'Gemini API key' },
@@ -253,7 +253,11 @@
     'azure-openai': { about: 'Your Azure OpenAI resource. The model is your deployment name.', key: 'Azure OpenAI key', base: 'Base address: https://<resource>.openai.azure.com/openai/v1' },
     'openai-compatible': { about: 'Your own server or gateway (Ollama, LM Studio, vLLM…) that speaks the OpenAI API.', key: 'API key (only if your server needs one)', base: 'Base address, for example http://localhost:11434/v1' },
   };
-  const aiForm = () => ({ provider: $('aiProv').value, model: $('aiModel').value.trim(), modelFast: $('aiFast').value.trim(), baseUrl: $('aiBase').value.trim(), apiKey: $('aiKey').value.trim() });
+  const CLAUDE_MODES = {
+    token: { key: 'Claude subscription token', help: 'In a terminal, run claude setup-token, sign in, and paste the token it prints (it starts sk-ant-oat). Uses your Pro or Max plan.' },
+    api: { key: 'Anthropic API key', help: 'Create a key at console.anthropic.com > API keys (it starts sk-ant-api). Billed per use.' },
+  };
+  const aiForm = () => ({ claudeMode: $('aiClaudeMode').value, provider: $('aiProv').value, model: $('aiModel').value.trim(), modelFast: $('aiFast').value.trim(), baseUrl: $('aiBase').value.trim(), apiKey: $('aiKey').value.trim() });
   async function aiAsk(action) {
     const r = await fetch(`/api/settings/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify(aiForm()) });
     const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
@@ -275,13 +279,16 @@
   }
   // fill the provider-dependent fields: the saved values for the saved provider, empty ones for another
   function showAiProvider(id) {
-    const a = S.ai, info = AI_INFO[id] || {}, saved = id === a.provider;
-    $('aiAbout').textContent = info.about || '';
-    $('aiFields').hidden = id === 'claude';
-    $('aiKeyLabel').textContent = info.key || 'API key';
+    const a = S.ai, info = AI_INFO[id] || {}, saved = id === a.provider, claude = id === 'claude';
+    const mode = $('aiClaudeMode').value, cm = CLAUDE_MODES[mode];
+    $('aiAbout').textContent = claude ? `${info.about} ${cm.help}` : info.about || '';
+    $('aiClaudeRow').hidden = !claude;
+    $('aiModelRow').style.display = claude ? 'none' : ''; // .grid2 sets display, so hidden alone isn't enough
+    $('aiKeyLabel').textContent = claude ? cm.key : info.key || 'API key';
     $('aiKey').value = '';
-    $('aiKey').placeholder = saved && a.keySet ? 'Saved. Leave empty to keep it.' : 'Paste the key';
-    $('aiBaseRow').hidden = !info.base;
+    const keySaved = claude ? (mode === 'api' ? a.claudeApiKeySet : a.claudeTokenSet) : saved && a.keySet;
+    $('aiKey').placeholder = keySaved ? 'Saved. Leave empty to keep it.' : claude ? 'Paste it here' : 'Paste the key';
+    $('aiBaseRow').hidden = claude || !info.base;
     $('aiBaseLabel').textContent = info.base || '';
     $('aiBase').value = saved ? a.baseUrl : '';
     $('aiModel').value = saved ? a.model : ''; $('aiFast').value = saved ? a.modelFast : '';
@@ -290,10 +297,11 @@
   }
   function renderAi() {
     const a = S.ai;
+    $('aiClaudeMode').value = a.claudeMode || 'token';
     $('aiProv').innerHTML = a.providers.map((p) => `<option value="${esc(p)}"${p === a.provider ? ' selected' : ''}>${esc(a.names?.[p] || nice(p))}</option>`).join('');
     showAiProvider(a.provider);
     $('aiStatus').innerHTML = a.provider === 'claude'
-      ? dot(a.claudeSignedIn, 'Claude is signed in on the server', 'No Claude token or API key yet: add CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY under Keys')
+      ? dot(a.claudeSignedIn, 'Claude is signed in on the server', 'Not signed in yet: paste a Claude token or API key below')
       : a.problem ? dot(false, '', esc(a.problem)) : dot(true, a.keySet ? 'Ready: the API key is set' : 'Ready: no API key needed', '');
   }
   const KEY_GROUPS = [
@@ -536,6 +544,7 @@
   });
   $('aiProv').addEventListener('change', () => showAiProvider($('aiProv').value));
   $('aiKey').addEventListener('change', loadAiModels);
+  $('aiClaudeMode').addEventListener('change', () => showAiProvider($('aiProv').value));
   $('aiBase').addEventListener('change', loadAiModels);
   $('aiTest').addEventListener('click', async () => {
     const b = $('aiTest'); b.disabled = true; $('aiTestOut').textContent = 'Testing…';

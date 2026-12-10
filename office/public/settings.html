@@ -437,16 +437,17 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
       </section>
 
       <section id="ai" role="tabpanel" hidden>
-        <div class="head"><div><h2>AI engine</h2><p>The AI that runs the agents. <b>OpenRouter</b> is the simplest: one OpenRouter key, then pick any model (Claude, Gemini, Kimi, DeepSeek, GPT…), so switching is just a model change. Or connect a provider directly with its own key. Claude direct runs through Claude Code, signed in under Keys. Keys stay on the server and are never shown again. Saved changes apply to the next job, no restart.</p></div></div>
+        <div class="head"><div><h2>AI engine</h2><p>The AI that runs the agents. <b>OpenRouter</b> is the simplest: one OpenRouter key, then pick any model (Claude, Gemini, Kimi, DeepSeek, GPT…), so switching is just a model change. Or connect a provider directly with its own key. Claude direct runs through Claude Code with your Claude subscription token or an Anthropic API key. Keys stay on the server and are never shown again. Saved changes apply to the next job, no restart.</p></div></div>
         <div class="panel accent">
           <h3>Provider<span class="grow"></span><span id="aiStatus"></span></h3>
           <div class="body">
             <label class="f" for="aiProv">Provider</label><select id="aiProv"></select>
             <p class="note" id="aiAbout" style="margin-top:8px"></p>
             <div id="aiFields">
+              <div id="aiClaudeRow"><label class="f" for="aiClaudeMode">How the agents sign in to Claude</label><select id="aiClaudeMode"><option value="token">Claude subscription token (Pro or Max plan)</option><option value="api">Anthropic API key (pay per use)</option></select></div>
               <div id="aiKeyRow"><label class="f" for="aiKey" id="aiKeyLabel">API key</label><input id="aiKey" type="password" autocomplete="off" spellcheck="false" /></div>
               <div id="aiBaseRow"><label class="f" for="aiBase" id="aiBaseLabel">Base address</label><input id="aiBase" placeholder="https://" /></div>
-              <div class="grid2">
+              <div class="grid2" id="aiModelRow">
                 <div><label class="f" for="aiModel">Model <small id="aiCount"></small></label><input id="aiModel" list="aiModelList" autocomplete="off" placeholder="Type to search" /></div>
                 <div><label class="f" for="aiFast">Cheaper model for triage (optional)</label><input id="aiFast" list="aiModelList" autocomplete="off" placeholder="Type to search" /></div>
               </div>

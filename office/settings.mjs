@@ -8,7 +8,7 @@
 import { createDeviceStore } from '../mcp/remote/store.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { readEnv, updateEnv, addServer, loadConnections, listTools, pickReadOnly } from '../scripts/connect.mjs';
 import { agentAccess, setAccess, toolsForLevel, LEVELS, grants as levelGrants } from '../scripts/access-levels.mjs';
@@ -211,7 +211,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const rules = RULES.map((r) => ({ ...r, value: e[r.key] ?? '', help: helpFor(r.key) }));
       let aiProblem = '';
       try { providerConfig(e); } catch (err) { aiProblem = err.message; }
-      const ai = { provider: e.VIT_AI_PROVIDER || 'claude', model: e.VIT_AI_MODEL || '', modelFast: e.VIT_AI_MODEL_FAST || '', baseUrl: e.VIT_AI_BASE_URL || '', keySet: !!e.VIT_AI_API_KEY, claudeSignedIn: !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1'), providers: ['claude', ...Object.keys(PROVIDERS)], names: { claude: 'Claude (Claude Code)', ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, x]) => [id, x.name])) }, problem: aiProblem };
+      const ai = { provider: e.VIT_AI_PROVIDER || 'claude', model: e.VIT_AI_MODEL || '', modelFast: e.VIT_AI_MODEL_FAST || '', baseUrl: e.VIT_AI_BASE_URL || '', keySet: !!e.VIT_AI_API_KEY, claudeSignedIn: !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1'), claudeMode: !e.CLAUDE_CODE_OAUTH_TOKEN && e.ANTHROPIC_API_KEY ? 'api' : 'token', claudeTokenSet: !!e.CLAUDE_CODE_OAUTH_TOKEN, claudeApiKeySet: !!e.ANTHROPIC_API_KEY, providers: ['claude', ...Object.keys(PROVIDERS)], names: { claude: 'Claude (Claude Code)', ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, x]) => [id, x.name])) }, problem: aiProblem };
       const info = keyInfo();
       const keys = keyNames().map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
@@ -407,14 +407,16 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
 
     // The engine as the form has it, for the model list, the test and saving. The API key the form left empty is the
     // saved one, but only when it was saved for this provider: another provider's key would only fail.
-    aiEnv({ provider, model = '', modelFast = '', baseUrl = '', apiKey = '' } = {}) {
+    aiEnv({ provider, model = '', modelFast = '', baseUrl = '', apiKey = '', claudeMode = 'token' } = {}) {
       const ids = ['claude', ...Object.keys(PROVIDERS)];
       if (!ids.includes(provider)) throw new Error('Provider must be one of ' + ids.join(', '));
       for (const v of [model, modelFast, baseUrl]) if (String(v).length > 300 || /[\n\r]/.test(String(v))) throw new Error('That value is too long');
       if (String(apiKey).length > 8000 || /[\n\r]/.test(String(apiKey))) throw new Error('Paste the key on one line');
       if (baseUrl && !/^https?:\/\/[^\s]+$/.test(baseUrl)) throw new Error('The base URL must start with http:// or https://');
-      const e = env(), saved = e.VIT_AI_PROVIDER || 'claude';
-      const key = String(apiKey).trim() || (saved === provider || saved === 'claude' ? e.VIT_AI_API_KEY || '' : '');
+      const e = env(), saved = e.VIT_AI_PROVIDER || 'claude', typed = String(apiKey).trim();
+      // Claude signs in Claude Code: a subscription token (claude setup-token) or an Anthropic API key, one or the other
+      if (provider === 'claude') return { ...e, VIT_AI_PROVIDER: 'claude', ...(typed ? (claudeMode === 'api' ? { ANTHROPIC_API_KEY: typed, CLAUDE_CODE_OAUTH_TOKEN: '' } : { CLAUDE_CODE_OAUTH_TOKEN: typed, ANTHROPIC_API_KEY: '' }) : {}), claudeMode };
+      const key = typed || (saved === provider || saved === 'claude' ? e.VIT_AI_API_KEY || '' : '');
       return { ...e, VIT_AI_PROVIDER: provider, VIT_AI_MODEL: String(model).trim(), VIT_AI_MODEL_FAST: String(modelFast).trim(), VIT_AI_BASE_URL: String(baseUrl).trim(), VIT_AI_API_KEY: key };
     },
 
@@ -428,12 +430,24 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const e = this.aiEnv(form);
       try {
         if (e.VIT_AI_PROVIDER !== 'claude') return { ok: true, detail: await testConnection(e) };
-        if (e.ANTHROPIC_API_KEY) {
-          const r = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': e.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(20000) });
-          return r.ok ? { ok: true, detail: 'Anthropic accepted the API key.' } : { ok: false, detail: `Anthropic answered ${r.status}: check ANTHROPIC_API_KEY under Keys.` };
+        const token = e.CLAUDE_CODE_OAUTH_TOKEN, apiKey = e.ANTHROPIC_API_KEY;
+        if (e.claudeMode === 'api' || (!token && apiKey)) {
+          if (!apiKey) return { ok: false, detail: 'Paste an Anthropic API key (from console.anthropic.com) first.' };
+          if (/^sk-ant-oat/.test(apiKey)) return { ok: false, detail: 'That is a Claude subscription token, not an API key: pick "Claude subscription token" instead.' };
+          const r = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(20000) });
+          return r.ok ? { ok: true, detail: 'Anthropic accepted the API key.' } : { ok: false, detail: `Anthropic answered ${r.status}: check the API key.` };
         }
-        if (e.CLAUDE_CODE_OAUTH_TOKEN) return { ok: true, detail: 'A Claude subscription token is saved. Claude Code checks it on the next job.' };
-        return { ok: false, detail: 'Claude isn\'t signed in yet: add a Claude token or Anthropic API key under Keys.' };
+        if (!token) return { ok: false, detail: 'Paste a Claude subscription token first: run claude setup-token in a terminal and copy what it prints.' };
+        if (/^sk-ant-api/.test(token)) return { ok: false, detail: 'That is an Anthropic API key, not a subscription token: pick "Anthropic API key" instead.' };
+        const r = await new Promise((resolve) => { // async, so the office keeps serving while Claude Code answers
+          let out = '';
+          const c = spawn(process.env.CLAUDE_BIN || 'claude', ['-p', 'Reply with the word OK.', '--max-turns', '1'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: token, ANTHROPIC_API_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 90000 });
+          c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+          c.on('error', (error) => resolve({ error }));
+          c.on('close', (status) => resolve({ status, stdout: out }));
+        });
+        if (r.error) return { ok: !!/^sk-ant-oat/.test(token), detail: /^sk-ant-oat/.test(token) ? 'The token looks right. Claude Code isn\'t installed here to try it, so the agents will check it on their first job.' : 'That doesn\'t look like a Claude token (they start sk-ant-oat).' };
+        return r.status === 0 ? { ok: true, detail: 'Claude Code signed in with the token and answered.' } : { ok: false, detail: `Claude Code couldn't sign in: ${(r.stderr || r.stdout || '').trim().slice(0, 200) || 'check the token'}` };
       } catch (err) { return { ok: false, detail: err.message }; }
     },
 
@@ -442,8 +456,13 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const before = env().VIT_AI_PROVIDER || 'claude';
       const e = this.aiEnv(form);
       const { provider } = form, apiKey = String(form.apiKey || '').trim();
+      if (provider === 'claude') {
+        writeEnv({ VIT_AI_PROVIDER: 'claude', ...(apiKey ? { CLAUDE_CODE_OAUTH_TOKEN: e.CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY: e.ANTHROPIC_API_KEY } : {}) });
+        const signedIn = !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1');
+        return { ...done(by, 'ai', `AI engine: claude${apiKey ? (form.claudeMode === 'api' ? ' (Anthropic API key replaced)' : ' (Claude token replaced)') : ''}`, { installAgents: false, restart: false }), problem: signedIn ? '' : 'Claude isn\'t signed in yet: paste a Claude token or an Anthropic API key.' };
+      }
       // one key is kept (VIT_AI_API_KEY): moving from one keyed provider to another needs the new provider's key
-      if (!apiKey && !['claude', 'openai-compatible', before].includes(provider) && before !== 'claude' && env().VIT_AI_API_KEY) throw new Error(`Paste your ${PROVIDERS[provider].name} API key: the saved one is for ${PROVIDERS[before]?.name || before}.`);
+      if (!apiKey && !['openai-compatible', before].includes(provider) && before !== 'claude' && env().VIT_AI_API_KEY) throw new Error(`Paste your ${PROVIDERS[provider].name} API key: the saved one is for ${PROVIDERS[before]?.name || before}.`);
       writeEnv({ VIT_AI_PROVIDER: provider, VIT_AI_MODEL: e.VIT_AI_MODEL, VIT_AI_MODEL_FAST: e.VIT_AI_MODEL_FAST, VIT_AI_BASE_URL: e.VIT_AI_BASE_URL, ...(apiKey ? { VIT_AI_API_KEY: apiKey } : {}) });
       let problem = '';
       try { providerConfig(env()); } catch (err) { problem = err.message; }
