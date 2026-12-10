@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSettings, settingsAllowed, whoFrom } from './settings.mjs';
-import { createAuth, allowed } from './auth.mjs';
+import { createAuth, allowed, hashPassword } from './auth.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 import { handleDevice } from './remote.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
@@ -256,7 +256,7 @@ function sameOrigin(req) {
   try { return new URL(o).host === req.headers.host; } catch { return false; }
 }
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-function loginPage(res, { next = '/', error = '', code: askCode = false } = {}, code = 200) {
+function loginPage(res, { req = null, next = '/', error = '', code: askCode = false } = {}, code = 200) {
   const c = auth.config();
   const buttons = auth.enabledProviders(c).map((p) => `<a class="b" href="/auth/start/${esc(p.id)}?next=${encodeURIComponent(next)}">Sign in with ${esc(p.name)}</a>`).join('');
   const local = askCode
@@ -266,32 +266,53 @@ function loginPage(res, { next = '/', error = '', code: askCode = false } = {}, 
   res.writeHead(code, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' });
   res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Virtual IT Team</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1020;color:#e8ecf8;font:15px/1.5 system-ui,sans-serif}main{width:min(380px,92vw);background:#121933;border:1px solid #26304f;border-radius:14px;padding:28px}h1{font-size:20px;margin:0 0 18px}.b,button{display:block;width:100%;box-sizing:border-box;text-align:center;padding:11px;margin:8px 0;border-radius:9px;border:1px solid #33406a;background:#1a2346;color:#fff;text-decoration:none;font:inherit;font-weight:600;cursor:pointer}button{background:#3b6cff;border-color:#3b6cff}label{display:block;margin:10px 0;color:#a9b3d1;font-size:13.5px}input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:9px;border-radius:8px;border:1px solid #33406a;background:#0b1020;color:#fff;font:inherit}.err{background:#3a1626;border:1px solid #5a2a40;color:#ffd5e0;padding:10px;border-radius:8px}hr{border:0;border-top:1px solid #26304f;margin:16px 0}</style></head>
-<body><main><h1>Sign in to the Virtual IT Team</h1>${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}${buttons}${buttons && local ? '<hr>' : ''}${local}${!buttons && !local ? '<p>No sign-in is set up yet. Senior IT can set it up in Settings on the server itself.</p>' : ''}</main></body></html>`);
+<body><main><h1>Sign in to the Virtual IT Team</h1>${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}${buttons}${buttons && local ? '<hr>' : ''}${local}${!buttons && !local ? firstRun(req, next) : ''}</main></body></html>`);
+}
+// No account and no sign-in provider yet: on the server itself, create the first senior IT admin here
+// (password, then 2FA on My account). From anywhere else, nothing can be created; the office is still open.
+function firstRun(req, next) {
+  if (req && loopback(req)) return `<p>Create the admin account for this office. It's senior IT: it opens Settings, tickets and approvals. You'll set up 2FA straight after.</p><form method="post" action="/auth/setup"><input type="hidden" name="next" value="${esc(next)}"><label>User name<input name="user" autocomplete="username" value="admin" required></label><label>Password (12 characters or more)<input name="password" type="password" autocomplete="new-password" minlength="12" required></label><label>Password again<input name="password2" type="password" autocomplete="new-password" minlength="12" required></label><button>Create admin account</button></form>`;
+  return `<p>Sign-in isn't set up yet, so the office is open on this network.</p><a class="b" href="/">Open the office</a><p>To add your admin account, open this page on the server itself (http://localhost:4317/login).</p>`;
 }
 async function handleAuth(req, res, url) {
   const go = (location, cookies = []) => { res.writeHead(302, { location, 'set-cookie': cookies, 'cache-control': 'no-store' }); res.end(); };
   const next = url.searchParams.get('next') || '/';
   try {
-    if (url.pathname === '/login') return loginPage(res, { next });
-    if (url.pathname === '/auth/logout') return go('/login', auth.logout(req));
+    if (url.pathname === '/login') return loginPage(res, { req, next });
+    if (url.pathname === '/auth/logout') return go(auth.loginOn() ? '/login' : '/', auth.logout(req));
+    if (url.pathname === '/auth/setup' && req.method === 'POST') {
+      const c = auth.config();
+      if (!sameOrigin(req) || !loopback(req)) return loginPage(res, { req, error: 'Create the first admin on the server itself' }, 403);
+      if (auth.localAccounts(c).length || auth.enabledProviders(c).length) return loginPage(res, { req, error: 'Sign-in is already set up: sign in instead' }, 409);
+      let body = ''; for await (const ch of req) { body += ch; if (body.length > 4e3) return res.writeHead(413).end(); }
+      const f = new URLSearchParams(body);
+      const u = String(f.get('user') || '').trim().toLowerCase(), pw = String(f.get('password') || '');
+      try {
+        if (!/^[a-z0-9][\w.@-]{0,59}$/.test(u)) throw new Error('A user name is letters, numbers, dots, dashes or an email address');
+        if (pw.length < 12) throw new Error('Use a password of 12 characters or more');
+        if (pw !== f.get('password2')) throw new Error("The two passwords don't match");
+      } catch (e) { return loginPage(res, { req, error: e.message }, 400); }
+      auth.save({ ...c, on: true, local: { enabled: true, accounts: [{ user: u, role: 'senior-it', hash: hashPassword(pw) }] } });
+      return go('/account', auth.localLogin(req, u, pw).cookies);
+    }
     if (url.pathname === '/auth/me') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(auth.user(req) || null)); }
     if (url.pathname === '/auth/local' && req.method === 'POST') {
-      if (!sameOrigin(req)) return loginPage(res, { error: 'Wrong origin' }, 403);
+      if (!sameOrigin(req)) return loginPage(res, { req, error: 'Wrong origin' }, 403);
       let body = ''; for await (const c of req) { body += c; if (body.length > 8e3) return res.writeHead(413).end(); }
       const f = new URLSearchParams(body);
       const n = f.get('next') || '/';
       try {
         const r = auth.localLogin(req, f.get('user'), f.get('password'));
-        if (r.need2fa) { res.setHeader('set-cookie', r.cookies); return loginPage(res, { next: n, code: true }); }
+        if (r.need2fa) { res.setHeader('set-cookie', r.cookies); return loginPage(res, { req, next: n, code: true }); }
         return go(/^\/(?!\/)/.test(n) ? n : '/', r.cookies);
-      } catch (e) { return loginPage(res, { next: n, error: e.message }, 401); }
+      } catch (e) { return loginPage(res, { req, next: n, error: e.message }, 401); }
     }
     if (url.pathname === '/auth/local/2fa' && req.method === 'POST') {
-      if (!sameOrigin(req)) return loginPage(res, { error: 'Wrong origin' }, 403);
+      if (!sameOrigin(req)) return loginPage(res, { req, error: 'Wrong origin' }, 403);
       let body = ''; for await (const c of req) { body += c; if (body.length > 2e3) return res.writeHead(413).end(); }
       const f = new URLSearchParams(body);
       const n = f.get('next') || '/';
-      try { return go(/^\/(?!\/)/.test(n) ? n : '/', auth.localLogin2fa(req, f.get('code')).cookies); } catch (e) { return loginPage(res, { next: n, code: !/again/.test(e.message), error: e.message }, 401); }
+      try { return go(/^\/(?!\/)/.test(n) ? n : '/', auth.localLogin2fa(req, f.get('code')).cookies); } catch (e) { return loginPage(res, { req, next: n, code: !/again/.test(e.message), error: e.message }, 401); }
     }
     // My account (account.html): who am I, change my password, 2FA on and off. JSON, same site only.
     if (url.pathname.startsWith('/auth/account')) {
@@ -316,7 +337,7 @@ async function handleAuth(req, res, url) {
     if (m && m[1] === 'start') { const s = await auth.start(req, m[2], next); return go(s.location, [s.cookie]); }
     if (m && m[1] === 'callback') { const r = await auth.callback(req, m[2], url.searchParams); return go(r.location, r.cookies); }
   } catch (e) {
-    return loginPage(res, { error: e.message }, 400);
+    return loginPage(res, { req, error: e.message }, 400);
   }
   res.writeHead(404).end('Not found');
 }
@@ -335,6 +356,10 @@ const server = http.createServer((req, res) => {
     if (!req.vitUser) {
       if (api) { res.writeHead(401, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'Sign in first' })); }
       res.writeHead(302, { location: `/login?next=${encodeURIComponent(url.pathname + url.search)}` }); return res.end();
+    }
+    if (req.vitUser.provider === 'local' && req.vitUser.role === 'senior-it' && !auth.myAccount(req)?.totp && !/^\/account(\.html|\.js)?$/.test(url.pathname)) {
+      if (api) { res.writeHead(403, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'Turn on 2FA on My account first' })); }
+      res.writeHead(302, { location: '/account' }); return res.end();
     }
     if (!allowed(req.vitUser.role, url.pathname)) {
       if (api) { res.writeHead(403, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'Your role does not open this' })); }
