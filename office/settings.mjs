@@ -71,11 +71,11 @@ const BUILT_IN_KEYS = {
 const QUICK_BUILT_IN_OF = () => new Set(Object.values(QUICK_SERVERS).map((q) => q.builtIn).filter(Boolean));
 // how the Keys page groups the quick adds
 const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and access', 'google-apps': 'Email and workspace', 'microsoft-365': 'Email and workspace',
-  intune: 'Devices', jamf: 'Devices', fleet: 'Devices', crowdstrike: 'Security', 'microsoft-defender': 'Security', 'jamf-protect': 'Security',
+  intune: 'Devices', jamf: 'Devices', fleet: 'Devices', iru: 'Devices', addigy: 'Devices', crowdstrike: 'Security', 'microsoft-defender': 'Security', 'jamf-protect': 'Security',
   azure: 'Cloud', 'google-cloud': 'Cloud', jsm: 'Service desk', freshdesk: 'Service desk',
   hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets' };
 // each quick add's own web address, for its logo on the Keys page
-const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
+const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
   crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com', 'microsoft-365': 'microsoft365.com',
   'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
 export const QUICK_SERVERS = {
@@ -103,6 +103,13 @@ export const QUICK_SERVERS = {
   fleet: { name: 'fleet', vendor: 'Fleet', docs: 'https://fleetdm.com/guides/connect-your-ai-tool-to-fleet',
     about: 'Fleet\'s own MCP server (built into Fleet Premium 4.95 and later) for the Endpoint Engineer: hosts, software, vulnerabilities, policies and reports across Macs, Windows, Linux, iPhones and Android. In Fleet make an API-only user with the Observer+ role so it can look but not change anything. Keys: its API token and the address, https://yourfleet.example.com/api/v1/fleet/mcp. Choose read-only tools under Tools.',
     url: '${FLEET_MCP_URL}', roles: ['endpoint'], keys: [{ key: 'FLEET_MCP_TOKEN' }, { key: 'FLEET_MCP_URL' }] },
+  iru: { name: 'iru', vendor: 'Iru (Kandji)', docs: 'https://docs.iru.com/en/endpoint/integrations/ai-assistants/iru-mcp.md',
+    about: 'Iru\'s own MCP server (formerly Kandji) for the Endpoint Engineer: devices, blueprints, apps and compliance. In Iru > Settings > Access, make an API token with Enable MCP on and only the read (GET) endpoints ticked. Keys: the address, the API key (sk_live:...) and the profile ID from its MCP configuration.',
+    url: '${IRU_MCP_URL}', roles: ['endpoint'], headers: { 'X-API-Key': '${IRU_MCP_API_KEY:-}', 'X-MCP-Profile': '${IRU_MCP_PROFILE:-}' },
+    keys: [{ key: 'IRU_MCP_URL' }, { key: 'IRU_MCP_API_KEY' }, { key: 'IRU_MCP_PROFILE' }] },
+  addigy: { name: 'addigy', vendor: 'Addigy', docs: 'https://support.addigy.com/hc/en-us/articles/53908762546195-Connecting-an-AI-Agent-to-Addigy-with-the-MCP-Server',
+    about: 'Addigy\'s own hosted MCP server for the Endpoint Engineer: Macs, iPhones, policies and benchmarks. In Addigy > Account > Integrations, make an API key with view permissions only (e.g. View Devices). Key: that API key.',
+    url: 'https://mcp.addigy.com/mcp', roles: ['endpoint'], headers: { 'x-api-key': '${ADDIGY_API_KEY:-}' }, keys: [{ key: 'ADDIGY_API_KEY' }] },
   firstbase: { builtInKeys: 'firstbase', vendor: 'Firstbase',
     about: 'The built-in Firstbase connection for People & Onboarding: register new starters and leavers and track their equipment orders. Agents never place, change or cancel orders. Key: an API key from Firstbase > Settings > API. Until it is set, Firstbase stays simulated.' },
   'microsoft-defender': { vendor: 'Microsoft Defender (via Sentinel)', docs: 'https://learn.microsoft.com/azure/sentinel/datalake/sentinel-mcp-tools-overview',
