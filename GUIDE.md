@@ -61,8 +61,9 @@ the key and model before you save. One engine runs the whole team; a saved chang
   - Claude: choose **Claude subscription token** (run `claude setup-token` and paste it; it uses your Pro or Max plan)
     or **Anthropic API key** (pay per use, from console.anthropic.com). Use one, not both: if both are saved, the API key is used.
   - Other engines: their API key (you can also paste it on the AI engine page).
-- **One panel per MCP server** you add (step 4), with each key it needs.
-- **Your keys:** anything else you want to store. Use a key in a server as `${KEY_NAME}`.
+- **Quick add:** one click for Microsoft Entra, Intune, Jamf Pro, Azure, Jira Service Management, Okta, CrowdStrike and Freshdesk.
+- **One panel per MCP server** you switch on or add (step 4), with a box for each key it needs. Your own server's keys are
+  the names you list when you add it under Tools.
 
 A saved key is never shown again: you only see **Set** or **Not set**, and can replace it.
 Values live only in the server's `.env` file, never in tickets, logs or git.

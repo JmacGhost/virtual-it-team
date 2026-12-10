@@ -314,11 +314,11 @@
       return `<div class="panel"><h3>${esc(srv)} <span class="sub" style="font-weight:400">MCP server, ${keys.filter((k) => k.set).length} of ${keys.length} set</span></h3>${table(keys.map((k) => row({ ...k, for: '', help: '' })).join(''))}</div>`;
     });
     if (mine.length) panels.push(`<div class="panel"><h3>Your keys <span class="sub" style="font-weight:400">${mine.filter((k) => k.set).length} of ${mine.length} set</span></h3>
-      <div class="body"><p class="note">Keys you added yourself. Use one in an MCP server as \${KEY_NAME}.</p></div>${table(mine.map(row).join(''))}</div>`);
+      <div class="body"><p class="note">Keys added on their own in an earlier version. Used in an MCP server as \${KEY_NAME}.</p></div>${table(mine.map(row).join(''))}</div>`);
     // one-click servers: each adds itself (or switches on), then its key boxes appear below
     $('keyQuick').innerHTML = (S.quick || []).length ? `<div class="panel"><h3>Quick add an MCP server</h3>${S.quick.map((q) => `<div class="body" style="display:flex;gap:16px;align-items:center;border-top:1px solid var(--line)"><div style="flex:1"><b>${esc(q.vendor)}</b><p class="note" style="margin:4px 0 0">${esc(q.about)}</p></div><button class="btn primary" data-quick="${esc(q.id)}">Add ${esc(q.vendor)}</button></div>`).join('')}
       <div class="body"><p class="note">After adding one, paste its keys below, then choose its tools under Tools. Agents get no tools until you do.</p></div></div>` : '';
-    $('keyGroups').innerHTML = panels.join('') || '<div class="panel"><div class="body"><p class="note">No keys yet. Switch on or add an MCP server under Tools and the keys it needs show up here, or add one of your own below. The AI\'s sign-in is on the AI engine page.</p></div></div>';
+    $('keyGroups').innerHTML = panels.join('') || '<div class="panel"><div class="body"><p class="note">No keys yet. Quick add a server above, or add your own under Tools, and the keys it needs show up here. The AI\'s sign-in is on the AI engine page.</p></div></div>';
   }
 
   // ── Sign-in: provider cards (like an identity provider page), one editor at a time, and groups → roles
@@ -505,10 +505,10 @@
   $('addServer').addEventListener('click', async () => {
     const where = $('addWhere').value.trim();
     const roles = [...document.querySelectorAll('#addRoles input:checked')].map((x) => x.value);
-    const key = $('addKeyName').value.trim();
+    const keys = $('addKeyName').value.split(/[\s,]+/).filter(Boolean).map((key) => ({ key }));
     const j = await post('server-add', { name: $('addName').value, vendor: $('addVendor').value, roles, oauth: $('addOauth').checked,
-      ...(/^https?:\/\//.test(where) ? { url: where } : { command: where }), keys: key ? [{ key, value: $('addKeyVal').value }] : [] });
-    if (j) { for (const id of ['addName', 'addVendor', 'addWhere', 'addKeyName', 'addKeyVal']) $(id).value = ''; if (j.name) pickTools(j.name); }
+      ...(/^https?:\/\//.test(where) ? { url: where } : { command: where }), keys });
+    if (j) { for (const id of ['addName', 'addVendor', 'addWhere', 'addKeyName']) $(id).value = ''; if (j.name) pickTools(j.name); }
   });
   $('accessTable').addEventListener('change', (e) => {
     const s = e.target.closest('select'); if (s) s.className = 'port ' + s.value; if (s) post('access', { server: s.dataset.server, agent: s.dataset.agent, level: s.value });
@@ -543,11 +543,6 @@
     const j = await post('key', { key: b.dataset.key, value: input.value });
     input.value = '';
     if (j) { restartWhy.add(`${b.dataset.key} replaced`); showRestart(); }
-  });
-  $('addKey').addEventListener('click', async () => {
-    const j = await post('key-add', { key: $('newKeyName').value, note: $('newKeyNote').value, value: $('newKeyVal').value });
-    $('newKeyVal').value = '';
-    if (j) { $('newKeyName').value = ''; $('newKeyNote').value = ''; restartWhy.add('new key added'); showRestart(); }
   });
   $('ssoCards').addEventListener('click', (e) => { const b = e.target.closest('button[data-sso]'); if (!b) return; ssoOpen = b.dataset.sso; renderSso(); $('ssoEdit').scrollIntoView({ block: 'nearest' }); });
   $('ssoEdit').addEventListener('click', async (e) => {
