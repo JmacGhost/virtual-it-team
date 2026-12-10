@@ -170,7 +170,7 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.equal(v.removable, true);
   assert.deepEqual(v.keys, [{ key: 'TESTDESK_API_KEY', set: true }]);
   s.removeServer('test-desk', 'admin');
-  assert.deepEqual(s.view().quick.map((q) => q.id), ['microsoft', 'intune', 'jamf', 'azure', 'jsm', 'okta', 'crowdstrike', 'firstbase', 'microsoft-defender', 'jamf-protect', 'google-apps', 'google-cloud', 'freshdesk'], 'Keys offers one-click servers');
+  assert.deepEqual(s.view().quick.map((q) => q.id), ['microsoft', 'intune', 'jamf', 'azure', 'jsm', 'okta', 'crowdstrike', 'firstbase', 'microsoft-defender', 'jamf-protect', 'google-apps', 'google-cloud', 'oomnitza', 'freshdesk'], 'Keys offers one-click servers');
   s.addQuickServer('intune', 'admin');
   assert.equal(env().INTUNE_MODE, 'live');
   assert.notEqual(env().M365_MODE, 'live', 'only Intune goes live');
@@ -188,7 +188,7 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.match([extras().azure.command, ...extras().azure.args].join(' '), /npx -y @azure\/mcp@latest server start --read-only/);
   assert.equal(extras().azure.env.AZURE_MCP_COLLECT_TELEMETRY, 'false');
   assert.deepEqual(s.view().keys.filter((k) => k.for.includes('Microsoft Azure')).map((k) => [k.key, k.set]), [['AZURE_CLIENT_ID', false], ['AZURE_CLIENT_SECRET', false], ['AZURE_TENANT_ID', false]], 'its key boxes appear, empty');
-  assert.deepEqual(s.view().quick.map((q) => q.id), ['jsm', 'okta', 'crowdstrike', 'microsoft-defender', 'jamf-protect', 'google-apps', 'google-cloud', 'freshdesk']);
+  assert.deepEqual(s.view().quick.map((q) => q.id), ['jsm', 'okta', 'crowdstrike', 'microsoft-defender', 'jamf-protect', 'google-apps', 'google-cloud', 'oomnitza', 'freshdesk']);
   s.addQuickServer('jsm', 'admin');
   assert.equal(extras().jsm.enabled, true, 'Jira is built in: the button switches it on');
   assert.ok(s.view().keys.some((k) => k.key === 'ATLASSIAN_API_TOKEN'));
@@ -205,6 +205,9 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.match(extras()['google-people'].auth, /oauth/);
   s.addQuickServer('google-cloud', 'admin');
   assert.equal(extras()['gcp-logging'].url, 'https://logging.googleapis.com/mcp');
+  s.addQuickServer('oomnitza', 'admin');
+  assert.deepEqual([extras().oomnitza.url, extras().oomnitza.headers.Authorization], ['${OOMNITZA_MCP_URL}', 'Bearer ${OOMNITZA_MCP_TOKEN:-}'], 'its address and token both come from Keys');
+  assert.deepEqual(s.view().keys.filter((k) => k.for === 'Oomnitza').map((k) => k.key), ['OOMNITZA_MCP_TOKEN', 'OOMNITZA_MCP_URL']);
   s.addQuickServer('freshdesk', 'admin');
   assert.deepEqual(s.view().quick, []);
   assert.equal(extras()['test-desk'], undefined);
