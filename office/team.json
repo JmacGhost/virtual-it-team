@@ -55,6 +55,12 @@
           "id": "it-asset-manager",
           "name": "IT Asset Manager",
           "emoji": "📦"
+        },
+        {
+          "id": "people-tech",
+          "name": "People Tech",
+          "emoji": "🔄",
+          "role": "Keeps the HR platform (HiBob, BambooHR) and the identity provider (Okta, Entra, Google) in sync: what HR creates reaches the IdP automatically."
         }
       ]
     },

@@ -13,7 +13,7 @@ are being updated to Version 5 wording during 2026; we use the practice names be
 | Stage | What it means here | Who |
 |---|---|---|
 | Discover | Spot needs and threats: threat briefings, trends, recurring problems | head-of-security, incident-manager |
-| Design | Plan a new site's Wi-Fi, security controls, an SSO app | network-engineer, security-engineer, help-desk-access-manager |
+| Design | Plan a new site's Wi-Fi, security controls, an SSO app, the HR-to-IdP sync | network-engineer, security-engineer, help-desk-access-manager, people-tech |
 | Acquire | Equipment and suppliers (Firstbase), licences | it-asset-manager |
 | Build | Configure in staging (SSO test user, MDM profiles) | help-desk-access-manager, endpoint-engineer |
 | Transition | Change enablement: every change goes to senior IT first, then deployment | everyone raises; **senior IT (a person) approves** |
@@ -46,7 +46,7 @@ Think and work holistically · Keep it simple and practical · Optimize and auto
 | Knowledge management | everyone: every fix documented (`kb-authoring`) |
 | Service level management | help-desk-lead (SLA targets in `ticket-triage`) |
 | Monitoring and event management | security-analyst, endpoint-engineer, network-engineer |
-| IT asset management, Service configuration management | it-asset-manager (asset register) |
+| IT asset management, Service configuration management | it-asset-manager (asset register), people-tech (people and identity records, HR-to-IdP sync) |
 | Supplier management | it-asset-manager (Firstbase), head-of-security (vendor risk) |
 | Deployment management | endpoint-engineer (updates and profiles, through change requests) |
 | Infrastructure and platform management, Availability, Capacity and performance | network-engineer, endpoint-engineer |

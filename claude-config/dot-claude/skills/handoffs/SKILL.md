@@ -18,6 +18,7 @@ The team works one ticket together. Whoever owns the ticket keeps it; parts of t
 | App or group access, SSO apps | `help-desk-access-manager` |
 | Laptop orders, loaners, asset records | `it-asset-manager` |
 | Joiner or leaver steps | `onboarding-coordinator` |
+| HR and identity provider out of sync (account missing, wrong department, title or manager), HR-to-IdP mapping or provisioning set-up | `people-tech` |
 | Many users hit at once (P1 outage) | `incident-manager` |
 | Stuck, sensitive, or needs a human decision | `help-desk-lead` |
 
