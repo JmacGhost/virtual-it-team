@@ -6,6 +6,7 @@
 // - Servers split into apps (config/tool-apps.json): each agent gets only the tools of the apps its role groups may use.
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { agentAccess, toolsForLevel } from './access-levels.mjs';
 import { loadToolApps, applyToTools, ADDABLE } from './tool-apps.mjs';
@@ -30,6 +31,20 @@ const provider = (process.env.VIT_IDENTITY_PROVIDER || (envFile.match(/^VIT_IDEN
 const mcp = JSON.parse(fs.readFileSync('claude-config/mcp.json', 'utf8'));
 if (provider === 'okta') delete mcp.mcpServers.ms365;
 
+// A pre-registered OAuth client (e.g. Google's MCP servers): the client ID goes in .mcp.json; the secret
+// can't, so it's stored in the keychain by adding the server once more at local scope with --client-secret.
+const envVal = (k) => process.env[k] || ((envFile.match(new RegExp(`^${k}=(.*)$`, 'm')) || [])[1] || '').replace(/^"|"$/g, '').trim();
+function oauthClient(name, entry, o) {
+  const clientId = String(o.clientId || '').replace(/\$\{(\w+)(:-[^}]*)?\}/g, (_, k) => envVal(k));
+  if (!clientId) { console.log(`  ${name}: add its OAuth client ID and secret under Keys, then reinstall`); return; }
+  entry.oauth = { clientId, ...(o.callbackPort ? { callbackPort: o.callbackPort } : {}) };
+  const secret = o.clientSecretKey ? envVal(o.clientSecretKey) : '';
+  if (!secret) return;
+  const run = (args) => spawnSync('claude', args, { env: { ...process.env, MCP_CLIENT_SECRET: secret }, stdio: 'ignore', timeout: 20000 });
+  run(['mcp', 'remove', name, '-s', 'local']);
+  const r = run(['mcp', 'add-json', name, JSON.stringify(entry), '--client-secret', '-s', 'local']);
+  console.log(r.status === 0 ? `  ${name}: OAuth client secret stored in the keychain` : `  ${name}: couldn't store the OAuth client secret (is the claude CLI installed?). Run: claude mcp add-json ${name} '<its .mcp.json entry>' --client-secret -s local`);
+}
 const extras = Object.entries(JSON.parse(fs.readFileSync('config/extra-mcp-servers.json', 'utf8')).servers || {}).filter(([, s]) => s.enabled);
 const settings = JSON.parse(fs.readFileSync('.claude/settings.json', 'utf8'));
 const toolsFor = {}; // agent -> extra tools
@@ -37,6 +52,7 @@ for (const [name, s] of extras) {
   const unfilled = s.url ? String(s.url).startsWith('REPLACE') : (!s.command || s.command === 'REPLACE' || (s.args || []).some((a) => String(a).startsWith('REPLACE')));
   if (unfilled) { console.log(`Skipped ${name}: fill in its ${s.url ? 'url' : 'command'} in config/extra-mcp-servers.json`); continue; }
   mcp.mcpServers[name] = s.url ? { type: 'http', url: s.url, headers: s.headers || {} } : { command: s.command, args: s.args || [], env: s.env || {} };
+  if (s.url && s.oauth) oauthClient(name, mcp.mcpServers[name], s.oauth);
   settings.enabledMcpjsonServers = [...new Set([...(settings.enabledMcpjsonServers || []), name])];
   // each agent gets the tools for its level (viewer / editor / lead); servers without "access" use agents + allow (viewer)
   const access = agentAccess(s);

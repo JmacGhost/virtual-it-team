@@ -147,6 +147,8 @@ export function addServer(a, { roles, extras }) {
     if (a.header?.name && a.header?.value) server.headers[a.header.name] = a.header.value;
     else if (keys.length && !a.oauth) server.headers.Authorization = `Bearer \${${keys[0].key}:-}`; // the usual way; a typed header wins
     if (a.oauth) server.auth = 'oauth: start claude and run /mcp to sign in once';
+    // a pre-registered OAuth client (e.g. Google): its ID and secret come from Keys; the secret goes to the keychain, never .mcp.json
+    if (a.oauth && a.oauthClient) server.oauth = { clientId: `\${${a.oauthClient.id}}`, callbackPort: a.oauthClient.port, clientSecretKey: a.oauthClient.secret };
   } else {
     const [command, ...args] = String(a.command).trim().split(/\s+/);
     Object.assign(server, { command, args, env: { ...(a.env || {}), ...Object.fromEntries(keys.map((k) => [k.env || k.key, `\${${k.key}:-}`])) } });

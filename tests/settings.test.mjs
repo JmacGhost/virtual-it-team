@@ -229,6 +229,12 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.equal(extras().workday.url, '${WORKDAY_MCP_URL}');
   s.addQuickServer('microsoft-365', 'admin');
   assert.ok(extras()['microsoft-365'].args.includes('--read-only'), 'Microsoft 365 apps stay read-only');
+  assert.equal(extras()['microsoft-365'].env.MS365_MCP_CLIENT_ID, '${MS365_MCP_CLIENT_ID:-}', 'Microsoft 365 apps use your own Entra app from Keys');
+  assert.deepEqual(s.view().quick.find((q) => q.id === 'microsoft-365').needs, ['MS365_MCP_TENANT_ID', 'MS365_MCP_CLIENT_ID', 'MS365_MCP_CLIENT_SECRET']);
+  s.addQuickServer('google-apps', 'admin');
+  assert.deepEqual(extras()['google-drive'].oauth, { clientId: '${GOOGLE_MCP_CLIENT_ID}', callbackPort: 8765, clientSecretKey: 'GOOGLE_MCP_CLIENT_SECRET' }, 'Google signs in with your own OAuth client');
+  assert.equal(extras()['google-drive'].headers.Authorization, undefined);
+  assert.deepEqual(s.view().quick.find((q) => q.id === 'google-apps').needs, ['GOOGLE_MCP_CLIENT_ID', 'GOOGLE_MCP_CLIENT_SECRET'], 'Google asks for its client ID and secret');
   assert.deepEqual(s.view().quick.filter((q) => !q.pending), []);
   assert.equal(extras()['test-desk'], undefined);
   const conns = JSON.parse(fs.readFileSync(path.join(root, 'config/connections.json'), 'utf8'));
