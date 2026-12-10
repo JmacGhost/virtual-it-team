@@ -290,8 +290,9 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       });
       const servers = [
         ...builtIn.map((name) => ({ name, vendor: 'Built in', builtIn: true, enabled: true, access: {} })),
-        ...Object.entries(extras).map(([name, s]) => ({
-          name, vendor: s.vendor || name, docs: s.docs || '', enabled: !!s.enabled, builtIn: false, removable: !!s.added || (!!s.enabled && QUICK_BUILT_IN.has(name)),
+        // Microsoft Entra and JSM only show here once added from their Keys tile; Remove sends them back there
+        ...Object.entries(extras).filter(([name, s]) => s.added || s.enabled || !QUICK_BUILT_IN.has(name)).map(([name, s]) => ({
+          name, vendor: s.vendor || name, docs: s.docs || '', enabled: !!s.enabled, builtIn: false, removable: !!s.added || QUICK_BUILT_IN.has(name),
           where: s.url ? s.url : [s.command, ...(s.args || [])].filter(Boolean).join(' '),
           access: agentAccess(s), levels: !!s.access,
           tools: s.access ? Object.fromEntries(LEVELS.map((l) => [l, s.tools?.[l] === '*' ? '*' : (s.tools?.[l] || []).length])) : { viewer: s.allow === '*' ? '*' : (s.allow || []).length },

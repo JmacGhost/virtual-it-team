@@ -234,6 +234,7 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.equal(s.view().servers.find((x) => x.name === 'remote').removable, false, 'remote support stays');
   s.removeServer('microsoft', 'admin');
   assert.equal(extras().microsoft.enabled, false, 'removing a standard server switches it off');
+  assert.equal(s.view().servers.find((x) => x.name === 'microsoft'), undefined, 'and it leaves Your MCP servers until added again');
   s.addQuickServer('microsoft-365', 'admin');
   assert.ok(extras()['microsoft-365'].args.includes('--read-only'), 'Microsoft 365 apps stay read-only');
   assert.equal(extras()['microsoft-365'].env.MS365_MCP_CLIENT_ID, '${MS365_MCP_CLIENT_ID:-}', 'Microsoft 365 apps use your own Entra app from Keys');
