@@ -188,7 +188,8 @@
         "onboarding-coordinator",
         "endpoint-engineer",
         "security-analyst",
-        "security-engineer"
+        "security-engineer",
+        "people-tech"
       ],
       "summary": "One place for your identity provider. Pick Microsoft 365 or Okta + Google Workspace, then add that side's keys and MCP servers. Help Desk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs) all use what you set here.",
       "connections": [
@@ -430,11 +431,12 @@
     },
     {
       "id": "people",
-      "name": "People & Onboarding (Onboarding Coordinator)",
+      "name": "People & Onboarding (Onboarding Coordinator, People Tech)",
       "agents": [
-        "onboarding-coordinator"
+        "onboarding-coordinator",
+        "people-tech"
       ],
-      "summary": "Runs joiners and leavers and looks after how the HR platform is set up and used.",
+      "summary": "Runs joiners and leavers, and keeps the HR platform and the identity provider in sync.",
       "connections": [
         {
           "id": "email-templates",
@@ -444,6 +446,17 @@
           "vars": [],
           "getIt": [
             "Edit the wording in config/email-templates/."
+          ]
+        },
+        {
+          "id": "hr-idp-sync",
+          "name": "HR to identity provider sync (People Tech)",
+          "kind": "setting",
+          "for": "How HiBob, BambooHR or your HR platform feeds Okta, Entra or Google: the connection, the attribute mapping and the timing. People Tech checks it and proposes changes; senior IT approves them.",
+          "vars": [],
+          "getIt": [
+            "Edit config/hr-idp-sync.json, or ask People Tech to propose it.",
+            "The HR connection itself is made in your identity provider (Okta: the HR app as a profile source; Entra: inbound provisioning) or in the HR platform's provisioning settings, after senior IT approves."
           ]
         }
       ]

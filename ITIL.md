@@ -15,6 +15,7 @@ The agents' working copy of this is the `itil-framework` skill.
 | help-desk-tech | Incident management (resolve), Service request management (fulfil), Knowledge management | Support |
 | help-desk-access-manager | Service request management (access), Information security management (access control), Change enablement (SSO) | Deliver, Build, Transition |
 | onboarding-coordinator | Service request management (joiners and leavers), Relationship management | Deliver |
+| people-tech | Service configuration management (people and identity records), Information security management (account lifecycle), Service request management (HR-driven changes) | Design, Build, Operate |
 | it-asset-manager | IT asset management, Service configuration management, Supplier management | Acquire, Deliver |
 | endpoint-engineer | Monitoring and event management, Deployment management, Infrastructure and platform management | Operate, Transition |
 | network-engineer | Infrastructure and platform management, Availability, Capacity and performance, Monitoring and event management | Design, Operate |

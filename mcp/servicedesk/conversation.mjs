@@ -7,7 +7,7 @@
 import { customAgents } from './agents.mjs';
 
 export const OPEN = ['new', 'triaged', 'in_progress', 'waiting_on_user', 'escalated', 'resolved'];
-const WORKERS = ['help-desk-tech', 'help-desk-lead', 'help-desk-access-manager', 'it-asset-manager', 'onboarding-coordinator'];
+const WORKERS = ['help-desk-tech', 'help-desk-lead', 'help-desk-access-manager', 'it-asset-manager', 'onboarding-coordinator', 'people-tech'];
 
 export const isUserComment = (c, t) =>
   c.from_user === true || String(c.author || '').startsWith('user:') || (!!t.requester && c.author === t.requester);

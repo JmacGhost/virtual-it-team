@@ -44,7 +44,8 @@
       },
       "access": {
         "help-desk-access-manager": "editor",
-        "help-desk-lead": "viewer"
+        "help-desk-lead": "viewer",
+        "people-tech": "viewer"
       },
       "tools": {
         "viewer": [

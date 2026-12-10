@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const STANDARD = ['help-desk-triage', 'help-desk-lead', 'help-desk-tech', 'help-desk-access-manager', 'onboarding-coordinator', 'it-asset-manager',
+export const STANDARD = ['help-desk-triage', 'help-desk-lead', 'help-desk-tech', 'help-desk-access-manager', 'onboarding-coordinator', 'it-asset-manager', 'people-tech',
   'endpoint-engineer', 'network-engineer', 'security-analyst', 'security-engineer', 'head-of-security', 'incident-manager'];
 
 export function customAgents(dir = process.env.VIT_AGENTS_DIR || path.join(root, 'claude-config/dot-claude/agents')) {
