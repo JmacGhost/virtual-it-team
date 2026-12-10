@@ -62,9 +62,19 @@ const AI_SECRET = new Set(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'VIT_
 // Ready-made MCP servers the Keys page can add with one button. Keys start empty: their boxes appear on the Keys page.
 export const QUICK_SERVERS = {
   azure: { name: 'azure', vendor: 'Microsoft Azure', docs: 'https://learn.microsoft.com/azure/developer/azure-mcp-server/get-started',
-    // Microsoft's Azure MCP server, read-only; it signs in with an Entra app registration (service principal)
+    about: 'Microsoft\'s official Azure MCP server, read-only, for the Network and Security roles. Keys come from an Entra app registration with the Reader role on your subscriptions. Needs Node (npx).',
+    // signs in with an Entra app registration (service principal)
     command: 'npx -y @azure/mcp@latest server start --read-only', roles: ['network', 'security'], env: { AZURE_MCP_COLLECT_TELEMETRY: 'false' },
     keys: [{ key: 'AZURE_TENANT_ID' }, { key: 'AZURE_CLIENT_ID' }, { key: 'AZURE_CLIENT_SECRET' }] },
+  jsm: { builtIn: 'jsm', vendor: 'Jira Service Management',
+    about: 'The built-in Jira Service Management server (look up requests, alerts and who is on call). Keys: your site (yourcompany.atlassian.net), the Atlassian account email and an API token from id.atlassian.com.' },
+  okta: { name: 'okta', vendor: 'Okta', docs: 'https://github.com/okta/okta-mcp-server',
+    about: 'Okta\'s official MCP server with read-only scopes (users, groups, apps, logs), for the Identity role. Create an API Services app with public key / private key sign-in, grant it the .read scopes, and paste the private key on one line. Needs uv (uvx).',
+    command: 'uvx okta-mcp-server', roles: ['identity'], env: { OKTA_SCOPES: 'okta.users.read okta.groups.read okta.apps.read okta.logs.read' },
+    keys: [{ key: 'OKTA_ORG_URL' }, { key: 'OKTA_CLIENT_ID' }, { key: 'OKTA_KEY_ID' }, { key: 'OKTA_PRIVATE_KEY' }] },
+  freshdesk: { name: 'freshdesk', vendor: 'Freshdesk', docs: 'https://github.com/effytech/freshdesk_mcp',
+    about: 'A community Freshdesk MCP server (effytech, not made by Freshworks), for the Help Desk role. Keys: your Freshdesk API key (Profile settings) and domain (yourcompany.freshdesk.com). Needs uv (uvx).',
+    command: 'uvx freshdesk-mcp', roles: ['helpdesk'], keys: [{ key: 'FRESHDESK_API_KEY' }, { key: 'FRESHDESK_DOMAIN' }] },
 };
 
 export function createSettings({ root, sd = null, now = () => new Date(), install = null, auth = null } = {}) {
@@ -234,7 +244,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const BUILT_IN_NAMES = { ms365: 'Microsoft 365', servicedesk: 'Service desk (built in)', integrations: 'HR, Firstbase and identity (built in)', network: 'Network checks (built in)', security: 'Security checks (built in)' };
       const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable, { lines }).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: BUILT_IN_NAMES[x.name] || extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled }));
       const toolAppsView = { groups: Object.entries(ta.groups).map(([id, g]) => ({ id, name: g.name || id, agents: g.agents || [] })), servers: appServers };
-      const quick = Object.entries(QUICK_SERVERS).filter(([id]) => !extras[id]).map(([id, q]) => ({ id, vendor: q.vendor, keys: q.keys.map((k) => k.key) }));
+      const quick = Object.entries(QUICK_SERVERS).filter(([id, q]) => (q.builtIn ? !extras[q.builtIn]?.enabled : !extras[id])).map(([id, q]) => ({ id, vendor: q.vendor, about: q.about }));
       return { quick, toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
         devices: Object.values(readJson(p('data/devices.json')).devices || {}).map((d) => ({ name: d.name, user: d.user, platform: d.platform, last_seen: d.last_seen, version: d.helper_version })), teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
     },
@@ -319,6 +329,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     addQuickServer(id, by) {
       const q = QUICK_SERVERS[id];
       if (!q) throw new Error('Unknown server');
+      if (q.builtIn) return this.setServerEnabled(q.builtIn, true, by); // ships with the app: just switch it on
       const roles = loadConnections(root).roles.map((r) => r.id);
       return this.addServer({ ...q, roles: q.roles.filter((r) => roles.includes(r)) }, by, q.env); // fixed settings come only from here, never from the page
     },

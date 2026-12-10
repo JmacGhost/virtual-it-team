@@ -315,8 +315,9 @@
     });
     if (mine.length) panels.push(`<div class="panel"><h3>Your keys <span class="sub" style="font-weight:400">${mine.filter((k) => k.set).length} of ${mine.length} set</span></h3>
       <div class="body"><p class="note">Keys you added yourself. Use one in an MCP server as \${KEY_NAME}.</p></div>${table(mine.map(row).join(''))}</div>`);
-    $('keyQuick').innerHTML = (S.quick || []).map((q) => `<div class="panel"><h3>${esc(q.vendor)} MCP server <span class="grow"></span><button class="btn primary" data-quick="${esc(q.id)}">Add ${esc(q.vendor)}</button></h3>
-      <div class="body"><p class="note">One click adds the official ${esc(q.vendor)} MCP server from Microsoft (read-only) for the Network and Security roles. Then paste ${esc(q.keys.join(', '))} from an Entra app registration with Reader access, and choose its tools under Tools.</p></div></div>`).join('');
+    // one-click servers: each adds itself (or switches on), then its key boxes appear below
+    $('keyQuick').innerHTML = (S.quick || []).length ? `<div class="panel"><h3>Quick add an MCP server</h3>${S.quick.map((q) => `<div class="body" style="display:flex;gap:16px;align-items:center;border-top:1px solid var(--line)"><div style="flex:1"><b>${esc(q.vendor)}</b><p class="note" style="margin:4px 0 0">${esc(q.about)}</p></div><button class="btn primary" data-quick="${esc(q.id)}">Add ${esc(q.vendor)}</button></div>`).join('')}
+      <div class="body"><p class="note">After adding one, paste its keys below, then choose its tools under Tools. Agents get no tools until you do.</p></div></div>` : '';
     $('keyGroups').innerHTML = panels.join('') || '<div class="panel"><div class="body"><p class="note">No keys yet. Switch on or add an MCP server under Tools and the keys it needs show up here, or add one of your own below. The AI\'s sign-in is on the AI engine page.</p></div></div>';
   }
 
