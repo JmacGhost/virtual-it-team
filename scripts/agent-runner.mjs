@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Runs one agent on a non-Claude model: OpenAI (ChatGPT), Gemini, Azure OpenAI, or any OpenAI-compatible
-// server (Ollama, LM Studio, vLLM, a company gateway). Claude agents keep running on Claude Code.
+// Runs one agent on a non-Claude-Code model: OpenRouter (one key, many providers' models, Claude included),
+// OpenAI (ChatGPT), Gemini, Kimi, DeepSeek, Azure OpenAI, or any OpenAI-compatible server (Ollama, LM Studio, vLLM, a gateway). Claude agents keep running on Claude Code.
 //
 // It gives the model the same things Claude Code would: the agent's instructions (.claude/agents/<agent>.md),
 // the team rules (CLAUDE.md), its skills (read on demand), read-only file tools, the agent's MCP tools and
@@ -9,7 +9,7 @@
 //
 //   node scripts/agent-runner.mjs --agent help-desk-triage --prompt "New ticket HD-1200 ..." [--allowed a,b] [--builtins Read,Grep,Glob,Agent]
 //
-// .env: VIT_AI_PROVIDER=openai|gemini|azure-openai|openai-compatible, VIT_AI_API_KEY, VIT_AI_MODEL,
+// .env: VIT_AI_PROVIDER=openrouter|openai|gemini|kimi|deepseek|azure-openai|openai-compatible, VIT_AI_API_KEY, VIT_AI_MODEL,
 //       optional VIT_AI_MODEL_FAST (agents marked haiku), VIT_AI_MODEL_SMART (opus), VIT_AI_BASE_URL.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,8 +18,11 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const PROVIDERS = {
+  openrouter: { base: 'https://openrouter.ai/api/v1', name: 'OpenRouter' }, // one key; models are named provider/model, e.g. anthropic/claude-sonnet-5.5
   openai: { base: 'https://api.openai.com/v1', name: 'OpenAI (ChatGPT)', responses: true }, // its current models only use tools through the Responses API
   gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', name: 'Google Gemini' },
+  kimi: { base: 'https://api.moonshot.ai/v1', name: 'Kimi (Moonshot)' }, // OpenAI-compatible; China accounts: https://api.moonshot.cn/v1
+  deepseek: { base: 'https://api.deepseek.com/v1', name: 'DeepSeek' }, // OpenAI-compatible
   'azure-openai': { base: '', name: 'Azure OpenAI', azure: true }, // https://<resource>.openai.azure.com/openai/v1
   'openai-compatible': { base: '', name: 'OpenAI-compatible server' }, // e.g. http://ollama:11434/v1
 };
@@ -35,6 +38,35 @@ export function providerConfig(env = process.env) {
   if (!env.VIT_AI_API_KEY && id !== 'openai-compatible') throw new Error(`Set VIT_AI_API_KEY in .env (your ${p.name} API key).`);
   return { id, name: p.name, base, azure: !!p.azure, responses: !!p.responses, key: env.VIT_AI_API_KEY || '',
     models: { main: env.VIT_AI_MODEL, fast: env.VIT_AI_MODEL_FAST || env.VIT_AI_MODEL, smart: env.VIT_AI_MODEL_SMART || env.VIT_AI_MODEL } };
+}
+
+// The models a provider offers, for the Settings picker: GET <base>/models (the same on every OpenAI-compatible API).
+// OpenRouter lists only models that can use tools, since the agents need them.
+export async function listModels(env, fetchImpl = fetch) {
+  const id = String(env.VIT_AI_PROVIDER || '').trim().toLowerCase(), p = PROVIDERS[id];
+  if (!p) return []; // Claude Code picks its own models
+  const base = String(env.VIT_AI_BASE_URL || p.base).replace(/\/+$/, '');
+  if (!base) throw new Error(`Fill in the base address for ${p.name} first.`);
+  const key = env.VIT_AI_API_KEY || '';
+  if (!key && id !== 'openrouter' && id !== 'openai-compatible') throw new Error(`Paste your ${p.name} API key first.`);
+  const headers = key ? { authorization: `Bearer ${key}`, ...(p.azure ? { 'api-key': key } : {}) } : {};
+  const res = await fetchImpl(`${base}/models${id === 'openrouter' ? '?supported_parameters=tools' : ''}`, { headers, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`${p.name} answered ${res.status} when asked for its models${res.status === 401 || res.status === 403 ? ': check the API key' : ''}`);
+  const j = await res.json();
+  return (j.data || j.models || []).map((m) => ({ id: String(m.id || m.name || '').replace(/^models\//, ''), name: m.name && m.name !== m.id ? String(m.name) : '' }))
+    .filter((m) => m.id).sort((a, b) => a.id.localeCompare(b.id)).slice(0, 2000);
+}
+
+// Settings > Test connection: one short request with each model, so a wrong key or model shows before saving.
+export async function testConnection(env, fetchImpl = fetch) {
+  const cfg = providerConfig(env);
+  if (cfg.id === 'claude') throw new Error('Claude runs through Claude Code: test it from the Keys page sign-in instead.');
+  const models = [...new Set([cfg.models.main, cfg.models.fast])];
+  for (const model of models) {
+    try { await conversation({ ...cfg, tries: 0 }, { model, system: 'This is a connection test.', prompt: 'Reply with the word OK.', defs: [], fetchImpl }).next(); }
+    catch (e) { throw new Error(`${model}: ${e.message}`); }
+  }
+  return `${cfg.name} answered with ${models.join(' and ')}.`;
 }
 
 // ---- agent definition ----
@@ -143,10 +175,10 @@ export async function chat(cfg, body, fetchImpl = fetch, endpoint = 'chat/comple
   const headers = { 'content-type': 'application/json' };
   if (cfg.key) { headers.authorization = `Bearer ${cfg.key}`; if (cfg.azure) headers['api-key'] = cfg.key; }
   for (let attempt = 0; ; attempt++) {
-    const res = await fetchImpl(`${cfg.base}/${endpoint}`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) });
+    const res = await fetchImpl(`${cfg.base}/${endpoint}`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(cfg.tries === 0 ? 60000 : 180000) });
     if (res.ok) return res.json();
     const text = (await res.text()).slice(0, 300);
-    if ((res.status === 429 || res.status >= 500) && attempt < 3) { await new Promise((r) => setTimeout(r, 2000 * 2 ** attempt)); continue; }
+    if ((res.status === 429 || res.status >= 500) && attempt < (cfg.tries ?? 3)) { await new Promise((r) => setTimeout(r, 2000 * 2 ** attempt)); continue; }
     throw new Error(`${cfg.name} answered ${res.status}: ${text}`);
   }
 }

@@ -38,6 +38,7 @@ export const FIELD_LABELS = {
 };
 export const secretKey = (id) => `VIT_SSO_${id.toUpperCase()}_CLIENT_SECRET`;
 
+const OPTIONAL_FIELDS = new Set(['authServer', 'allowedDomains']);
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const list = (s) => String(s || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
 
@@ -83,7 +84,20 @@ export function createAuth({ root, env: envOverride = null, now = () => Date.now
   function loginOn() {
     const e = String(env().VIT_OFFICE_LOGIN || '').toLowerCase();
     if (e === 'off') return false;
-    return e === 'on' || !!config().on;
+    return e === 'on' || !!config().on || !!hostAdmin();
+  }
+  // The hosted office's own admin login (sh scripts/host-password.sh puts VIT_ADMIN_USER and a scrypt hash in .env):
+  // a senior IT Local account that needs no setup, so the office asks for it on its own sign-in page.
+  function hostAdmin() {
+    const hash = String(env().VIT_ADMIN_PASSWORD_HASH || '');
+    if (!hash.startsWith('scrypt$')) return null;
+    return { user: String(env().VIT_ADMIN_USER || 'admin').trim().toLowerCase(), role: 'senior-it', hash };
+  }
+  function localAccounts(c = config()) {
+    const list = c.local?.enabled !== false ? [...(c.local?.accounts || [])] : [];
+    const h = hostAdmin();
+    if (h && !list.some((a) => a.user === h.user)) list.push(h);
+    return list;
   }
   function baseUrl(req) {
     const c = config();
@@ -99,7 +113,7 @@ export function createAuth({ root, env: envOverride = null, now = () => Date.now
     if (!s) return null;
     const c = config();
     if (s.provider === 'local') {
-      const a = c.local?.enabled !== false && (c.local?.accounts || []).find((x) => `local:${x.user}` === s.sub);
+      const a = localAccounts(c).find((x) => `local:${x.user}` === s.sub);
       return a && a.role === s.role && pwTag(a.hash) === s.pw ? s : null;
     }
     return c.providers?.[s.provider]?.enabled ? s : null;
@@ -114,7 +128,9 @@ export function createAuth({ root, env: envOverride = null, now = () => Date.now
   }
 
   function enabledProviders(c = config()) {
-    return Object.entries(c.providers || {}).filter(([id, p]) => PROVIDERS[id] && p.enabled && p.clientId).map(([id, p]) => ({ id, name: p.label || PROVIDERS[id].name }));
+    // a provider shows only once its required fields are filled (an empty Microsoft tenant used to give "Invalid URL")
+    const ready = (id, p) => (PROVIDERS[id].fields || []).filter((f) => !OPTIONAL_FIELDS.has(f)).every((f) => String(p[f] || '').trim());
+    return Object.entries(c.providers || {}).filter(([id, p]) => PROVIDERS[id] && p.enabled && p.clientId && ready(id, p)).map(([id, p]) => ({ id, name: p.label || PROVIDERS[id].name }));
   }
 
   const discovery = new Map();
@@ -204,20 +220,98 @@ export function createAuth({ root, env: envOverride = null, now = () => Date.now
   const tries = new Map();
   function localLogin(req, username, password) {
     const c = config();
-    if (!c.local?.enabled) throw new Error('Local sign-in is switched off');
+    const accounts = localAccounts(c);
+    if (!accounts.length) throw new Error('Local sign-in is switched off');
     const ip = req.socket?.remoteAddress || '';
     const t = tries.get(ip) || { n: 0, at: now() };
     if (now() - t.at > 900e3) { t.n = 0; t.at = now(); }
     if (t.n >= 10) throw new Error('Too many tries. Wait 15 minutes.');
-    const a = (c.local.accounts || []).find((x) => x.user === String(username || '').trim().toLowerCase());
+    const a = accounts.find((x) => x.user === String(username || '').trim().toLowerCase());
     if (!a || !checkPassword(String(password || ''), a.hash)) { t.n++; tries.set(ip, t); throw new Error('Wrong user name or password'); }
     tries.delete(ip);
+    // with 2FA on, the password only earns a 5-minute "now type your code" step
+    if (a.totp) return { need2fa: true, cookies: [cookie(req, 'vit_2fa', sign({ user: a.user, pw: pwTag(a.hash), exp: now() + 300e3 }), 300)] };
+    return { cookies: [session(req, a, c)] };
+  }
+  function session(req, a, c = config()) {
     const hours = Number(c.sessionHours) || 12;
-    return { cookies: [cookie(req, 'vit_session', sign({ sub: `local:${a.user}`, name: a.user, email: a.user, role: a.role, provider: 'local', pw: pwTag(a.hash), exp: now() + hours * 3600e3 }), hours * 3600)] };
+    return cookie(req, 'vit_session', sign({ sub: `local:${a.user}`, name: a.user, email: a.user, role: a.role, provider: 'local', pw: pwTag(a.hash), exp: now() + hours * 3600e3 }), hours * 3600);
+  }
+  function localLogin2fa(req, code) {
+    const p = unsign(cookies(req).vit_2fa);
+    if (!p) throw new Error('That took too long. Sign in again.');
+    const ip = req.socket?.remoteAddress || '';
+    const t = tries.get(ip) || { n: 0, at: now() };
+    if (t.n >= 10) throw new Error('Too many tries. Wait 15 minutes.');
+    const a = localAccounts().find((x) => x.user === p.user);
+    if (!a || pwTag(a.hash) !== p.pw || !a.totp || !checkTotp(a.totp, code, now())) { t.n++; tries.set(ip, t); throw new Error('Wrong code'); }
+    tries.delete(ip);
+    return { cookies: [session(req, a), cookie(req, 'vit_2fa', '', 0)] };
+  }
+
+  // ── My account (any signed-in Local account): change the password, switch 2FA on or off
+  function myAccount(req) {
+    const s = user(req);
+    if (!s || s.provider !== 'local') return null;
+    return localAccounts().find((x) => `local:${x.user}` === s.sub) || null;
+  }
+  function saveAccount(a) { // a hosted admin (from .env) is copied into Local accounts the first time it changes
+    const c = config();
+    const rest = (c.local?.accounts || []).filter((x) => x.user !== a.user);
+    c.local = { ...(c.local || {}), enabled: c.local?.enabled !== false, accounts: [...rest, a] };
+    save(c);
+  }
+  function changePassword(req, current, next) {
+    const a = myAccount(req);
+    if (!a) throw new Error('Only Local accounts have a password here. Sign in with one first.');
+    if (!checkPassword(String(current || ''), a.hash)) throw new Error('Your current password is wrong');
+    if (String(next || '').length < 12) throw new Error('Use a password of 12 characters or more');
+    const updated = { ...a, hash: hashPassword(String(next)) };
+    saveAccount(updated);
+    return { cookies: [session(req, updated)] }; // other devices are signed out; this one stays in
+  }
+  function start2fa(req) {
+    const a = myAccount(req);
+    if (!a) throw new Error('Sign in with a Local account first');
+    const secret = base32(crypto.randomBytes(20));
+    const label = encodeURIComponent(`Virtual IT Team:${a.user}`);
+    return { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Virtual%20IT%20Team&digits=6&period=30`,
+      cookies: [cookie(req, 'vit_totp', sign({ user: a.user, secret, exp: now() + 600e3 }), 600)] };
+  }
+  function confirm2fa(req, code) {
+    const a = myAccount(req), p = unsign(cookies(req).vit_totp);
+    if (!a || !p || p.user !== a.user) throw new Error('Start again: press Set up 2FA');
+    if (!checkTotp(p.secret, code, now())) throw new Error('That code is not right. Check the time on your phone and try the next code.');
+    saveAccount({ ...a, totp: p.secret });
+    return { cookies: [cookie(req, 'vit_totp', '', 0)] };
+  }
+  function disable2fa(req, code) {
+    const a = myAccount(req);
+    if (!a?.totp) throw new Error('2FA is not on');
+    if (!checkTotp(a.totp, code, now())) throw new Error('Wrong code');
+    const { totp, ...rest } = a;
+    saveAccount(rest);
+    return {};
   }
   const logout = (req) => [cookie(req, 'vit_session', '', 0)];
 
-  return { config, save, loginOn, baseUrl, user, roleFor, enabledProviders, start, callback, localLogin, logout, sign, unsign };
+  return { config, save, loginOn, baseUrl, user, roleFor, enabledProviders, localAccounts, start, callback, localLogin, localLogin2fa, logout, sign, unsign,
+    myAccount, changePassword, start2fa, confirm2fa, disable2fa };
+}
+
+// 2FA: time-based codes (RFC 6238, the kind Google Authenticator, Microsoft Authenticator and 1Password make)
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function base32(buf) { let bits = '', out = ''; for (const b of buf) bits += b.toString(2).padStart(8, '0'); for (let i = 0; i + 5 <= bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5), 2)]; return out; }
+function unbase32(s) { let bits = ''; for (const ch of String(s).toUpperCase().replace(/[^A-Z2-7]/g, '')) bits += B32.indexOf(ch).toString(2).padStart(5, '0'); return Buffer.from((bits.match(/.{8}/g) || []).map((x) => parseInt(x, 2))); }
+export function totpCode(secret, t = Date.now()) {
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(Math.floor(t / 30000)));
+  const h = crypto.createHmac('sha1', unbase32(secret)).update(msg).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
+}
+export function checkTotp(secret, code, t = Date.now()) {
+  const c = String(code || '').replace(/\s/g, '');
+  return /^\d{6}$/.test(c) && [-30000, 0, 30000].some((d) => totpCode(secret, t + d) === c);
 }
 
 export function hashPassword(pw) {
@@ -235,6 +329,7 @@ export function checkPassword(pw, stored) {
 // What a role may open. Anything not listed is the office (it and senior-it).
 export function allowed(role, pathname) {
   if (!role) return false;
+  if (pathname === '/account' || pathname === '/account.html' || pathname === '/account.js') return true; // everyone manages their own account
   if (pathname === '/api/settings' || pathname.startsWith('/api/settings/') || pathname === '/settings' || pathname === '/settings.js') return role === 'senior-it';
   if (role === 'user') return pathname === '/portal' || pathname === '/chat/api/messages' || pathname === '/chat/api/send' || pathname === '/chat/api/ask';
   return true;

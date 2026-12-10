@@ -1,7 +1,7 @@
 # Self-hosted Virtual IT Team: docker compose up -d --build   (full guide: HOSTING.md)
 # vit   = the team (office, chat/webhooks, listener). Not published to the internet directly.
-# caddy = HTTPS (automatic certificates for VIT_DOMAIN) + a login in front of the office.
-#         Only /webhook/* is open without the login; those calls need your webhook secret.
+# caddy = HTTPS (automatic certificates for VIT_DOMAIN). The office asks for the login on its own sign-in page.
+#         /webhook/* needs no login; those calls need your webhook secret.
 services:
   vit:
     build: .
@@ -24,8 +24,6 @@ services:
     ports: ["80:80", "443:443"]
     environment:
       VIT_DOMAIN: ${VIT_DOMAIN:-localhost}
-      VIT_ADMIN_USER: ${VIT_ADMIN_USER:-admin}
-      VIT_ADMIN_PASSWORD_HASH: ${VIT_ADMIN_PASSWORD_HASH:-}
     volumes:
       - ./hosting/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

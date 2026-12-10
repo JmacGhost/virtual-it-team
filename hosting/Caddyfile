@@ -10,7 +10,7 @@
 		reverse_proxy {$VIT_GATEWAY_UPSTREAM:vit:4318}
 	}
 
-	# everything else (the 3D office, ticket board, test chat): your login
+	# everything else (the 3D office, ticket board, test chat): the office's own sign-in page asks for your login
 	# the device helper on laptops signs in with its own device key (enrolment token first), not the office login
 	@devices path /device/*
 	handle @devices {
@@ -18,9 +18,6 @@
 	}
 
 	handle {
-		basic_auth {
-			{$VIT_ADMIN_USER:admin} {$VIT_ADMIN_PASSWORD_HASH}
-		}
 		reverse_proxy {$VIT_OFFICE_UPSTREAM:vit:4317} {
 			flush_interval -1
 		}

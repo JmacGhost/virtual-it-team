@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Onboarding integrations MCP server: HR source of truth, Firstbase, and identity + email
-// (Microsoft 365, or Okta + Google Workspace, chosen by VIT_IDENTITY_PROVIDER).
+// (Microsoft 365, Okta + Google Workspace, or Okta + Microsoft 365, chosen by VIT_IDENTITY_PROVIDER).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -158,7 +158,7 @@ reg('integrations_sso_mode', 'Show whether SSO setup is live or simulated, and w
 
 reg(
   'send_template_email',
-  `Send an approved email template (from ${idp.provider === 'okta' ? 'Gmail' : 'Outlook'}) to a starter, leaver or their manager. The address comes from their HR record, never from free text.`,
+  `Send an approved email template (from ${idp.email === 'google' ? 'Gmail' : 'Outlook'}) to a starter, leaver or their manager. The address comes from their HR record, never from free text.`,
   {
     template: z.enum(['device-choice', 'device-shipped', 'welcome-ready', 'leaver-equipment-return', 'leaver-manager-complete']),
     hr_key: z.string(),

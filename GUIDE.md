@@ -48,17 +48,22 @@ The Settings menu is numbered in this order. Each number turns into a **green âœ
 is set up. Chat, Roles and Team rules are optional (dashed circle until used).
 
 ### 1. AI engine
-Pick who powers the agents: **Claude**, **OpenAI**, **Gemini**, **Azure OpenAI** or **OpenAI-compatible**
-(your own server or another company's). Set the model, and optionally a cheaper model for Triage.
-One engine runs the whole team. Changing it needs a restart (step 10).
+Pick who powers the agents. **OpenRouter** is the simplest: paste one OpenRouter key, then pick any model
+from the searchable list (Claude, Gemini, Kimi, DeepSeek, GPTâ€¦), so switching AI is just a model change.
+Or connect a provider directly: **Claude** (through Claude Code, signed in under Keys), **OpenAI**, **Gemini**,
+**Kimi**, **DeepSeek**, **Azure OpenAI** or **OpenAI-compatible** (your own server). The key, base address and
+model list follow the provider you pick. Optionally set a cheaper model for Triage. **Test connection** checks
+the key and model before you save. One engine runs the whole team; a saved change applies to the next job, no restart.
 
 ### 2. Keys
-- **AI sign-in:** one box, for the engine you picked.
+- The page starts empty. **AI sign-in** is on the AI engine page (step 1).
+- **AI sign-in (AI engine page):** one box, for the engine you picked.
   - Claude: choose **Claude subscription token** (run `claude setup-token` and paste it; it uses your Pro or Max plan)
     or **Anthropic API key** (pay per use, from console.anthropic.com). Use one, not both: if both are saved, the API key is used.
-  - Other engines: their API key.
-- **One panel per MCP server** you add (step 4), with each key it needs.
-- **Your keys:** anything else you want to store. Use a key in a server as `${KEY_NAME}`.
+  - Other engines: their API key (you can also paste it on the AI engine page).
+- **Quick add:** one click for Microsoft Entra, Intune, Jamf Pro, Azure, Jira Service Management, Okta, Firstbase, CrowdStrike, Microsoft Defender, Jamf Protect, Google Workspace apps, Google Cloud, Oomnitza and Freshdesk.
+- **One panel per MCP server** you switch on or add (step 4), with a box for each key it needs. Your own server's keys are
+  the names you list when you add it under Tools.
 
 A saved key is never shown again: you only see **Set** or **Not set**, and can replace it.
 Values live only in the server's `.env` file, never in tickets, logs or git.
