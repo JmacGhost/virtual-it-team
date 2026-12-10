@@ -41,6 +41,11 @@ export function createHr({ env = {}, dataDir }) {
     listLeavers() {
       return all().filter((h) => h.status === 'leaving');
     },
+    // Everyone, with only the fields the identity provider needs (no personal email or address).
+    listPeople({ status } = {}) {
+      return all().filter((h) => !status || h.status === status).map(({ key, name, work_email, department, job_title, manager_email, country, start_date, last_day, status: s }) =>
+        ({ key, name, work_email, department, job_title, manager_email, country, start_date, last_day, status: s }));
+    },
     getNewHire(key) { return this.getPerson(key); },
     getPerson(keyOrEmail) {
       const h = find(all(), keyOrEmail);
