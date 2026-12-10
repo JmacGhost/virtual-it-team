@@ -205,6 +205,7 @@ async function handleSettings(req, res, url) {
       'server-enabled': () => settings.setServerEnabled(j.name, j.enabled, by),
       access: () => settings.setAccess(j.server, j.agent, j.level, by),
       'server-add': () => settings.addServer(j, by),
+      'server-quick': () => settings.addQuickServer(j.id, by),
       'server-tools': () => settings.serverTools(j.name),
       'server-tools-save': () => settings.setServerTools(j.name, j.tools, by),
       'server-remove': () => settings.removeServer(j.name, by),

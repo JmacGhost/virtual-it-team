@@ -147,7 +147,7 @@ export function addServer(a, { roles, extras }) {
     if (a.oauth) server.auth = 'oauth: start claude and run /mcp to sign in once';
   } else {
     const [command, ...args] = String(a.command).trim().split(/\s+/);
-    Object.assign(server, { command, args, env: Object.fromEntries(keys.map((k) => [k.env || k.key, `\${${k.key}:-}`])) });
+    Object.assign(server, { command, args, env: { ...(a.env || {}), ...Object.fromEntries(keys.map((k) => [k.env || k.key, `\${${k.key}:-}`])) } });
   }
   Object.assign(server, { agents, allow: [] });
   const servers = { ...extras.servers };

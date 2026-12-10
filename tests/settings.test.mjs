@@ -170,6 +170,12 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.equal(v.removable, true);
   assert.deepEqual(v.keys, [{ key: 'TESTDESK_API_KEY', set: true }]);
   s.removeServer('test-desk', 'admin');
+  assert.deepEqual(s.view().quick.map((q) => q.id), ['azure'], 'Keys offers a one-click Azure server');
+  s.addQuickServer('azure', 'admin');
+  assert.match([extras().azure.command, ...extras().azure.args].join(' '), /npx -y @azure\/mcp@latest server start --read-only/);
+  assert.equal(extras().azure.env.AZURE_MCP_COLLECT_TELEMETRY, 'false');
+  assert.deepEqual(s.view().keys.filter((k) => k.for === 'Microsoft Azure').map((k) => [k.key, k.set]), [['AZURE_CLIENT_ID', false], ['AZURE_CLIENT_SECRET', false], ['AZURE_TENANT_ID', false]], 'its key boxes appear, empty');
+  assert.deepEqual(s.view().quick, []);
   assert.equal(extras()['test-desk'], undefined);
   const conns = JSON.parse(fs.readFileSync(path.join(root, 'config/connections.json'), 'utf8'));
   assert.ok(!conns.roles.some((r) => (r.connections || []).some((c) => c.mcp === 'test-desk')));
