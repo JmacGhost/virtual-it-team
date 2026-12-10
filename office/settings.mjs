@@ -67,6 +67,11 @@ const BUILT_IN_KEYS = {
   intune: { vendor: 'Microsoft Intune (built in)', on: { INTUNE_MODE: 'live' }, keys: ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'] },
 };
 
+// how the Keys page groups the quick adds
+const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and access', 'google-apps': 'Identity and access',
+  intune: 'Devices', jamf: 'Devices', crowdstrike: 'Security', 'microsoft-defender': 'Security', 'jamf-protect': 'Security',
+  azure: 'Cloud', 'google-cloud': 'Cloud', jsm: 'Service desk', freshdesk: 'Service desk',
+  hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets' };
 // each quick add's own web address, for its logo on the Keys page
 const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
   crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com',
@@ -305,7 +310,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const envKeys = (srv) => Object.values(srv?.env || {}).flatMap((v) => [...String(v).matchAll(/\$\{([A-Z0-9_]+)/g)].map((m) => m[1]));
       const needs = (q) => (q.builtIn ? envKeys(extras[q.builtIn]) : q.builtInKeys ? BUILT_IN_KEYS[q.builtInKeys].keys : (q.keys || []).map((k) => k.key)).filter((k) => !e[k]);
       const quick = Object.entries(QUICK_SERVERS).filter(([id, q]) => !added(id, q) || needs(q).length)
-        .map(([id, q]) => ({ id, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', pending: added(id, q), needs: added(id, q) ? needs(q) : [] }));
+        .map(([id, q]) => ({ id, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', group: QUICK_GROUPS[id] || 'Other', pending: added(id, q), needs: added(id, q) ? needs(q) : [] }));
       return { quick, toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
         devices: Object.values(readJson(p('data/devices.json')).devices || {}).map((d) => ({ name: d.name, user: d.user, platform: d.platform, last_seen: d.last_seen, version: d.helper_version })), teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
     },

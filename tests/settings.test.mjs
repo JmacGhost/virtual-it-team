@@ -218,7 +218,7 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   s.addQuickServer('google-cloud', 'admin');
   assert.equal(extras()['gcp-logging'].url, 'https://logging.googleapis.com/mcp');
   s.addQuickServer('oomnitza', 'admin');
-  assert.deepEqual(s.view().quick.find((q) => q.id === 'oomnitza'), { id: 'oomnitza', vendor: 'Oomnitza', about: s.view().quick.find((q) => q.id === 'oomnitza').about, site: 'oomnitza.com', pending: true, needs: ['OOMNITZA_MCP_TOKEN', 'OOMNITZA_MCP_URL'] }, 'added but keys left empty: it stays on the list to finish');
+  assert.deepEqual(s.view().quick.find((q) => q.id === 'oomnitza'), { id: 'oomnitza', vendor: 'Oomnitza', about: s.view().quick.find((q) => q.id === 'oomnitza').about, site: 'oomnitza.com', group: 'IT assets', pending: true, needs: ['OOMNITZA_MCP_TOKEN', 'OOMNITZA_MCP_URL'] }, 'added but keys left empty: it stays on the list to finish');
   assert.deepEqual([extras().oomnitza.url, extras().oomnitza.headers.Authorization], ['${OOMNITZA_MCP_URL}', 'Bearer ${OOMNITZA_MCP_TOKEN:-}'], 'its address and token both come from Keys');
   assert.deepEqual(s.view().keys.filter((k) => k.for === 'Oomnitza').map((k) => k.key), ['OOMNITZA_MCP_TOKEN', 'OOMNITZA_MCP_URL']);
   s.addQuickServer('freshdesk', 'admin');
