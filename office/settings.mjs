@@ -73,9 +73,9 @@ const QUICK_BUILT_IN_OF = () => new Set(Object.values(QUICK_SERVERS).map((q) => 
 const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and access', 'google-apps': 'Email and workspace', 'microsoft-365': 'Email and workspace',
   intune: 'Devices', jamf: 'Devices', fleet: 'Devices', iru: 'Devices', addigy: 'Devices', crowdstrike: 'Security', 'microsoft-defender': 'Security', 'jamf-protect': 'Security',
   azure: 'Cloud', 'google-cloud': 'Cloud', jsm: 'Service desk', freshdesk: 'Service desk',
-  hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets', 'atlassian-assets': 'IT assets', confluence: 'Documentation', notion: 'Documentation', github: 'Developer tools' };
+  hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets', 'atlassian-assets': 'IT assets', confluence: 'Documentation', notion: 'Documentation', github: 'Developer tools', salesforce: 'Business apps', netsuite: 'Business apps' };
 // each quick add's own web address, for its logo on the Keys page
-const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', 'atlassian-assets': 'atlassian.com', confluence: 'atlassian.com', notion: 'notion.so', github: 'github.com', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
+const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', 'atlassian-assets': 'atlassian.com', confluence: 'atlassian.com', notion: 'notion.so', github: 'github.com', salesforce: 'salesforce.com', netsuite: 'netsuite.com', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
   crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com', 'microsoft-365': 'microsoft365.com',
   'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
 export const QUICK_SERVERS = {
@@ -122,6 +122,13 @@ export const QUICK_SERVERS = {
   github: { name: 'github', vendor: 'GitHub', docs: 'https://github.com/github/github-mcp-server',
     about: 'GitHub\'s official hosted MCP server, read-only, for the Endpoint Engineer and Security: your IT scripts, config repos, issues, pull requests and security alerts. In GitHub > Settings > Developer settings, make a fine-grained personal access token with read-only access to the repos IT uses. Key: that token.',
     url: 'https://api.githubcopilot.com/mcp/readonly', roles: ['endpoint', 'security'], keys: [{ key: 'GITHUB_MCP_TOKEN' }] },
+  salesforce: { name: 'salesforce', vendor: 'Salesforce', docs: 'https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/index.html',
+    about: 'Salesforce\'s own hosted MCP server, for the Access Manager and Onboarding to look up users, profiles, permission sets and licences. In Setup > MCP Servers, activate the server and copy its Server URL. In External Client App Manager, make an app with OAuth on, callback http://localhost:38000/callback, scopes mcp_api, refresh_token and offline_access, PKCE on. Keys: the Server URL and the Consumer Key (add the Consumer Secret too if the app requires one). Then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
+    url: '${SALESFORCE_MCP_URL}', oauth: true, roles: ['identity', 'people'], oauthClient: { id: 'SALESFORCE_MCP_CLIENT_ID', secret: 'SALESFORCE_MCP_CLIENT_SECRET', port: 38000 },
+    keys: [{ key: 'SALESFORCE_MCP_URL' }, { key: 'SALESFORCE_MCP_CLIENT_ID' }] },
+  netsuite: { name: 'netsuite', vendor: 'NetSuite', docs: 'https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/section_0714082142.html',
+    about: 'NetSuite\'s own MCP server (the AI Connector Service), for the Access Manager and Onboarding to look up employees, roles and records. Install the MCP Standard Tools SuiteApp and give the IT user a role with the NetSuite AI Connector Service permission. Key: the address, https://<accountid>.suitetalk.api.netsuite.com/services/mcp/v1/suiteapp/com.netsuite.mcpstandardtools. Then sign in once: start claude and run /mcp (an admin may need to enable the integration record). Choose read-only tools under Tools.',
+    url: '${NETSUITE_MCP_URL}', oauth: true, roles: ['identity', 'people'], keys: [{ key: 'NETSUITE_MCP_URL' }] },
   firstbase: { builtInKeys: 'firstbase', vendor: 'Firstbase',
     about: 'The built-in Firstbase connection for People & Onboarding: register new starters and leavers and track their equipment orders. Agents never place, change or cancel orders. Key: an API key from Firstbase > Settings > API. Until it is set, Firstbase stays simulated.' },
   'microsoft-defender': { vendor: 'Microsoft Defender (via Sentinel)', docs: 'https://learn.microsoft.com/azure/sentinel/datalake/sentinel-mcp-tools-overview',
