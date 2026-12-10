@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { agentTrouble } from '../scripts/agent-trouble.mjs';
-import { providerConfig, matches, parseAgent, runAgent, BUILTINS, chat } from '../scripts/agent-runner.mjs';
+import { providerConfig, matches, parseAgent, runAgent, BUILTINS, chat, listModels, testConnection } from '../scripts/agent-runner.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 
 test('provider settings: Claude stays the default, others need a model and key', () => {
@@ -17,6 +17,28 @@ test('provider settings: Claude stays the default, others need a model and key',
   assert.match(g.base, /generativelanguage\.googleapis\.com\/v1beta\/openai$/);
   assert.deepEqual(g.models, { main: 'main', fast: 'fast', smart: 'main' });
   assert.equal(providerConfig({ VIT_AI_PROVIDER: 'openai-compatible', VIT_AI_MODEL: 'llama', VIT_AI_BASE_URL: 'http://ollama:11434/v1/' }).base, 'http://ollama:11434/v1');
+});
+
+test('OpenRouter, Kimi and DeepSeek: model lists and a connection test, the key sent only to the provider', async () => {
+  const seen = [];
+  const fake = async (url, init = {}) => {
+    seen.push({ url, auth: init.headers?.authorization, body: init.body && JSON.parse(init.body) });
+    if (url.endsWith('/models?supported_parameters=tools')) return new Response(JSON.stringify({ data: [{ id: 'moonshotai/kimi-k2', name: 'Kimi K2' }, { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5' }] }));
+    if (url.endsWith('/models')) return new Response(JSON.stringify({ data: [{ id: 'deepseek-chat' }] }));
+    if (/bad-model/.test(init.body)) return new Response('{"error":{"message":"no such model"}}', { status: 404 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }));
+  };
+  const or = await listModels({ VIT_AI_PROVIDER: 'openrouter' }, fake); // OpenRouter lists models without a key
+  assert.deepEqual(or.map((m) => m.id), ['anthropic/claude-sonnet-5.5', 'moonshotai/kimi-k2']);
+  assert.equal(seen[0].url, 'https://openrouter.ai/api/v1/models?supported_parameters=tools');
+  assert.equal((await listModels({ VIT_AI_PROVIDER: 'deepseek', VIT_AI_API_KEY: 'dk' }, fake))[0].id, 'deepseek-chat');
+  assert.equal(seen[1].auth, 'Bearer dk');
+  await assert.rejects(listModels({ VIT_AI_PROVIDER: 'kimi' }, fake), /Moonshot.*API key/);
+  assert.deepEqual(await listModels({ VIT_AI_PROVIDER: 'claude' }, fake), []);
+  assert.match(await testConnection({ VIT_AI_PROVIDER: 'openrouter', VIT_AI_API_KEY: 'ok', VIT_AI_MODEL: 'anthropic/claude-sonnet-5.5', VIT_AI_MODEL_FAST: 'moonshotai/kimi-k2' }, fake), /OpenRouter answered with anthropic\/claude-sonnet-5\.5 and moonshotai\/kimi-k2/);
+  assert.equal(seen.at(-1).url, 'https://openrouter.ai/api/v1/chat/completions');
+  await assert.rejects(testConnection({ VIT_AI_PROVIDER: 'kimi', VIT_AI_API_KEY: 'k', VIT_AI_MODEL: 'bad-model' }, fake), /bad-model: Kimi \(Moonshot\) answered 404/);
+  assert.equal(providerConfig({ VIT_AI_PROVIDER: 'kimi', VIT_AI_MODEL: 'm', VIT_AI_API_KEY: 'k' }).base, 'https://api.moonshot.ai/v1');
 });
 
 test('tool lists are read the way Claude Code reads them', () => {

@@ -92,9 +92,11 @@ test('office: IT cannot act as someone else in chat, waiting restarts are rememb
     const portal = await (await fetch(`${base}/portal`, { headers: { cookie: tech } })).text();
     assert.ok(portal.includes('tech@acme.test') && !portal.includes('sam@contoso.com'));
 
-    await post('/api/settings/ai', { provider: 'openai', model: 'm' }, boss);
+    await post('/api/settings/ai', { provider: 'openai', model: 'm' }, boss); // applies to the next job: no restart
+    await post('/api/settings/rule', { key: 'VIT_LISTEN_INTERVAL_SEC', value: '30' }, boss);
     const view = async () => (await fetch(`${base}/api/settings`, { headers: { cookie: boss } })).json();
-    assert.match((await view()).restartWhy.join(), /AI engine: openai/);
+    assert.ok(!(await view()).restartWhy.join().includes('AI engine'));
+    assert.match((await view()).restartWhy.join(), /VIT_LISTEN_INTERVAL_SEC = 30/);
     await post('/api/settings/role-add', { name: 'facilities', title: 'Facilities', description: 'Desk moves and access cards', body: 'Work facilities tickets politely and well.' }, boss);
     const ids = async () => (await (await fetch(`${base}/api/state`, { headers: { cookie: boss } })).json()).agents.map((x) => x.id);
     assert.ok((await ids()).includes('facilities'));

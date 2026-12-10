@@ -42,7 +42,12 @@
   const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
-  const TITLES = { apps: 'Apps and owners', chat: 'Chat', restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'Keys' };
+  const TITLES = { apps: 'Apps and owners', chat: 'Chat', restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'API keys & MCP servers' };
+  const doneSteps = () => { try { return JSON.parse(localStorage.getItem('vitSetupDone') || '{}'); } catch { return {}; } };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.donebtn'); if (!b) return;
+    const d = doneSteps(); d[b.dataset.step] = !d[b.dataset.step]; localStorage.setItem('vitSetupDone', JSON.stringify(d)); renderRail();
+  });
   function renderRail() {
     const vendor = S.servers.filter((s) => !s.builtIn), on = vendor.filter((s) => s.enabled);
     const missing = on.filter((s) => s.keys?.some((k) => !k.set));
@@ -52,11 +57,8 @@
     const a = S.ai;
     const aiBad = a.provider === 'claude' ? !a.claudeSignedIn : !!a.problem; // your own server may need no key
     $('meta-ai').textContent = aiBad ? '!' : '';
-    // count only what the Keys page shows: the one AI key for the engine, plus server and your own keys
-    const aiShown = S.ai.provider !== 'claude' ? 'VIT_AI_API_KEY' : null;
-    const shown = S.keys.filter((k) => k.group !== 'ai' || (aiShown ? k.key === aiShown : ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'].includes(k.key)));
-    const claudeBoth = !aiShown ? shown.filter((k) => k.group === 'ai') : [];
-    const list = claudeBoth.length ? [...shown.filter((k) => k.group !== 'ai'), { set: claudeBoth.some((k) => k.set) }] : shown;
+    // count only what the Keys page shows: keys for the MCP servers that are on, and your own (AI sign-in is on AI engine)
+    const list = S.keys.filter((k) => k.group !== 'ai');
     const unset = list.filter((k) => !k.set).length;
     $('meta-keys').textContent = '';
     $('mcpMeta').innerHTML = `${on.length} of ${vendor.length} on${missing.length ? `<br>${missing.length} missing a key` : ''}`;
@@ -64,7 +66,7 @@
     // setup checklist: each step goes green once it is set up properly (Roles and Team rules are optional)
     const r = (k) => (S.rules.find((x) => x.key === k) || {}).value || '';
     const aiKeySet = a.provider === 'claude' ? a.claudeSignedIn : !a.problem;
-    const keysOk = aiKeySet && S.keys.filter((k) => k.group === 'server').every((k) => k.set);
+    const keysOk = aiKeySet && list.filter((k) => k.group === 'server').every((k) => k.set);
     const ok = {
       ai: !aiBad, keys: keysOk,
       guards: !!r('VIT_COMPANY_DOMAIN') && r('VIT_COMPANY_DOMAIN') !== 'yourcompany.com' && !!r('SENIOR_IT_EMAIL'),
@@ -74,7 +76,19 @@
       signin: !!S.sso?.active,
       restart: !restartWhy.size,
     };
-    for (const [t, v] of Object.entries(ok)) {
+    // a step is ticked only when you mark it complete (Restart still ticks itself once nothing is waiting);
+    // the automatic check just warns when a step marked complete still looks unfinished
+    const marked = doneSteps();
+    for (const [t, auto] of Object.entries(ok)) {
+      const v = t === 'restart' ? auto : marked[t] ? true : auto === null ? null : false;
+      const head = document.querySelector(`section#${t} > .head`);
+      if (head && t !== 'restart') {
+        let b = head.querySelector('.donebtn');
+        if (!b) { b = document.createElement('button'); b.className = 'btn donebtn'; b.dataset.step = t; head.appendChild(b); }
+        b.textContent = marked[t] ? '✓ Completed (undo)' : 'Mark as complete';
+        b.classList.toggle('primary', !marked[t]);
+        b.title = marked[t] && auto === false ? 'Marked complete, but some of it still looks unfinished' : '';
+      }
       const el = $('step-' + t); if (!el) continue;
       el.textContent = v ? '✓' : String([...document.querySelectorAll('nav.rail button')].findIndex((b) => b.dataset.tab === t) + 1);
       el.className = 'num' + (v ? ' ok' : v === null ? ' opt' : '');
@@ -241,55 +255,90 @@
     const groups = [...new Set(S.rules.map((r) => r.group))];
     $('ruleList').innerHTML = groups.map((g) => `<div class="panel"><h3>${esc(g)}</h3>${S.rules.filter((r) => r.group === g).map(field).join('')}</div>`).join('');
   }
+  // What each provider needs. The form changes with the provider: its key, its base address (only where one is
+  // needed) and its models, fetched from the provider by the server so the key never reaches this page.
+  const AI_INFO = {
+    claude: { about: 'Runs through Claude Code. Each role\'s model (Haiku, Sonnet, Opus) is set under Roles.' },
+    openrouter: { about: 'One OpenRouter key (openrouter.ai/keys), then any model that can use tools, from Anthropic, Google, Moonshot (Kimi), DeepSeek, OpenAI and more. Switching AI is a model change.', key: 'OpenRouter API key' },
+    openai: { about: 'Direct to OpenAI with an OpenAI API key (a ChatGPT Plus subscription can\'t be used).', key: 'OpenAI API key' },
+    gemini: { about: 'Direct to Google with a Gemini API key from Google AI Studio.', key: 'Gemini API key' },
+    kimi: { about: 'Direct to Moonshot with a Kimi API key (OpenAI-compatible API).', key: 'Moonshot API key', base: 'Base address (optional: https://api.moonshot.cn/v1 for China accounts)' },
+    deepseek: { about: 'Direct to DeepSeek with a DeepSeek API key (OpenAI-compatible API).', key: 'DeepSeek API key' },
+    'azure-openai': { about: 'Your Azure OpenAI resource. The model is your deployment name.', key: 'Azure OpenAI key', base: 'Base address: https://<resource>.openai.azure.com/openai/v1' },
+    'openai-compatible': { about: 'Your own server or gateway (Ollama, LM Studio, vLLM…) that speaks the OpenAI API.', key: 'API key (only if your server needs one)', base: 'Base address, for example http://localhost:11434/v1' },
+  };
+  const CLAUDE_MODES = {
+    token: { key: 'Claude subscription token', help: 'In a terminal, run claude setup-token, sign in, and paste the token it prints (it starts sk-ant-oat). Uses your Pro or Max plan.' },
+    api: { key: 'Anthropic API key', help: 'Create a key at console.anthropic.com > API keys (it starts sk-ant-api). Billed per use.' },
+  };
+  const aiForm = () => ({ claudeMode: $('aiClaudeMode').value, provider: $('aiProv').value, model: $('aiModel').value.trim(), modelFast: $('aiFast').value.trim(), baseUrl: $('aiBase').value.trim(), apiKey: $('aiKey').value.trim() });
+  async function aiAsk(action) {
+    const r = await fetch(`/api/settings/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify(aiForm()) });
+    const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+    if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  }
+  let modelsAsked = 0;
+  async function loadAiModels() {
+    const f = aiForm(), ask = ++modelsAsked;
+    $('aiModelList').innerHTML = ''; $('aiCount').textContent = '';
+    if (f.provider === 'claude' || (AI_INFO[f.provider].base && f.provider !== 'kimi' && !f.baseUrl)) return;
+    $('aiCount').textContent = '(loading models…)';
+    try {
+      const { models } = await aiAsk('ai-models');
+      if (ask !== modelsAsked) return; // the provider changed meanwhile
+      $('aiModelList').innerHTML = models.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+      $('aiCount').textContent = models.length ? `(${models.length} to choose from: type to search)` : '';
+    } catch (e) { if (ask === modelsAsked) $('aiCount').textContent = `(${e.message.replace(/\.$/, '')}: type the model name)`; }
+  }
+  // fill the provider-dependent fields: the saved values for the saved provider, empty ones for another
+  function showAiProvider(id) {
+    const a = S.ai, info = AI_INFO[id] || {}, saved = id === a.provider, claude = id === 'claude';
+    const mode = $('aiClaudeMode').value, cm = CLAUDE_MODES[mode];
+    $('aiAbout').textContent = claude ? `${info.about} ${cm.help}` : info.about || '';
+    $('aiClaudeRow').hidden = !claude;
+    $('aiModelRow').style.display = claude ? 'none' : ''; // .grid2 sets display, so hidden alone isn't enough
+    $('aiKeyLabel').textContent = claude ? cm.key : info.key || 'API key';
+    $('aiKey').value = '';
+    const keySaved = claude ? (mode === 'api' ? a.claudeApiKeySet : a.claudeTokenSet) : saved && a.keySet;
+    $('aiKey').placeholder = keySaved ? 'Saved. Leave empty to keep it.' : claude ? 'Paste it here' : 'Paste the key';
+    $('aiBaseRow').hidden = claude || !info.base;
+    $('aiBaseLabel').textContent = info.base || '';
+    $('aiBase').value = saved ? a.baseUrl : '';
+    $('aiModel').value = saved ? a.model : ''; $('aiFast').value = saved ? a.modelFast : '';
+    $('aiTestOut').textContent = '';
+    loadAiModels();
+  }
   function renderAi() {
     const a = S.ai;
-    $('aiProv').innerHTML = a.providers.map((p) => `<option value="${esc(p)}"${p === a.provider ? ' selected' : ''}>${esc(p === 'claude' ? 'Claude' : nice(p))}</option>`).join('');
-    $('aiModel').value = a.model; $('aiFast').value = a.modelFast; $('aiBase').value = a.baseUrl;
+    $('aiClaudeMode').value = a.claudeMode || 'token';
+    $('aiProv').innerHTML = a.providers.map((p) => `<option value="${esc(p)}"${p === a.provider ? ' selected' : ''}>${esc(a.names?.[p] || nice(p))}</option>`).join('');
+    showAiProvider(a.provider);
     $('aiStatus').innerHTML = a.provider === 'claude'
-      ? dot(a.claudeSignedIn, 'Claude is signed in on the server', 'No Claude token or API key yet: add CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY under Keys')
+      ? dot(a.claudeSignedIn, 'Claude is signed in on the server', 'Not signed in yet: paste a Claude token or API key below')
       : a.problem ? dot(false, '', esc(a.problem)) : dot(true, a.keySet ? 'Ready: the API key is set' : 'Ready: no API key needed', '');
   }
-  const KEY_GROUPS = [
-    ['ai', 'AI sign-in', ''],
-    ['server', '', ''],
-    ['custom', 'Your keys', 'Keys you added yourself. Use one in an MCP server as ${KEY_NAME}.'],
-  ];
-  let aiMode = null;
+  // The Keys page starts empty: a panel appears for each MCP server you switch on or add (under Tools) and for keys
+  // you add yourself. The AI's own sign-in is on the AI engine page.
   function renderKeys() {
     const row = (k) => `<tr><td><span class="k">${esc(k.key)}</span>${k.for ? `<div class="sub">${esc(k.for)}</div>` : ''}${k.help ? `<div class="sub" title="${esc(k.help)}">${esc(k.help.length > 140 ? k.help.slice(0, 137) + '…' : k.help)}</div>` : ''}</td><td>${k.set ? tag('ok', 'Set') : tag('warn', 'Not set')}</td>
       <td><input type="password" autocomplete="off" data-keyval="${esc(k.key)}" placeholder="Paste a new value" aria-label="New value for ${esc(k.key)}"></td>
       <td class="end"><button class="btn" data-key="${esc(k.key)}">Save key</button>${k.group === 'custom' ? ` <button class="btn danger" data-keyremove="${esc(k.key)}">Remove</button>` : ''}</td></tr>`;
-    // AI sign-in: only the one key the chosen AI engine needs (Claude: subscription token or API key)
-    const byKey = (k) => S.keys.find((x) => x.key === k) || { key: k, set: false, group: 'ai' };
-    const claude = S.ai.provider === 'claude';
-    if (claude && !aiMode) aiMode = byKey('CLAUDE_CODE_OAUTH_TOKEN').set ? 'token' : byKey('ANTHROPIC_API_KEY').set ? 'api' : 'token';
-    const aiKey = !claude ? 'VIT_AI_API_KEY' : aiMode === 'api' ? 'ANTHROPIC_API_KEY' : 'CLAUDE_CODE_OAUTH_TOKEN';
-    const aiAbout = !claude ? `Your ${nice(S.ai.provider)} API key. Change the engine under AI engine.`
-      : aiMode === 'api' ? 'An Anthropic API key from console.anthropic.com: billed per use.' : 'A token from your Claude Pro or Max subscription: run claude setup-token and paste what it prints.';
-    const other = claude && aiMode === 'token' && byKey('ANTHROPIC_API_KEY').set ? ' Note: an Anthropic API key is also saved, and Claude uses that one first. To stop that, switch to Anthropic API key above and press Save key with the box empty to clear it.' : '';
-    const aiPick = claude ? `<div class="body" style="padding-bottom:0"><label class="f" for="aiMode">How the agents sign in to Claude</label><select id="aiMode"><option value="token"${aiMode === 'token' ? ' selected' : ''}>Claude subscription token</option><option value="api"${aiMode === 'api' ? ' selected' : ''}>Anthropic API key</option></select></div>` : '';
-    $('keyGroups').innerHTML = KEY_GROUPS.map(([g, title, about]) => {
-      // one panel per MCP server you added, made when you add it
-      if (g === 'server') {
-        const keys = S.keys.filter((k) => k.group === 'server');
-        return [...new Set(keys.map((k) => k.for))].sort().map((srv) => {
-          const mine = keys.filter((k) => k.for === srv);
-          return `<div class="panel"><h3>${esc(srv)} <span class="sub" style="font-weight:400">MCP server, ${mine.filter((k) => k.set).length} of ${mine.length} set</span></h3>
-            <div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${mine.map((k) => row({ ...k, for: '', help: '' })).join('')}</tbody></table></div></div>`;
-        }).join('');
-      }
-      const list = g === 'ai' ? [{ ...byKey(aiKey), for: '', help: '' }] : S.keys.filter((k) => (k.group || 'custom') === g);
-      if (g === 'ai') return `<div class="panel"><h3>${esc(title)} <span class="grow"></span>${list[0].set ? tag('ok', 'Set') : tag('warn', 'Not set')}</h3>${aiPick}
-        <div class="body"><p class="note">${esc(aiAbout + other)}</p></div>
-        <div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${row(list[0])}</tbody></table></div></div>`;
-      if (!list.length && g !== 'custom') return '';
-      const set = list.filter((k) => k.set).length;
-      const rows = list.map(row).join('');
-      return `<div class="panel"><h3>${esc(title)} <span class="sub" style="font-weight:400">${set} of ${list.length} set</span></h3>
-        <div class="body"><p class="note">${esc(about)}</p></div>
-        ${list.length ? `<div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${rows}</tbody></table></div>`
-          : '<div class="body"><p class="note">None yet. Add one below.</p></div>'}</div>`;
-    }).join('');
+    const table = (rows) => `<div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    const server = S.keys.filter((k) => k.group === 'server'), mine = S.keys.filter((k) => k.group === 'custom');
+    const panels = [...new Set(server.map((k) => k.for))].sort().map((srv) => {
+      const keys = server.filter((k) => k.for === srv);
+      return `<div class="panel"><h3>${esc(srv)} <span class="sub" style="font-weight:400">MCP server, ${keys.filter((k) => k.set).length} of ${keys.length} set</span></h3>${table(keys.map((k) => row({ ...k, for: '', help: '' })).join(''))}</div>`;
+    });
+    if (mine.length) panels.push(`<div class="panel"><h3>Your keys <span class="sub" style="font-weight:400">${mine.filter((k) => k.set).length} of ${mine.length} set</span></h3>
+      <div class="body"><p class="note">Keys added on their own in an earlier version. Used in an MCP server as \${KEY_NAME}.</p></div>${table(mine.map(row).join(''))}</div>`);
+    // one-click servers: each adds itself (or switches on), then its key boxes appear below
+    const qTile = (q) => `<div class="qtile" title="${esc(q.about)}"><div class="qlogo">${q.site ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(q.site)}&sz=64" alt="" width="40" height="40" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'${esc(q.vendor).slice(0, 1)}'}))">` : `<span>${esc(q.vendor).slice(0, 1)}</span>`}</div><b>${esc(q.vendor)}</b><details><summary>About</summary><p class="note">${esc(q.about)}</p></details>${q.pending ? `<span class="pill warn" title="Paste these on this page: ${esc(q.needs.join(', '))}">Needs keys</span>` : ''}<div class="qbtns"><button class="btn primary" data-quick="${esc(q.id)}"${q.pending ? ` data-needs="${esc(q.needs[0] || '')}"` : ''}>${q.pending ? 'Finish setup' : 'Add'}</button>${q.pending ? `<button class="btn" data-quickremove="${esc(q.id)}" title="Not using it: undo the add">Remove</button>` : ''}</div></div>`;
+    const qOrder = ['Identity and access', 'Email and workspace', 'Devices', 'Network', 'Security', 'Cloud', 'Monitoring and logs', 'Service desk', 'People and HR', 'IT assets', 'Documentation', 'Developer tools', 'Business apps', 'Other'];
+    const qGroups = qOrder.map((g) => [g, (S.quick || []).filter((q) => (q.group || 'Other') === g).sort((a, b) => a.vendor.localeCompare(b.vendor))]).filter(([, l]) => l.length);
+    $('keyQuick').innerHTML = (S.quick || []).length ? `<div class="panel"><h3>Quick add an MCP server</h3>${qGroups.map(([g, l]) => `<h4 class="qhead">${esc(g)}</h4><div class="qgrid">${l.map(qTile).join('')}</div>`).join('')}
+      <div class="body"><p class="note">After adding one, paste its keys below, then choose its tools under Tools. Agents get no tools until you do.</p></div></div>` : '';
+    $('keyGroups').innerHTML = panels.join('') || '<div class="panel"><div class="body"><p class="note">No keys yet. Quick add a server above, or add your own under Tools, and the keys it needs show up here. The AI\'s sign-in is on the AI engine page.</p></div></div>';
   }
 
   // ── Sign-in: provider cards (like an identity provider page), one editor at a time, and groups → roles
@@ -476,10 +525,10 @@
   $('addServer').addEventListener('click', async () => {
     const where = $('addWhere').value.trim();
     const roles = [...document.querySelectorAll('#addRoles input:checked')].map((x) => x.value);
-    const key = $('addKeyName').value.trim();
+    const keys = $('addKeyName').value.split(/[\s,]+/).filter(Boolean).map((key) => ({ key }));
     const j = await post('server-add', { name: $('addName').value, vendor: $('addVendor').value, roles, oauth: $('addOauth').checked,
-      ...(/^https?:\/\//.test(where) ? { url: where } : { command: where }), keys: key ? [{ key, value: $('addKeyVal').value }] : [] });
-    if (j) { for (const id of ['addName', 'addVendor', 'addWhere', 'addKeyName', 'addKeyVal']) $(id).value = ''; if (j.name) pickTools(j.name); }
+      ...(/^https?:\/\//.test(where) ? { url: where } : { command: where }), keys });
+    if (j) { for (const id of ['addName', 'addVendor', 'addWhere', 'addKeyName']) $(id).value = ''; if (j.name) pickTools(j.name); }
   });
   $('accessTable').addEventListener('change', (e) => {
     const s = e.target.closest('select'); if (s) s.className = 'port ' + s.value; if (s) post('access', { server: s.dataset.server, agent: s.dataset.agent, level: s.value });
@@ -487,7 +536,28 @@
   $('ruleList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-rule]'); if (b) post('rule', { key: b.dataset.rule, value: $('rule-' + b.dataset.rule).value });
   });
-  $('aiSave').addEventListener('click', () => post('ai', { provider: $('aiProv').value, model: $('aiModel').value, modelFast: $('aiFast').value, baseUrl: $('aiBase').value }));
+  $('aiProv').addEventListener('change', () => showAiProvider($('aiProv').value));
+  $('aiKey').addEventListener('change', loadAiModels);
+  $('aiClaudeMode').addEventListener('change', () => showAiProvider($('aiProv').value));
+  $('aiBase').addEventListener('change', loadAiModels);
+  $('aiTest').addEventListener('click', async () => {
+    const b = $('aiTest'); b.disabled = true; $('aiTestOut').textContent = 'Testing…';
+    try { const r = await aiAsk('ai-test'); $('aiTestOut').innerHTML = dot(r.ok, esc(r.detail), esc(r.detail)); }
+    catch (e) { $('aiTestOut').innerHTML = dot(false, '', esc(e.message)); }
+    b.disabled = false;
+  });
+  $('aiSave').addEventListener('click', () => post('ai', aiForm()));
+  $('keyQuick').addEventListener('click', async (e) => {
+    const rm = e.target.closest('button[data-quickremove]');
+    if (rm) { rm.disabled = true; if (!(await post('server-quick-remove', { id: rm.dataset.quickremove }))) rm.disabled = false; return; }
+    const b = e.target.closest('button[data-quick]'); if (!b) return;
+    if (b.dataset.needs) { // already added: jump to the first key it still needs
+      const input = document.querySelector(`input[data-keyval="${CSS.escape(b.dataset.needs)}"]`);
+      if (input) { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); input.focus(); return; }
+    }
+    b.disabled = true;
+    if (!(await post('server-quick', { id: b.dataset.quick }))) b.disabled = false;
+  });
   $('keyGroups').addEventListener('click', async (e) => {
     const rm = e.target.closest('button[data-keyremove]');
     if (rm) { if (confirmBox(`Remove ${rm.dataset.keyremove} and its value?`, rm)) post('key-remove', { key: rm.dataset.keyremove }); return; }
@@ -499,12 +569,6 @@
     const j = await post('key', { key: b.dataset.key, value: input.value });
     input.value = '';
     if (j) { restartWhy.add(`${b.dataset.key} replaced`); showRestart(); }
-  });
-  $('keyGroups').addEventListener('change', (e) => { if (e.target.id === 'aiMode') { aiMode = e.target.value; renderKeys(); } });
-  $('addKey').addEventListener('click', async () => {
-    const j = await post('key-add', { key: $('newKeyName').value, note: $('newKeyNote').value, value: $('newKeyVal').value });
-    $('newKeyVal').value = '';
-    if (j) { $('newKeyName').value = ''; $('newKeyNote').value = ''; restartWhy.add('new key added'); showRestart(); }
   });
   $('ssoCards').addEventListener('click', (e) => { const b = e.target.closest('button[data-sso]'); if (!b) return; ssoOpen = b.dataset.sso; renderSso(); $('ssoEdit').scrollIntoView({ block: 'nearest' }); });
   $('ssoEdit').addEventListener('click', async (e) => {

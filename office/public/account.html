@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Account · Virtual IT Team</title>
+<style>
+  body{margin:0;min-height:100vh;background:#0b1020;color:#e8ecf8;font:15px/1.5 system-ui,sans-serif}
+  main{width:min(560px,92vw);margin:48px auto;display:grid;gap:16px}
+  h1{font-size:22px;margin:0}h2{font-size:16px;margin:0 0 8px}
+  section{background:#121933;border:1px solid #26304f;border-radius:14px;padding:20px}
+  label{display:block;margin:8px 0 4px;color:#9aa6c8;font-size:13px}
+  input{width:100%;box-sizing:border-box;padding:10px;border-radius:9px;border:1px solid #2d3a63;background:#0b1020;color:inherit;font:inherit}
+  button,.b{display:inline-block;padding:10px 14px;margin-top:12px;border-radius:9px;border:0;background:#4f6cf7;color:#fff;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
+  .ghost{background:#1d2747}.muted{color:#9aa6c8}.ok{color:#42ce91}.err{color:#f2678d}
+  code{font:14px ui-monospace,monospace;background:#0b1020;padding:6px 8px;border-radius:6px;display:inline-block;word-break:break-all}
+  a{color:#4cb6ff}.top{display:flex;justify-content:space-between;align-items:center}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>👤 Account</h1><a href="/">← Back to the office</a></div>
+  <section id="who"><p class="muted">Loading…</p></section>
+
+  <section id="users" hidden>
+    <h2>People who can sign in</h2>
+    <p class="muted">Create accounts, set their role (senior IT, IT or user) and remove them. Identity providers (Okta, Google, Entra…) are set up on the same page.</p>
+    <a class="b" href="/settings#signin">Manage accounts</a>
+  </section>
+
+  <section id="pw" hidden>
+    <h2>Change your password</h2>
+    <form id="pwForm">
+      <label for="cur">Current password</label><input id="cur" type="password" autocomplete="current-password" required />
+      <label for="new1">New password (12 characters or more)</label><input id="new1" type="password" autocomplete="new-password" minlength="12" required />
+      <label for="new2">New password again</label><input id="new2" type="password" autocomplete="new-password" minlength="12" required />
+      <button>Change password</button> <span id="pwMsg" role="status"></span>
+    </form>
+  </section>
+
+  <section id="tfa" hidden>
+    <h2>Two-factor sign-in (2FA)</h2>
+    <div id="tfaOff">
+      <p class="muted">After your password, you'll also type a 6-digit code from an authenticator app (Microsoft Authenticator, Google Authenticator, 1Password…).</p>
+      <button id="tfaStart" type="button">Set up 2FA</button>
+      <div id="tfaSetup" hidden>
+        <p>1. In your authenticator app, add an account and choose <b>Enter a setup key</b>. Type this key (time-based):</p>
+        <p><code id="tfaSecret"></code></p>
+        <p class="muted">On your phone? <a id="tfaLink" href="#">Open it in your authenticator app</a>.</p>
+        <label for="tfaCode">2. Type the 6-digit code it shows</label><input id="tfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" />
+        <button id="tfaConfirm" type="button">Turn on 2FA</button>
+      </div>
+    </div>
+    <div id="tfaOn" hidden>
+      <p class="ok">✓ 2FA is on for your account.</p>
+      <label for="tfaOffCode">To turn it off, type a current code</label><input id="tfaOffCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" />
+      <button id="tfaDisable" class="ghost" type="button">Turn off 2FA</button>
+    </div>
+    <p id="tfaMsg" role="status"></p>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const post = async (p, body = {}) => {
+  const r = await fetch('/auth/account/' + p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-account': '1' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Something went wrong');
+  return j;
+};
+const say = (el, text, ok) => { el.textContent = text; el.className = ok ? 'ok' : 'err'; };
+
+async function load() {
+  const me = await (await fetch('/auth/account')).json();
+  const who = $('who');
+  if (me.user) who.innerHTML = `<h2>Signed in as ${me.user.name.replace(/[<>&]/g, '')}</h2><p class="muted">Role: ${me.user.role} · ${me.user.provider === 'local' ? 'Local account' : 'signed in with ' + me.user.provider}</p><a class="b ghost" href="/auth/logout">Sign out</a>`;
+  else if (!me.loginOn) who.innerHTML = `<h2>Sign-in is off</h2><p class="muted">Anyone who can open this office gets in. Create a senior IT account under Manage accounts, then switch "Ask everyone to sign in" on. On a hosted copy, <code>sh scripts/host-password.sh</code> sets the admin login.</p>`;
+  else who.innerHTML = `<h2>Not signed in</h2><a class="b" href="/login?next=/account">Sign in</a>`;
+  $('users').hidden = !me.manageUsers;
+  $('pw').hidden = $('tfa').hidden = !me.local;
+  $('tfaOff').hidden = me.twoFactor; $('tfaOn').hidden = !me.twoFactor;
+}
+
+$('pwForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if ($('new1').value !== $('new2').value) return say($('pwMsg'), 'The new passwords are different', false);
+  try { await post('password', { current: $('cur').value, next: $('new1').value }); e.target.reset(); say($('pwMsg'), '✓ Password changed. Other devices are signed out.', true); }
+  catch (err) { say($('pwMsg'), err.message, false); }
+});
+$('tfaStart').addEventListener('click', async () => {
+  try { const r = await post('2fa/start'); $('tfaSecret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim(); $('tfaLink').href = r.uri; $('tfaSetup').hidden = false; $('tfaStart').hidden = true; $('tfaCode').focus(); }
+  catch (err) { say($('tfaMsg'), err.message, false); }
+});
+$('tfaConfirm').addEventListener('click', async () => {
+  try { await post('2fa/confirm', { code: $('tfaCode').value }); say($('tfaMsg'), '✓ 2FA is on. Next time you sign in, you will be asked for a code.', true); load(); }
+  catch (err) { say($('tfaMsg'), err.message, false); }
+});
+$('tfaDisable').addEventListener('click', async () => {
+  try { await post('2fa/off', { code: $('tfaOffCode').value }); say($('tfaMsg'), '2FA is off.', true); $('tfaStart').hidden = false; $('tfaSetup').hidden = true; load(); }
+  catch (err) { say($('tfaMsg'), err.message, false); }
+});
+load();
+</script>
+</body>
+</html>

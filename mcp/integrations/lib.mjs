@@ -423,10 +423,31 @@ export function createM365({ env, dataDir, configDir, fetchImpl = fetch, hrLooku
 }
 
 // Picks the identity + email provider from VIT_IDENTITY_PROVIDER:
-//   microsoft (default) = Entra ID + Intune + Outlook;  okta = Okta + Google Workspace (Gmail, Google endpoints).
-// Both give the agents the same identity_* tools, so agents and workflows don't change.
+//   microsoft (default) = Entra ID + Intune + Outlook;  okta = Okta + Google Workspace (Gmail, Google endpoints);
+//   okta-microsoft = Okta for accounts and groups, Microsoft 365 for email, OneDrive and SharePoint.
+// All give the agents the same identity_* tools, so agents and workflows don't change.
 import { createOktaGoogle } from './okta-google.mjs';
-export function identityProvider(env) { return (env.VIT_IDENTITY_PROVIDER || 'microsoft').toLowerCase() === 'okta' ? 'okta' : 'microsoft'; }
+const setupOf = (env) => (env.VIT_IDENTITY_PROVIDER || 'microsoft').toLowerCase();
+export function identityProvider(env) { return setupOf(env).startsWith('okta') ? 'okta' : 'microsoft'; }
+export function emailProvider(env) { return setupOf(env) === 'okta' ? 'google' : 'microsoft'; }
 export function createIdentity(opts) {
-  return identityProvider(opts.env) === 'okta' ? createOktaGoogle(opts) : Object.assign(createM365(opts), { provider: 'microsoft' });
+  if (identityProvider(opts.env) === 'microsoft') return Object.assign(createM365(opts), { provider: 'microsoft', email: 'microsoft' });
+  const okta = createOktaGoogle(opts);
+  if (emailProvider(opts.env) === 'google') return Object.assign(okta, { email: 'google' });
+  // Okta + Microsoft 365: Okta locks the account; Microsoft 365 sends the email. Open Microsoft 365
+  // sessions and device wipes stay with a human (Entra and Intune are read-only for agents).
+  const m365 = createM365(opts);
+  const { disableAccount, lockLeaver } = okta;
+  const msNote = 'Okta is suspended, so new Microsoft 365 sign-ins stop. Ask IT to revoke open Microsoft 365 sessions in Entra.';
+  return Object.assign(okta, {
+    email: 'microsoft',
+    mode: `${okta.mode.split(',')[0]}, microsoft 365 ${m365.mode}`,
+    sendTemplateEmail: m365.sendTemplateEmail,
+    async disableAccount(email) { const r = await disableAccount.call(this, email); delete r.google_signed_out; return { ...r, microsoft_365: msNote }; },
+    async lockLeaver(email, department) {
+      const r = await lockLeaver.call(this, email, department); delete r.google_signed_out;
+      if (r.mode === 'live') r.devices_locked = [{ device: 'all devices', result: 'lock or wipe in Intune (or your MDM): needs a human' }];
+      return { ...r, microsoft_365: msNote };
+    },
+  });
 }

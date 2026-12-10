@@ -26,6 +26,21 @@ test('provider choice: microsoft by default, okta when asked', () => {
   assert.equal(createIdentity({ env: { VIT_IDENTITY_PROVIDER: 'okta' }, dataDir: d, configDir }).provider, 'okta');
 });
 
+test('okta + microsoft 365: Okta for accounts, Outlook for email', async () => {
+  const d = company();
+  const env = { VIT_IDENTITY_PROVIDER: 'okta-microsoft' };
+  const hr = createHr({ env, dataDir: d });
+  const idp = createIdentity({ env, dataDir: d, configDir, hrLookup: (e) => hr.getPerson(e) });
+  assert.equal(identityProvider(env), 'okta');
+  assert.deepEqual([idp.provider, idp.email, idp.mode], ['okta', 'microsoft', 'okta simulated, microsoft 365 simulated']);
+  const lock = await idp.lockLeaver('jordan.blake@contoso.com', 'Sales');
+  assert.equal(lock.account_locked, true);
+  assert.equal(lock.google_signed_out, undefined);
+  assert.match(lock.microsoft_365, /Entra/);
+  const m = await idp.sendTemplateEmail({ template: 'device-choice', to: 'sam@example.com', vars: { first_name: 'Sam', start_date: '2026-12-07', portal_url: 'x' } });
+  assert.doesNotMatch(fs.readFileSync(path.resolve(m.saved_to), 'utf8'), /Gmail/, 'sent from Outlook, not Gmail');
+});
+
 test('okta + google in simulation: joiner groups, leaver locked, email to outbox', async () => {
   const d = company();
   const env = { VIT_IDENTITY_PROVIDER: 'okta' };

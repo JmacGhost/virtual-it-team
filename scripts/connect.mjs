@@ -50,7 +50,9 @@ export function loadConnections(dir = root) {
     extras: JSON.parse(fs.readFileSync(path.join(dir, 'config/extra-mcp-servers.json'), 'utf8')),
   };
 }
-const applies = (c, env) => !c.when || Object.entries(c.when).every(([k, v]) => (env[k] || (k === 'VIT_IDENTITY_PROVIDER' ? 'microsoft' : '')).toLowerCase() === v);
+const setupOf = (env) => (env.VIT_IDENTITY_PROVIDER || 'microsoft').toLowerCase();
+// okta-microsoft (Okta + Microsoft 365) needs both the Okta and the Microsoft connections, but not Google.
+const applies = (c, env) => !c.when || Object.entries(c.when).every(([k, v]) => (k === 'VIT_IDENTITY_PROVIDER' ? setupOf(env) === v || (setupOf(env) === 'okta-microsoft' && c.id !== 'google') : (env[k] || '').toLowerCase() === v));
 const filled = (s) => !!s && (s.url ? !String(s.url).startsWith('REPLACE') : !!s.command && s.command !== 'REPLACE' && !(s.args || []).some((a) => String(a).startsWith('REPLACE')));
 export function connStatus(c, env, extras) {
   if (!applies(c, env)) return 'not used';
@@ -143,13 +145,16 @@ export function addServer(a, { roles, extras }) {
   if (a.url) {
     Object.assign(server, { url: a.url, headers: {} });
     if (a.header?.name && a.header?.value) server.headers[a.header.name] = a.header.value;
+    else if (a.headers) Object.assign(server.headers, a.headers); // a vendor's own header names (e.g. x-api-key), values from Keys
     else if (keys.length && !a.oauth) server.headers.Authorization = `Bearer \${${keys[0].key}:-}`; // the usual way; a typed header wins
     if (a.oauth) server.auth = 'oauth: start claude and run /mcp to sign in once';
+    // a pre-registered OAuth client (e.g. Google): its ID and secret come from Keys; the secret goes to the keychain, never .mcp.json
+    if (a.oauth && a.oauthClient) server.oauth = { clientId: `\${${a.oauthClient.id}}`, callbackPort: a.oauthClient.port, clientSecretKey: a.oauthClient.secret };
   } else {
     const [command, ...args] = String(a.command).trim().split(/\s+/);
-    Object.assign(server, { command, args, env: Object.fromEntries(keys.map((k) => [k.env || k.key, `\${${k.key}:-}`])) });
+    Object.assign(server, { command, args, env: { ...(a.env || {}), ...Object.fromEntries(keys.map((k) => [k.env || k.key, `\${${k.key}:-}`])) } });
   }
-  Object.assign(server, { agents, allow: [] });
+  Object.assign(server, { agents, allow: a.allow || [] }); // a quick add can start with a known read-only list
   const servers = { ...extras.servers };
   if (servers[name] && !servers[name].added) throw new Error(`"${name}" is already on the list; pick another name or switch that one on with npm run connect`);
   servers[name] = server;

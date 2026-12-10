@@ -9,7 +9,7 @@ gateway, and the listener that wakes the agents. Nothing needs your laptop to be
                          └── /webhook/* (secret header) ──> chat + webhooks (4318) ──> agents (Claude Code)
 ```
 
-- **Caddy** gets a free HTTPS certificate for your domain and puts a login in front of the office.
+- **Caddy** gets a free HTTPS certificate for your domain. The office asks for your login on its own sign-in page.
 - Only `/webhook/*` is open without the login, so Slack, Teams, your SIEM or n8n can reach it. Every
   webhook call still needs your `WEBHOOK_SECRET` header.
 - Ports 4317 and 4318 are never published to the internet.
@@ -100,7 +100,7 @@ Caddy: copy `hosting/Caddyfile` to `/etc/caddy/Caddyfile` and add these lines to
 `sudo systemctl edit caddy` under `[Service]`:
 
 ```
-Environment=VIT_DOMAIN=itteam.yourcompany.com VIT_ADMIN_USER=admin VIT_ADMIN_PASSWORD_HASH=<hash from: caddy hash-password>
+Environment=VIT_DOMAIN=itteam.yourcompany.com VIT_ADMIN_USER=admin VIT_ADMIN_PASSWORD_HASH=<hash from: sh scripts/host-password.sh>
 Environment=VIT_OFFICE_UPSTREAM=127.0.0.1:4317 VIT_GATEWAY_UPSTREAM=127.0.0.1:4318
 ```
 
@@ -124,8 +124,8 @@ then `sudo systemctl restart caddy`.
   each provider the redirect address the page shows (`https://<office>/auth/callback/<provider>`), map
   their groups to senior IT (office + Settings), IT (office) or User (the Ask IT portal at `/portal`),
   then set "Ask everyone to sign in" to On. The page won't save a setup that leaves no senior IT way in.
-  With it on, Settings follows the signed-in role, so remove `basic_auth` from the Caddyfile to avoid
-  two logins. Locked out: `VIT_OFFICE_LOGIN=off` in `.env` and restart. Setup is in `data/sso.json`;
+  With it on, Settings follows the signed-in role. The admin login from `scripts/host-password.sh` is always
+  a senior IT account on the same sign-in page. Locked out: `VIT_OFFICE_LOGIN=off` in `.env` and restart. Setup is in `data/sso.json`;
   client secrets only in `.env` (`VIT_SSO_<PROVIDER>_CLIENT_SECRET`).
 - No SSH from the internet: use Session Manager, or limit port 22 to your IP.
 - Keep the VM patched: `sudo unattended-upgrades` is on by default on Ubuntu.
