@@ -114,6 +114,15 @@ export const QUICK_SERVERS = {
   freshdesk: { name: 'freshdesk', vendor: 'Freshdesk', docs: 'https://github.com/effytech/freshdesk_mcp',
     about: 'A community Freshdesk MCP server (effytech, not made by Freshworks), for the Help Desk role. Keys: your Freshdesk API key (Profile settings) and domain (yourcompany.freshdesk.com). Needs uv (uvx).',
     command: 'uvx freshdesk-mcp', roles: ['helpdesk'], keys: [{ key: 'FRESHDESK_API_KEY' }, { key: 'FRESHDESK_DOMAIN' }] },
+  hibob: { vendor: 'HiBob (Bob)', docs: 'https://apidocs.hibob.com/docs/hibob-mcp-connector',
+    about: 'HiBob\'s own hosted Bob MCP server, for People & Onboarding (People Tech checks HR against the identity provider). A Bob admin turns on Bob MCP, and the person signing in needs the Bob MCP permission. Sign in once with your Bob account: start claude and run /mcp. Bob has write tools: choose read-only tools under Tools.',
+    servers: [['hibob', 'HiBob (Bob)', 'https://mcp.hibob.com/mcp/public']], roles: ['people'] },
+  bamboohr: { name: 'bamboohr', vendor: 'BambooHR', docs: 'https://documentation.bamboohr.com/docs/mcp-server',
+    about: 'BambooHR\'s own hosted MCP server (beta), for People & Onboarding. A BambooHR admin turns on the AI Connectors app (Settings > Apps). Make an app in the BambooHR developer portal with the mcp scope and the scopes you need. Key: the address, https://yourcompany.bamboohr.com/api/mcp. Then sign in once: start claude and run /mcp. It has write and delete tools: choose read-only tools under Tools.',
+    url: '${BAMBOOHR_MCP_URL}', oauth: true, roles: ['people'], keys: [{ key: 'BAMBOOHR_MCP_URL' }] },
+  workday: { name: 'workday', vendor: 'Workday', docs: 'https://doc.workday.com/admin-guide/en-us/workday-ai/agents/external-agents/connect-an-external-agent-with-workday-mcp.html',
+    about: 'Workday\'s own MCP server (Agent Gateway), for People & Onboarding. Needs Workday Extend Professional: set up the agent System of Record, register this team as an external agent and give its skills read-only security policies. Key: the address, https://<region>.agent.workday.com/<tenant>/mcp (for example us.agent.workday.com). Then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
+    url: '${WORKDAY_MCP_URL}', oauth: true, roles: ['people'], keys: [{ key: 'WORKDAY_MCP_URL' }] },
 };
 
 export function createSettings({ root, sd = null, now = () => new Date(), install = null, auth = null } = {}) {
