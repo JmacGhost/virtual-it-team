@@ -170,7 +170,7 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.equal(v.removable, true);
   assert.deepEqual(v.keys, [{ key: 'TESTDESK_API_KEY', set: true }]);
   s.removeServer('test-desk', 'admin');
-  assert.deepEqual(s.view().quick.map((q) => q.id), ['microsoft', 'intune', 'jamf', 'azure', 'jsm', 'okta', 'crowdstrike', 'jamf-protect', 'freshdesk'], 'Keys offers one-click servers');
+  assert.deepEqual(s.view().quick.map((q) => q.id), ['microsoft', 'intune', 'jamf', 'azure', 'jsm', 'okta', 'crowdstrike', 'jamf-protect', 'google', 'google-apps', 'google-cloud', 'freshdesk'], 'Keys offers one-click servers');
   s.addQuickServer('intune', 'admin');
   assert.equal(env().INTUNE_MODE, 'live');
   assert.notEqual(env().M365_MODE, 'live', 'only Intune goes live');
@@ -185,7 +185,7 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.match([extras().azure.command, ...extras().azure.args].join(' '), /npx -y @azure\/mcp@latest server start --read-only/);
   assert.equal(extras().azure.env.AZURE_MCP_COLLECT_TELEMETRY, 'false');
   assert.deepEqual(s.view().keys.filter((k) => k.for.includes('Microsoft Azure')).map((k) => [k.key, k.set]), [['AZURE_CLIENT_ID', false], ['AZURE_CLIENT_SECRET', false], ['AZURE_TENANT_ID', false]], 'its key boxes appear, empty');
-  assert.deepEqual(s.view().quick.map((q) => q.id), ['jsm', 'okta', 'crowdstrike', 'jamf-protect', 'freshdesk']);
+  assert.deepEqual(s.view().quick.map((q) => q.id), ['jsm', 'okta', 'crowdstrike', 'jamf-protect', 'google', 'google-apps', 'google-cloud', 'freshdesk']);
   s.addQuickServer('jsm', 'admin');
   assert.equal(extras().jsm.enabled, true, 'Jira is built in: the button switches it on');
   assert.ok(s.view().keys.some((k) => k.key === 'ATLASSIAN_API_TOKEN'));
@@ -195,6 +195,14 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.match(extras().crowdstrike.args.join(' '), /falcon-mcp --read-only --exclude-tools falcon_execute_rtr_read_only_command/, 'read-only, no commands on hosts');
   s.addQuickServer('jamf-protect', 'admin');
   assert.match(extras()['jamf-protect'].args.join(' '), /jamf-mcp --products protect$/, 'only the Protect tools, not Jamf Pro');
+  s.addQuickServer('google', 'admin');
+  assert.equal(env().GOOGLE_MODE, 'live');
+  assert.ok(s.view().keys.some((k) => k.key === 'GOOGLE_ADMIN_EMAIL'));
+  s.addQuickServer('google-apps', 'admin');
+  assert.equal(extras()['google-drive'].url, 'https://drivemcp.googleapis.com/mcp/v1');
+  assert.match(extras()['google-people'].auth, /oauth/);
+  s.addQuickServer('google-cloud', 'admin');
+  assert.equal(extras()['gcp-logging'].url, 'https://logging.googleapis.com/mcp');
   s.addQuickServer('freshdesk', 'admin');
   assert.deepEqual(s.view().quick, []);
   assert.equal(extras()['test-desk'], undefined);

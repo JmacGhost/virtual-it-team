@@ -63,6 +63,7 @@ const AI_SECRET = new Set(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'VIT_
 // Connections built into the team's own servers: switched on by a value in .env, then their keys show on the Keys page.
 const BUILT_IN_KEYS = {
   jamf: { vendor: 'Jamf Pro (built in)', on: { JAMF_MODE: 'live' }, keys: ['JAMF_URL', 'JAMF_CLIENT_ID', 'JAMF_CLIENT_SECRET'] },
+  google: { vendor: 'Google Workspace admin (built in)', on: { GOOGLE_MODE: 'live' }, keys: ['GOOGLE_SERVICE_ACCOUNT_FILE', 'GOOGLE_ADMIN_EMAIL', 'GOOGLE_SENDER_MAILBOX'] },
   intune: { vendor: 'Microsoft Intune (built in)', on: { INTUNE_MODE: 'live' }, keys: ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'] },
 };
 
@@ -93,6 +94,17 @@ export const QUICK_SERVERS = {
     // pinned to a reviewed commit: it isn't published as a package, and a beta can change
     command: 'uvx --from git+https://github.com/Jamf-Concepts/mcp-hub@eb041c64517739f01db31d00acee2f92b71da30e jamf-mcp --products protect', roles: ['security'],
     keys: [{ key: 'JAMF_PROTECT_URL' }, { key: 'JAMF_PROTECT_CLIENT_ID' }, { key: 'JAMF_PROTECT_PASSWORD' }] },
+  google: { builtInKeys: 'google', vendor: 'Google Workspace admin',
+    about: 'The built-in Google Workspace connection for the Okta + Google setup: users, groups, the IT mailbox and leavers\' phones (changes only in joiner and leaver workflows, behind the guard rails). In Google Cloud make a service account with domain-wide delegation for the Admin SDK and Gmail scopes in SETUP-CONNECTIONS.md. Keys: the path to its JSON key file on the server, an admin email it acts as, and the IT mailbox emails come from.' },
+  'google-apps': { vendor: 'Google Workspace apps (Drive, Calendar, Chat, People)', docs: 'https://developers.google.com/workspace/guides/configure-mcp-servers',
+    about: 'Google\'s own hosted MCP servers for Drive, Calendar, Chat and People (directory lookups), for the Help Desk role. In Google Cloud make an OAuth client (Web application, "Use this client for an AI-powered agent" ticked) with the read-only scopes, then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
+    servers: [['google-drive', 'Google Drive', 'https://drivemcp.googleapis.com/mcp/v1'], ['google-calendar', 'Google Calendar', 'https://calendarmcp.googleapis.com/mcp/v1'],
+      ['google-chat', 'Google Chat', 'https://chatmcp.googleapis.com/mcp/v1'], ['google-people', 'Google People (directory)', 'https://people.googleapis.com/mcp/v1']], roles: ['helpdesk'] },
+  'google-cloud': { vendor: 'Google Cloud', docs: 'https://docs.cloud.google.com/mcp/supported-products',
+    about: 'Google\'s managed MCP servers for Cloud Logging, Monitoring, Resource Manager, Compute Engine and Security Command Center, for the Network and Security roles (the Google version of Azure). Sign in once with a Google account that has Viewer roles: start claude and run /mcp. Choose read-only tools under Tools.',
+    servers: [['gcp-logging', 'Google Cloud Logging', 'https://logging.googleapis.com/mcp'], ['gcp-monitoring', 'Google Cloud Monitoring', 'https://monitoring.googleapis.com/mcp'],
+      ['gcp-resource-manager', 'Google Cloud Resource Manager', 'https://cloudresourcemanager.googleapis.com/mcp'], ['gcp-compute', 'Google Compute Engine', 'https://compute.googleapis.com/mcp'],
+      ['gcp-security-center', 'Google Security Command Center', 'https://securitycenter.googleapis.com/mcp/investigate']], roles: ['network', 'security'] },
   freshdesk: { name: 'freshdesk', vendor: 'Freshdesk', docs: 'https://github.com/effytech/freshdesk_mcp',
     about: 'A community Freshdesk MCP server (effytech, not made by Freshworks), for the Help Desk role. Keys: your Freshdesk API key (Profile settings) and domain (yourcompany.freshdesk.com). Needs uv (uvx).',
     command: 'uvx freshdesk-mcp', roles: ['helpdesk'], keys: [{ key: 'FRESHDESK_API_KEY' }, { key: 'FRESHDESK_DOMAIN' }] },
@@ -268,7 +280,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const BUILT_IN_NAMES = { ms365: 'Microsoft 365', servicedesk: 'Service desk (built in)', integrations: 'HR, Firstbase and identity (built in)', network: 'Network checks (built in)', security: 'Security checks (built in)' };
       const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable, { lines }).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: BUILT_IN_NAMES[x.name] || extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled }));
       const toolAppsView = { groups: Object.entries(ta.groups).map(([id, g]) => ({ id, name: g.name || id, agents: g.agents || [] })), servers: appServers };
-      const quick = Object.entries(QUICK_SERVERS).filter(([id, q]) => (q.builtIn ? !extras[q.builtIn]?.enabled : q.builtInKeys ? !Object.entries(BUILT_IN_KEYS[q.builtInKeys].on).every(([k, v]) => e[k] === v) : !extras[id])).map(([id, q]) => ({ id, vendor: q.vendor, about: q.about }));
+      const quick = Object.entries(QUICK_SERVERS).filter(([id, q]) => (q.builtIn ? !extras[q.builtIn]?.enabled : q.builtInKeys ? !Object.entries(BUILT_IN_KEYS[q.builtInKeys].on).every(([k, v]) => e[k] === v) : q.servers ? !extras[q.servers[0][0]] : !extras[id])).map(([id, q]) => ({ id, vendor: q.vendor, about: q.about }));
       return { quick, toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
         devices: Object.values(readJson(p('data/devices.json')).devices || {}).map((d) => ({ name: d.name, user: d.user, platform: d.platform, last_seen: d.last_seen, version: d.helper_version })), teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
     },
@@ -360,6 +372,11 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
         return done(by, 'mcp', `switched on ${b.vendor}`, { installAgents: false });
       }
       const roles = loadConnections(root).roles.map((r) => r.id);
+      if (q.servers) { // a family of hosted servers that sign in through the browser (OAuth), added together
+        let last;
+        for (const [name, vendor, url] of q.servers) last = this.addServer({ name, vendor, url, oauth: true, docs: q.docs, roles: q.roles.filter((r) => roles.includes(r)) }, by);
+        return { ...last, detail: `added ${q.vendor}`, note: 'Sign in once: start claude and run /mcp. Then choose their tools under Tools.' };
+      }
       return this.addServer({ ...q, roles: q.roles.filter((r) => roles.includes(r)) }, by, q.env); // fixed settings come only from here, never from the page
     },
 
