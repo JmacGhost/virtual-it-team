@@ -67,13 +67,15 @@ const BUILT_IN_KEYS = {
   intune: { vendor: 'Microsoft Intune (built in)', on: { INTUNE_MODE: 'live' }, keys: ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'] },
 };
 
+// standard servers that can be removed (switched off, back to a Keys tile); the remote-support server stays
+const QUICK_BUILT_IN_OF = () => new Set(Object.values(QUICK_SERVERS).map((q) => q.builtIn).filter(Boolean));
 // how the Keys page groups the quick adds
 const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and access', 'google-apps': 'Email and workspace', 'microsoft-365': 'Email and workspace',
-  intune: 'Devices', jamf: 'Devices', crowdstrike: 'Security', 'microsoft-defender': 'Security', 'jamf-protect': 'Security',
+  intune: 'Devices', jamf: 'Devices', fleet: 'Devices', crowdstrike: 'Security', 'microsoft-defender': 'Security', 'jamf-protect': 'Security',
   azure: 'Cloud', 'google-cloud': 'Cloud', jsm: 'Service desk', freshdesk: 'Service desk',
   hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets' };
 // each quick add's own web address, for its logo on the Keys page
-const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
+const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
   crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com', 'microsoft-365': 'microsoft365.com',
   'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
 export const QUICK_SERVERS = {
@@ -98,6 +100,9 @@ export const QUICK_SERVERS = {
     about: 'CrowdStrike\'s official Falcon MCP server, read-only (detections, incidents, hosts, threat intel), for the Security role. Running commands on hosts is left out. In Falcon > Support and resources > API clients and keys, make a client with Read scopes only. Keys: client ID, secret and your API base URL (for example https://api.crowdstrike.com or https://api.eu-1.crowdstrike.com). Needs uv (uvx).',
     command: 'uvx falcon-mcp --read-only --exclude-tools falcon_execute_rtr_read_only_command', roles: ['security'],
     keys: [{ key: 'FALCON_CLIENT_ID' }, { key: 'FALCON_CLIENT_SECRET' }, { key: 'FALCON_BASE_URL' }] },
+  fleet: { name: 'fleet', vendor: 'Fleet', docs: 'https://fleetdm.com/guides/connect-your-ai-tool-to-fleet',
+    about: 'Fleet\'s own MCP server (built into Fleet Premium 4.95 and later) for the Endpoint Engineer: hosts, software, vulnerabilities, policies and reports across Macs, Windows, Linux, iPhones and Android. In Fleet make an API-only user with the Observer+ role so it can look but not change anything. Keys: its API token and the address, https://yourfleet.example.com/api/v1/fleet/mcp. Choose read-only tools under Tools.',
+    url: '${FLEET_MCP_URL}', roles: ['endpoint'], keys: [{ key: 'FLEET_MCP_TOKEN' }, { key: 'FLEET_MCP_URL' }] },
   firstbase: { builtInKeys: 'firstbase', vendor: 'Firstbase',
     about: 'The built-in Firstbase connection for People & Onboarding: register new starters and leavers and track their equipment orders. Agents never place, change or cancel orders. Key: an API key from Firstbase > Settings > API. Until it is set, Firstbase stays simulated.' },
   'microsoft-defender': { vendor: 'Microsoft Defender (via Sentinel)', docs: 'https://learn.microsoft.com/azure/sentinel/datalake/sentinel-mcp-tools-overview',
@@ -137,6 +142,7 @@ export const QUICK_SERVERS = {
     about: 'Workday\'s own MCP server (Agent Gateway), for People & Onboarding. Needs Workday Extend Professional: set up the agent System of Record, register this team as an external agent and give its skills read-only security policies. Key: the address, https://<region>.agent.workday.com/<tenant>/mcp (for example us.agent.workday.com). Then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
     url: '${WORKDAY_MCP_URL}', oauth: true, roles: ['people'], keys: [{ key: 'WORKDAY_MCP_URL' }] },
 };
+const QUICK_BUILT_IN = QUICK_BUILT_IN_OF();
 
 export function createSettings({ root, sd = null, now = () => new Date(), install = null, auth = null } = {}) {
   const p = (...x) => path.join(root, ...x);
@@ -285,7 +291,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const servers = [
         ...builtIn.map((name) => ({ name, vendor: 'Built in', builtIn: true, enabled: true, access: {} })),
         ...Object.entries(extras).map(([name, s]) => ({
-          name, vendor: s.vendor || name, docs: s.docs || '', enabled: !!s.enabled, builtIn: false, removable: !!s.added,
+          name, vendor: s.vendor || name, docs: s.docs || '', enabled: !!s.enabled, builtIn: false, removable: !!s.added || (!!s.enabled && QUICK_BUILT_IN.has(name)),
           where: s.url ? s.url : [s.command, ...(s.args || [])].filter(Boolean).join(' '),
           access: agentAccess(s), levels: !!s.access,
           tools: s.access ? Object.fromEntries(LEVELS.map((l) => [l, s.tools?.[l] === '*' ? '*' : (s.tools?.[l] || []).length])) : { viewer: s.allow === '*' ? '*' : (s.allow || []).length },
@@ -510,6 +516,8 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const x = readJson(files.extras);
       const s = x.servers?.[name];
       if (!s) throw new Error(`No MCP server called ${name}`);
+      // a standard server with a quick add (Microsoft Entra, JSM): Remove switches it off and puts its tile back on Keys
+      if (!s.added && QUICK_BUILT_IN.has(name)) return this.setServerEnabled(name, false, by);
       if (!s.added) throw new Error(`${name} is one of the standard servers: switch it off instead`);
       delete x.servers[name];
       write(files.extras, JSON.stringify(x, null, 2) + '\n');
