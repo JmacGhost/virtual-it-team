@@ -170,13 +170,15 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.equal(v.removable, true);
   assert.deepEqual(v.keys, [{ key: 'TESTDESK_API_KEY', set: true }]);
   s.removeServer('test-desk', 'admin');
-  assert.deepEqual(s.view().quick.map((q) => q.id), ['microsoft', 'intune', 'jamf', 'azure', 'jsm', 'okta', 'crowdstrike', 'fleet', 'iru', 'addigy', 'atlassian-assets', 'confluence', 'notion', 'firstbase', 'microsoft-defender', 'jamf-protect', 'google-apps', 'microsoft-365', 'google-cloud', 'oomnitza', 'freshdesk', 'hibob', 'bamboohr', 'workday'], 'Keys offers one-click servers');
+  assert.deepEqual(s.view().quick.map((q) => q.id), ['microsoft', 'intune', 'jamf', 'azure', 'jsm', 'okta', 'crowdstrike', 'fleet', 'iru', 'addigy', 'atlassian-assets', 'confluence', 'notion', 'github', 'firstbase', 'microsoft-defender', 'jamf-protect', 'google-apps', 'microsoft-365', 'google-cloud', 'oomnitza', 'freshdesk', 'hibob', 'bamboohr', 'workday'], 'Keys offers one-click servers');
   s.addQuickServer('intune', 'admin');
   assert.equal(env().INTUNE_MODE, 'live');
   assert.notEqual(env().M365_MODE, 'live', 'only Intune goes live');
   assert.ok(s.view().keys.find((k) => k.key === 'AZURE_CLIENT_ID').for.includes('Microsoft Intune'), 'one set of keys serves Azure and Intune');
   s.addQuickServer('atlassian-assets', 'admin');
   assert.ok(extras()['atlassian-assets'].allow.includes('queryAssetsObjectsUsingAql') && extras()['atlassian-assets'].allow.length === 13, 'Assets starts with only its read tools');
+  s.addQuickServer('github', 'admin');
+  assert.deepEqual([extras().github.url, extras().github.headers.Authorization], ['https://api.githubcopilot.com/mcp/readonly', 'Bearer ${GITHUB_MCP_TOKEN:-}'], 'GitHub: read-only address, token from Keys');
   s.addQuickServer('iru', 'admin'); s.addQuickServer('addigy', 'admin');
   assert.deepEqual(extras().iru.headers, { 'X-API-Key': '${IRU_MCP_API_KEY:-}', 'X-MCP-Profile': '${IRU_MCP_PROFILE:-}' }, 'Iru: its own header names');
   assert.deepEqual(extras().addigy.headers, { 'x-api-key': '${ADDIGY_API_KEY:-}' });

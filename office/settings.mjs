@@ -73,9 +73,9 @@ const QUICK_BUILT_IN_OF = () => new Set(Object.values(QUICK_SERVERS).map((q) => 
 const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and access', 'google-apps': 'Email and workspace', 'microsoft-365': 'Email and workspace',
   intune: 'Devices', jamf: 'Devices', fleet: 'Devices', iru: 'Devices', addigy: 'Devices', crowdstrike: 'Security', 'microsoft-defender': 'Security', 'jamf-protect': 'Security',
   azure: 'Cloud', 'google-cloud': 'Cloud', jsm: 'Service desk', freshdesk: 'Service desk',
-  hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets', 'atlassian-assets': 'IT assets', confluence: 'Documentation', notion: 'Documentation' };
+  hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets', 'atlassian-assets': 'IT assets', confluence: 'Documentation', notion: 'Documentation', github: 'Developer tools' };
 // each quick add's own web address, for its logo on the Keys page
-const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', 'atlassian-assets': 'atlassian.com', confluence: 'atlassian.com', notion: 'notion.so', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
+const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', 'atlassian-assets': 'atlassian.com', confluence: 'atlassian.com', notion: 'notion.so', github: 'github.com', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
   crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com', 'microsoft-365': 'microsoft365.com',
   'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
 export const QUICK_SERVERS = {
@@ -119,6 +119,9 @@ export const QUICK_SERVERS = {
   notion: { name: 'notion', vendor: 'Notion', docs: 'https://developers.notion.com/guides/mcp/get-started-with-mcp',
     about: 'Notion\'s own hosted MCP server, so the Help Desk can read your IT docs and runbooks in Notion. Nothing to paste: sign in once with a Notion account (start claude and run /mcp). It also has write tools: choose read-only tools (search and fetch) under Tools.',
     url: 'https://mcp.notion.com/mcp', oauth: true, roles: ['helpdesk'] },
+  github: { name: 'github', vendor: 'GitHub', docs: 'https://github.com/github/github-mcp-server',
+    about: 'GitHub\'s official hosted MCP server, read-only, for the Endpoint Engineer and Security: your IT scripts, config repos, issues, pull requests and security alerts. In GitHub > Settings > Developer settings, make a fine-grained personal access token with read-only access to the repos IT uses. Key: that token.',
+    url: 'https://api.githubcopilot.com/mcp/readonly', roles: ['endpoint', 'security'], keys: [{ key: 'GITHUB_MCP_TOKEN' }] },
   firstbase: { builtInKeys: 'firstbase', vendor: 'Firstbase',
     about: 'The built-in Firstbase connection for People & Onboarding: register new starters and leavers and track their equipment orders. Agents never place, change or cancel orders. Key: an API key from Firstbase > Settings > API. Until it is set, Firstbase stays simulated.' },
   'microsoft-defender': { vendor: 'Microsoft Defender (via Sentinel)', docs: 'https://learn.microsoft.com/azure/sentinel/datalake/sentinel-mcp-tools-overview',
