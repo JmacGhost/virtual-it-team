@@ -73,9 +73,9 @@ const QUICK_BUILT_IN_OF = () => new Set(Object.values(QUICK_SERVERS).map((q) => 
 const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and access', 'google-apps': 'Email and workspace', 'microsoft-365': 'Email and workspace',
   intune: 'Devices', jamf: 'Devices', fleet: 'Devices', iru: 'Devices', addigy: 'Devices', crowdstrike: 'Security', 'microsoft-defender': 'Security', 'jamf-protect': 'Security',
   azure: 'Cloud', 'google-cloud': 'Cloud', jsm: 'Service desk', freshdesk: 'Service desk',
-  hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets' };
+  hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets', 'atlassian-assets': 'IT assets', confluence: 'Documentation', notion: 'Documentation' };
 // each quick add's own web address, for its logo on the Keys page
-const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
+const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', 'atlassian-assets': 'atlassian.com', confluence: 'atlassian.com', notion: 'notion.so', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
   crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com', 'microsoft-365': 'microsoft365.com',
   'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
 export const QUICK_SERVERS = {
@@ -110,6 +110,15 @@ export const QUICK_SERVERS = {
   addigy: { name: 'addigy', vendor: 'Addigy', docs: 'https://support.addigy.com/hc/en-us/articles/53908762546195-Connecting-an-AI-Agent-to-Addigy-with-the-MCP-Server',
     about: 'Addigy\'s own hosted MCP server for the Endpoint Engineer: Macs, iPhones, policies and benchmarks. In Addigy > Account > Integrations, make an API key with view permissions only (e.g. View Devices). Key: that API key.',
     url: 'https://mcp.addigy.com/mcp', roles: ['endpoint'], headers: { 'x-api-key': '${ADDIGY_API_KEY:-}' }, keys: [{ key: 'ADDIGY_API_KEY' }] },
+  'atlassian-assets': { name: 'atlassian-assets', vendor: 'Atlassian Assets (JSM)', docs: 'https://support.atlassian.com/atlassian-rovo-mcp-server/docs/supported-tools/',
+    about: 'Atlassian\'s official Rovo MCP server, given only its 13 read-only Assets tools (objects, schemas, object types, AQL search), for IT Assets and People & Onboarding. Nothing to paste: sign in once with an Atlassian account that can see Assets (start claude and run /mcp).',
+    url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['assets', 'people'], allow: ['getAssetsObject', 'getAssetsObjectsById', 'getAssetsObjectSchema', 'getAssetsObjectType', 'getAssetsServiceObjectsById', 'listAssetsObjectSchemas', 'listAssetsObjectTypeAttributes', 'queryAssetsObjects', 'queryAssetsObjectSchemaAttributes', 'queryAssetsObjectsUsingAql', 'queryAssetsObjectTypes', 'queryAssetsReferenceTypes', 'searchAssetsObjects'] },
+  confluence: { name: 'confluence', vendor: 'Confluence', docs: 'https://developer.atlassian.com/cloud/rovo-mcp/guides/getting-started/',
+    about: 'Atlassian\'s official Rovo MCP server for Confluence, so the Help Desk can read your IT docs and runbooks. Nothing to paste: sign in once with an Atlassian account (start claude and run /mcp). It also has write tools: choose read-only tools (get and search) under Tools.',
+    url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['helpdesk'] },
+  notion: { name: 'notion', vendor: 'Notion', docs: 'https://developers.notion.com/guides/mcp/get-started-with-mcp',
+    about: 'Notion\'s own hosted MCP server, so the Help Desk can read your IT docs and runbooks in Notion. Nothing to paste: sign in once with a Notion account (start claude and run /mcp). It also has write tools: choose read-only tools (search and fetch) under Tools.',
+    url: 'https://mcp.notion.com/mcp', oauth: true, roles: ['helpdesk'] },
   firstbase: { builtInKeys: 'firstbase', vendor: 'Firstbase',
     about: 'The built-in Firstbase connection for People & Onboarding: register new starters and leavers and track their equipment orders. Agents never place, change or cancel orders. Key: an API key from Firstbase > Settings > API. Until it is set, Firstbase stays simulated.' },
   'microsoft-defender': { vendor: 'Microsoft Defender (via Sentinel)', docs: 'https://learn.microsoft.com/azure/sentinel/datalake/sentinel-mcp-tools-overview',

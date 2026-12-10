@@ -154,7 +154,7 @@ export function addServer(a, { roles, extras }) {
     const [command, ...args] = String(a.command).trim().split(/\s+/);
     Object.assign(server, { command, args, env: { ...(a.env || {}), ...Object.fromEntries(keys.map((k) => [k.env || k.key, `\${${k.key}:-}`])) } });
   }
-  Object.assign(server, { agents, allow: [] });
+  Object.assign(server, { agents, allow: a.allow || [] }); // a quick add can start with a known read-only list
   const servers = { ...extras.servers };
   if (servers[name] && !servers[name].added) throw new Error(`"${name}" is already on the list; pick another name or switch that one on with npm run connect`);
   servers[name] = server;
