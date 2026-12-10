@@ -301,7 +301,9 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const toolAppsView = { groups: Object.entries(ta.groups).map(([id, g]) => ({ id, name: g.name || id, agents: g.agents || [] })), servers: appServers };
       // a quick add stays on the list until it is added AND its keys are filled in (added but left empty = "finish setup")
       const added = (id, q) => (q.builtIn ? !!extras[q.builtIn]?.enabled : q.builtInKeys ? Object.entries(BUILT_IN_KEYS[q.builtInKeys].on).every(([k, v]) => e[k] === v) : q.servers ? !!extras[q.servers[0][0]] : !!extras[id]);
-      const needs = (q) => (q.builtInKeys ? BUILT_IN_KEYS[q.builtInKeys].keys : (q.keys || []).map((k) => k.key)).filter((k) => !e[k]);
+      // built-in servers (Entra, Jira) take their keys from their own env, like MS_CLIENT_ID: "${MS_CLIENT_ID:-}"
+      const envKeys = (srv) => Object.values(srv?.env || {}).flatMap((v) => [...String(v).matchAll(/\$\{([A-Z0-9_]+)/g)].map((m) => m[1]));
+      const needs = (q) => (q.builtIn ? envKeys(extras[q.builtIn]) : q.builtInKeys ? BUILT_IN_KEYS[q.builtInKeys].keys : (q.keys || []).map((k) => k.key)).filter((k) => !e[k]);
       const quick = Object.entries(QUICK_SERVERS).filter(([id, q]) => !added(id, q) || needs(q).length)
         .map(([id, q]) => ({ id, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', pending: added(id, q), needs: added(id, q) ? needs(q) : [] }));
       return { quick, toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),

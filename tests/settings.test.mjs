@@ -192,6 +192,10 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.ok(s.view().quick.find((q) => q.id === 'firstbase').pending, 'added, keys still empty');
   s.setKey('FIRSTBASE_API_KEY', 'fb-key-value-123', 'admin');
   assert.equal(s.view().quick.find((q) => q.id === 'firstbase'), undefined, 'keys filled in: it leaves the list');
+  assert.deepEqual(s.view().quick.find((q) => q.id === 'microsoft').needs, ['MS_TENANT_ID', 'MS_CLIENT_ID', 'MS_CLIENT_SECRET'], 'Entra waits for its keys too');
+  s.removeQuickServer('microsoft', 'admin');
+  assert.equal(extras().microsoft.enabled, false); assert.equal(s.view().quick.find((q) => q.id === 'microsoft').pending, false);
+  s.addQuickServer('microsoft', 'admin');
   s.removeQuickServer('jamf', 'admin');
   assert.notEqual(env().JAMF_MODE, 'live'); assert.equal(s.view().quick.find((q) => q.id === 'jamf').pending, false, 'Remove undoes the add');
   s.removeQuickServer('azure', 'admin');
