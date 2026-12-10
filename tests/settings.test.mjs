@@ -147,7 +147,7 @@ test('add your own key: name and note in config, value only in .env, shown under
 });
 
 test('MCP servers: switch off, change an agent\'s level, add your own and remove it', () => {
-  const { root, s } = fixture();
+  const { root, s, env } = fixture();
   const extras = () => JSON.parse(fs.readFileSync(path.join(root, 'config/extra-mcp-servers.json'), 'utf8')).servers;
 
   const role = s.view().roles[0];
@@ -170,7 +170,10 @@ test('MCP servers: switch off, change an agent\'s level, add your own and remove
   assert.equal(v.removable, true);
   assert.deepEqual(v.keys, [{ key: 'TESTDESK_API_KEY', set: true }]);
   s.removeServer('test-desk', 'admin');
-  assert.deepEqual(s.view().quick.map((q) => q.id), ['azure', 'jsm', 'okta', 'freshdesk'], 'Keys offers one-click servers');
+  assert.deepEqual(s.view().quick.map((q) => q.id), ['jamf', 'azure', 'jsm', 'okta', 'freshdesk'], 'Keys offers one-click servers');
+  s.addQuickServer('jamf', 'admin');
+  assert.equal(env().JAMF_MODE, 'live');
+  assert.deepEqual(s.view().keys.filter((k) => k.for === 'Jamf Pro (built in)').map((k) => k.key), ['JAMF_CLIENT_ID', 'JAMF_CLIENT_SECRET', 'JAMF_URL']);
   s.addQuickServer('azure', 'admin');
   assert.match([extras().azure.command, ...extras().azure.args].join(' '), /npx -y @azure\/mcp@latest server start --read-only/);
   assert.equal(extras().azure.env.AZURE_MCP_COLLECT_TELEMETRY, 'false');
