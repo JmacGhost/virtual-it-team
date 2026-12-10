@@ -9,12 +9,12 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" />
 <style>
   .qhead{margin:0;padding:14px 14px 0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-  .qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));grid-auto-rows:1fr;gap:12px;padding:10px 14px 14px}
-  .qtile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 10px;border-radius:12px;background:var(--soft);border:1px solid var(--line)}
+  .qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));grid-auto-rows:1fr;gap:12px;padding:10px 14px 14px}
+  .qtile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:16px 14px;min-width:0;border-radius:12px;background:var(--soft);border:1px solid var(--line)}
   .qtile:hover{border-color:var(--line2)}
   .qlogo{width:56px;height:56px;border-radius:12px;background:#fff;display:grid;place-items:center;overflow:hidden}
   .qlogo img{width:40px;height:40px;object-fit:contain}.qlogo span{font:700 24px var(--font,inherit);color:#0b1020}
-  .qtile details{font-size:12px;color:var(--muted);width:100%}.qtile summary{cursor:pointer}.qtile .note{text-align:left;margin:6px 0 0}
+  .qtile details{font-size:12px;color:var(--muted);width:100%}.qtile summary{cursor:pointer}.qtile .note{text-align:left;margin:6px 0 0;overflow-wrap:anywhere;word-break:break-word}
   .qtile b{min-height:2.6em;display:flex;align-items:center}
   .qbtns{margin-top:auto;width:100%;display:flex;flex-direction:column;gap:6px}.qbtns .btn{width:100%;min-width:0;white-space:nowrap}
 /* Settings, in the Shadow Manager console style: ink-navy surfaces, a left menu with line icons,
