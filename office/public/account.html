@@ -14,12 +14,14 @@
   button,.b{display:inline-block;padding:10px 14px;margin-top:12px;border-radius:9px;border:0;background:#4f6cf7;color:#fff;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
   .ghost{background:#1d2747}.muted{color:#9aa6c8}.ok{color:#42ce91}.err{color:#f2678d}
   code{font:14px ui-monospace,monospace;background:#0b1020;padding:6px 8px;border-radius:6px;display:inline-block;word-break:break-all}
+  [hidden]{display:none!important}
   a{color:#4cb6ff}.top{display:flex;justify-content:space-between;align-items:center}
 </style>
 </head>
 <body>
 <main>
-  <div class="top"><h1>👤 Account</h1><a href="/">← Back to the office</a></div>
+  <div class="top"><h1>👤 Account</h1><a id="backLink" href="/">← Back to the office</a></div>
+  <section id="must2fa" hidden><h2>One more step: turn on 2FA</h2><p class="muted">Your admin account needs two-factor sign-in before the office and Settings open. Scan the QR code below with your authenticator app; it takes a minute.</p></section>
   <section id="who"><p class="muted">Loading…</p></section>
 
   <section id="users" hidden>
@@ -44,9 +46,9 @@
       <p class="muted">After your password, you'll also type a 6-digit code from an authenticator app (Microsoft Authenticator, Google Authenticator, 1Password…).</p>
       <button id="tfaStart" type="button">Set up 2FA</button>
       <div id="tfaSetup" hidden>
-        <p>1. In your authenticator app, add an account and choose <b>Enter a setup key</b>. Type this key (time-based):</p>
-        <p><code id="tfaSecret"></code></p>
-        <p class="muted">On your phone? <a id="tfaLink" href="#">Open it in your authenticator app</a>.</p>
+        <p>1. Open your authenticator app (Microsoft Authenticator, Google Authenticator, 1Password, Authy…), choose to add an account, and scan this code:</p>
+        <div id="tfaQr" style="width:220px;max-width:70vw;margin:8px 0;border-radius:10px;overflow:hidden"></div>
+        <details><summary class="muted">Can't scan it?</summary><p class="muted">Choose <b>Enter a setup key</b> in the app and type this key (time-based):</p><p><code id="tfaSecret"></code></p><p class="muted">On this phone? <a id="tfaLink" href="#">Open it in your authenticator app</a>.</p></details>
         <label for="tfaCode">2. Type the 6-digit code it shows</label><input id="tfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" />
         <button id="tfaConfirm" type="button">Turn on 2FA</button>
       </div>
@@ -78,6 +80,11 @@ async function load() {
   $('users').hidden = !me.manageUsers;
   $('pw').hidden = $('tfa').hidden = !me.local;
   $('tfaOff').hidden = me.twoFactor; $('tfaOn').hidden = !me.twoFactor;
+  // a senior IT Local account must turn on 2FA before the office opens: say so, and only offer the way back once it's on
+  const must = !!(me.local && me.user?.role === 'senior-it' && !me.twoFactor);
+  $('must2fa').hidden = !must; $('backLink').hidden = must;
+  if (must && $('tfaSetup').hidden) { $('tfaStart').click(); $('tfa').scrollIntoView({ block: 'start' }); }
+  if (me.local && me.twoFactor && me.user?.role === 'senior-it') $('tfaOn').querySelector('.ok').innerHTML = '✓ 2FA is on for your account. <a class="b" href="/">Open the office</a> <a class="b ghost" href="/settings">Open Settings</a>';
 }
 
 $('pwForm').addEventListener('submit', async (e) => {
@@ -87,11 +94,11 @@ $('pwForm').addEventListener('submit', async (e) => {
   catch (err) { say($('pwMsg'), err.message, false); }
 });
 $('tfaStart').addEventListener('click', async () => {
-  try { const r = await post('2fa/start'); $('tfaSecret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim(); $('tfaLink').href = r.uri; $('tfaSetup').hidden = false; $('tfaStart').hidden = true; $('tfaCode').focus(); }
+  try { const r = await post('2fa/start'); $('tfaQr').innerHTML = r.qr || ''; $('tfaSecret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim(); $('tfaLink').href = r.uri; $('tfaSetup').hidden = false; $('tfaStart').hidden = true; $('tfaCode').focus(); }
   catch (err) { say($('tfaMsg'), err.message, false); }
 });
 $('tfaConfirm').addEventListener('click', async () => {
-  try { await post('2fa/confirm', { code: $('tfaCode').value }); say($('tfaMsg'), '✓ 2FA is on. Next time you sign in, you will be asked for a code.', true); load(); }
+  try { await post('2fa/confirm', { code: $('tfaCode').value }); say($('tfaMsg'), '✓ 2FA is on. Next time you sign in, you will be asked for a code.', true); $('tfaSetup').hidden = true; load(); }
   catch (err) { say($('tfaMsg'), err.message, false); }
 });
 $('tfaDisable').addEventListener('click', async () => {

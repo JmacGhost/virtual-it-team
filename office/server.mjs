@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSettings, settingsAllowed, whoFrom } from './settings.mjs';
 import { createAuth, allowed, hashPassword } from './auth.mjs';
+import { qrSvg } from './qr.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 import { handleDevice } from './remote.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
@@ -327,7 +328,7 @@ async function handleAuth(req, res, url) {
       let j = {}; try { j = JSON.parse(body || '{}'); } catch { return json(400, { error: 'Bad request' }); }
       try {
         if (url.pathname === '/auth/account/password') { const r = auth.changePassword(req, j.current, j.next); return json(200, { ok: true }, r.cookies); }
-        if (url.pathname === '/auth/account/2fa/start') { const r = auth.start2fa(req); return json(200, { secret: r.secret, uri: r.uri }, r.cookies); }
+        if (url.pathname === '/auth/account/2fa/start') { const r = auth.start2fa(req); return json(200, { secret: r.secret, uri: r.uri, qr: qrSvg(r.uri) }, r.cookies); }
         if (url.pathname === '/auth/account/2fa/confirm') { const r = auth.confirm2fa(req, j.code); return json(200, { ok: true }, r.cookies); }
         if (url.pathname === '/auth/account/2fa/off') { auth.disable2fa(req, j.code); return json(200, { ok: true }); }
       } catch (e) { return json(400, { error: e.message }); }
