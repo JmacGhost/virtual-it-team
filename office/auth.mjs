@@ -38,6 +38,7 @@ export const FIELD_LABELS = {
 };
 export const secretKey = (id) => `VIT_SSO_${id.toUpperCase()}_CLIENT_SECRET`;
 
+const OPTIONAL_FIELDS = new Set(['authServer', 'allowedDomains']);
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const list = (s) => String(s || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
 
@@ -83,7 +84,20 @@ export function createAuth({ root, env: envOverride = null, now = () => Date.now
   function loginOn() {
     const e = String(env().VIT_OFFICE_LOGIN || '').toLowerCase();
     if (e === 'off') return false;
-    return e === 'on' || !!config().on;
+    return e === 'on' || !!config().on || !!hostAdmin();
+  }
+  // The hosted office's own admin login (sh scripts/host-password.sh puts VIT_ADMIN_USER and a scrypt hash in .env):
+  // a senior IT Local account that needs no setup, so the office asks for it on its own sign-in page.
+  function hostAdmin() {
+    const hash = String(env().VIT_ADMIN_PASSWORD_HASH || '');
+    if (!hash.startsWith('scrypt$')) return null;
+    return { user: String(env().VIT_ADMIN_USER || 'admin').trim().toLowerCase(), role: 'senior-it', hash };
+  }
+  function localAccounts(c = config()) {
+    const list = c.local?.enabled !== false ? [...(c.local?.accounts || [])] : [];
+    const h = hostAdmin();
+    if (h && !list.some((a) => a.user === h.user)) list.push(h);
+    return list;
   }
   function baseUrl(req) {
     const c = config();
@@ -99,7 +113,7 @@ export function createAuth({ root, env: envOverride = null, now = () => Date.now
     if (!s) return null;
     const c = config();
     if (s.provider === 'local') {
-      const a = c.local?.enabled !== false && (c.local?.accounts || []).find((x) => `local:${x.user}` === s.sub);
+      const a = localAccounts(c).find((x) => `local:${x.user}` === s.sub);
       return a && a.role === s.role && pwTag(a.hash) === s.pw ? s : null;
     }
     return c.providers?.[s.provider]?.enabled ? s : null;
@@ -114,7 +128,9 @@ export function createAuth({ root, env: envOverride = null, now = () => Date.now
   }
 
   function enabledProviders(c = config()) {
-    return Object.entries(c.providers || {}).filter(([id, p]) => PROVIDERS[id] && p.enabled && p.clientId).map(([id, p]) => ({ id, name: p.label || PROVIDERS[id].name }));
+    // a provider shows only once its required fields are filled (an empty Microsoft tenant used to give "Invalid URL")
+    const ready = (id, p) => (PROVIDERS[id].fields || []).filter((f) => !OPTIONAL_FIELDS.has(f)).every((f) => String(p[f] || '').trim());
+    return Object.entries(c.providers || {}).filter(([id, p]) => PROVIDERS[id] && p.enabled && p.clientId && ready(id, p)).map(([id, p]) => ({ id, name: p.label || PROVIDERS[id].name }));
   }
 
   const discovery = new Map();
@@ -204,12 +220,13 @@ export function createAuth({ root, env: envOverride = null, now = () => Date.now
   const tries = new Map();
   function localLogin(req, username, password) {
     const c = config();
-    if (!c.local?.enabled) throw new Error('Local sign-in is switched off');
+    const accounts = localAccounts(c);
+    if (!accounts.length) throw new Error('Local sign-in is switched off');
     const ip = req.socket?.remoteAddress || '';
     const t = tries.get(ip) || { n: 0, at: now() };
     if (now() - t.at > 900e3) { t.n = 0; t.at = now(); }
     if (t.n >= 10) throw new Error('Too many tries. Wait 15 minutes.');
-    const a = (c.local.accounts || []).find((x) => x.user === String(username || '').trim().toLowerCase());
+    const a = accounts.find((x) => x.user === String(username || '').trim().toLowerCase());
     if (!a || !checkPassword(String(password || ''), a.hash)) { t.n++; tries.set(ip, t); throw new Error('Wrong user name or password'); }
     tries.delete(ip);
     const hours = Number(c.sessionHours) || 12;
@@ -217,7 +234,7 @@ export function createAuth({ root, env: envOverride = null, now = () => Date.now
   }
   const logout = (req) => [cookie(req, 'vit_session', '', 0)];
 
-  return { config, save, loginOn, baseUrl, user, roleFor, enabledProviders, start, callback, localLogin, logout, sign, unsign };
+  return { config, save, loginOn, baseUrl, user, roleFor, enabledProviders, localAccounts, start, callback, localLogin, logout, sign, unsign };
 }
 
 export function hashPassword(pw) {

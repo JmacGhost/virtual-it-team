@@ -119,3 +119,16 @@ test('Settings > Sign-in saves providers and roles, keeps the secret in .env, an
   assert.deepEqual(s.view().sso.local.accounts, [{ user: 'admin', role: 'senior-it' }]);
   assert.throws(() => s.addLocalAccount({ user: 'x', password: 'short', role: 'it' }, 't'), /12/);
 });
+
+test('hosted admin login works on the sign-in page; a half-set provider never shows', () => {
+  const root = fixture();
+  const a = createAuth({ root, env: { VIT_ADMIN_USER: 'Admin', VIT_ADMIN_PASSWORD_HASH: hashPassword('correct horse battery') } });
+  assert.equal(a.loginOn(), true, 'an admin login turns the sign-in page on');
+  assert.deepEqual(a.localAccounts().map((x) => [x.user, x.role]), [['admin', 'senior-it']]);
+  const s = cookieOf(a.localLogin(req(), 'admin', 'correct horse battery').cookies, 'vit_session');
+  assert.equal(a.user(req(s)).role, 'senior-it');
+  assert.throws(() => a.localLogin(req(), 'admin', 'wrong'), /Wrong user name or password/);
+  const b = createAuth({ root, env: { VIT_ADMIN_PASSWORD_HASH: '$2y$10$caddyhash' } });
+  assert.equal(b.localAccounts().length, 0, 'an old Caddy hash is not an office login');
+  assert.deepEqual(a.enabledProviders({ providers: { entra: { enabled: true, clientId: 'c', tenant: '' }, google: { enabled: true, clientId: 'g' } } }).map((p) => p.id), ['google']);
+});

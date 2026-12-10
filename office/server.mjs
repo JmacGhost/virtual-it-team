@@ -250,7 +250,7 @@ const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 function loginPage(res, { next = '/', error = '' } = {}, code = 200) {
   const c = auth.config();
   const buttons = auth.enabledProviders(c).map((p) => `<a class="b" href="/auth/start/${esc(p.id)}?next=${encodeURIComponent(next)}">Sign in with ${esc(p.name)}</a>`).join('');
-  const local = c.local?.enabled !== false && (c.local?.accounts || []).length
+  const local = auth.localAccounts(c).length
     ? `<form method="post" action="/auth/local"><input type="hidden" name="next" value="${esc(next)}"><label>User name<input name="user" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button></form>` : '';
   res.writeHead(code, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' });
   res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Virtual IT Team</title>

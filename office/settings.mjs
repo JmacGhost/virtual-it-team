@@ -49,7 +49,7 @@ export const RULES = [
 const RULE_KEYS = new Set(RULES.map((r) => r.key));
 const AI_KEYS = ['VIT_AI_PROVIDER', 'VIT_AI_MODEL', 'VIT_AI_MODEL_FAST', 'VIT_AI_BASE_URL'];
 const SECRET = /(KEY|TOKEN|SECRET|PASSWORD|PRIVATE)/;
-const NEVER = new Set(['VIT_ADMIN_PASSWORD_HASH', 'VIT_SESSION_SECRET']); // Caddy's login and the cookie key are not set from the page
+const NEVER = new Set(['VIT_ADMIN_PASSWORD_HASH', 'VIT_SESSION_SECRET']); // the admin login and the cookie key are not set from the page
 const MODELS = ['inherit', 'haiku', 'sonnet', 'opus'];
 const EFFORTS = ['low', 'medium', 'high'];
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -171,7 +171,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
   // never save a sign-in setup that would lock senior IT out of Settings
   function saveSso(c) {
     if (c.on) {
-      const viaLocal = c.local?.enabled !== false && (c.local?.accounts || []).some((a) => a.role === 'senior-it');
+      const viaLocal = auth.localAccounts(c).some((a) => a.role === 'senior-it');
       const viaSso = auth.enabledProviders(c).length && (c.defaultRole === 'senior-it' || (c.roleMap || []).some((r) => r.role === 'senior-it'));
       if (!viaLocal && !viaSso) throw new Error('With sign-in on, someone must still reach Settings: add a Local senior IT account, or switch on a provider and map a group to senior IT.');
     }
