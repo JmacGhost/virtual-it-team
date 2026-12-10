@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAuth, allowed, cleanProvider, cleanRoleMap, hashPassword, checkPassword, secretKey } from '../office/auth.mjs';
+import { createAuth, allowed, cleanProvider, cleanRoleMap, hashPassword, checkPassword, secretKey, totpCode, checkTotp } from '../office/auth.mjs';
 import { createSettings, settingsAllowed, whoFrom } from '../office/settings.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -131,4 +131,29 @@ test('hosted admin login works on the sign-in page; a half-set provider never sh
   const b = createAuth({ root, env: { VIT_ADMIN_PASSWORD_HASH: '$2y$10$caddyhash' } });
   assert.equal(b.localAccounts().length, 0, 'an old Caddy hash is not an office login');
   assert.deepEqual(a.enabledProviders({ providers: { entra: { enabled: true, clientId: 'c', tenant: '' }, google: { enabled: true, clientId: 'g' } } }).map((p) => p.id), ['google']);
+});
+
+test('my account: change password, 2FA on, sign-in asks for the code', () => {
+  assert.equal(totpCode('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59000), '287082', 'RFC 6238 test vector');
+  let t = 1_800_000_000_000;
+  const root = fixture();
+  const a = createAuth({ root, now: () => t, env: { VIT_ADMIN_PASSWORD_HASH: hashPassword('first password 1') } });
+  const s1 = cookieOf(a.localLogin(req(), 'admin', 'first password 1').cookies, 'vit_session');
+  assert.throws(() => a.changePassword(req(s1), 'nope', 'second password 2'), /current password is wrong/);
+  const s2 = cookieOf(a.changePassword(req(s1), 'first password 1', 'second password 2').cookies, 'vit_session');
+  assert.equal(a.user(req(s1)), null, 'the old session is signed out');
+  assert.equal(a.user(req(s2)).role, 'senior-it');
+  const st = a.start2fa(req(s2));
+  const both = `${s2}; ${cookieOf(st.cookies, 'vit_totp')}`;
+  assert.throws(() => a.confirm2fa(req(both), '000000'), /not right/);
+  a.confirm2fa(req(both), totpCode(st.secret, t));
+  const step = a.localLogin(req(), 'admin', 'second password 2');
+  assert.equal(step.need2fa, true);
+  assert.equal(cookieOf(step.cookies, 'vit_session'), undefined, 'no session before the code');
+  const pending = cookieOf(step.cookies, 'vit_2fa');
+  assert.throws(() => a.localLogin2fa(req(pending), '123456'), /Wrong code/);
+  const s3 = cookieOf(a.localLogin2fa(req(pending), totpCode(st.secret, t)).cookies, 'vit_session');
+  assert.equal(a.user(req(s3)).name, 'admin');
+  assert.ok(checkTotp(st.secret, totpCode(st.secret, t - 30000), t), 'one step of clock drift is fine');
+  assert.equal(allowed('user', '/account'), true);
 });

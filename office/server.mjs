@@ -255,10 +255,12 @@ function sameOrigin(req) {
   try { return new URL(o).host === req.headers.host; } catch { return false; }
 }
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-function loginPage(res, { next = '/', error = '' } = {}, code = 200) {
+function loginPage(res, { next = '/', error = '', code: askCode = false } = {}, code = 200) {
   const c = auth.config();
   const buttons = auth.enabledProviders(c).map((p) => `<a class="b" href="/auth/start/${esc(p.id)}?next=${encodeURIComponent(next)}">Sign in with ${esc(p.name)}</a>`).join('');
-  const local = auth.localAccounts(c).length
+  const local = askCode
+    ? `<form method="post" action="/auth/local/2fa"><input type="hidden" name="next" value="${esc(next)}"><label>6-digit code from your authenticator app<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus></label><button>Verify</button></form>`
+    : auth.localAccounts(c).length
     ? `<form method="post" action="/auth/local"><input type="hidden" name="next" value="${esc(next)}"><label>User name<input name="user" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button></form>` : '';
   res.writeHead(code, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' });
   res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Virtual IT Team</title>
@@ -277,7 +279,37 @@ async function handleAuth(req, res, url) {
       let body = ''; for await (const c of req) { body += c; if (body.length > 8e3) return res.writeHead(413).end(); }
       const f = new URLSearchParams(body);
       const n = f.get('next') || '/';
-      try { return go(/^\/(?!\/)/.test(n) ? n : '/', auth.localLogin(req, f.get('user'), f.get('password')).cookies); } catch (e) { return loginPage(res, { next: n, error: e.message }, 401); }
+      try {
+        const r = auth.localLogin(req, f.get('user'), f.get('password'));
+        if (r.need2fa) { res.setHeader('set-cookie', r.cookies); return loginPage(res, { next: n, code: true }); }
+        return go(/^\/(?!\/)/.test(n) ? n : '/', r.cookies);
+      } catch (e) { return loginPage(res, { next: n, error: e.message }, 401); }
+    }
+    if (url.pathname === '/auth/local/2fa' && req.method === 'POST') {
+      if (!sameOrigin(req)) return loginPage(res, { error: 'Wrong origin' }, 403);
+      let body = ''; for await (const c of req) { body += c; if (body.length > 2e3) return res.writeHead(413).end(); }
+      const f = new URLSearchParams(body);
+      const n = f.get('next') || '/';
+      try { return go(/^\/(?!\/)/.test(n) ? n : '/', auth.localLogin2fa(req, f.get('code')).cookies); } catch (e) { return loginPage(res, { next: n, code: !/again/.test(e.message), error: e.message }, 401); }
+    }
+    // My account (account.html): who am I, change my password, 2FA on and off. JSON, same site only.
+    if (url.pathname.startsWith('/auth/account')) {
+      const json = (code, o, cookies = []) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'set-cookie': cookies }); res.end(JSON.stringify(o)); };
+      if (url.pathname === '/auth/account' && req.method === 'GET') {
+        const s = auth.user(req), a = auth.myAccount(req);
+        return json(200, { loginOn: auth.loginOn(), user: s ? { name: s.name, role: s.role, provider: s.provider } : null, local: !!a, twoFactor: !!a?.totp,
+          manageUsers: s ? s.role === 'senior-it' : settingsAllowed(req) });
+      }
+      if (req.method !== 'POST' || req.headers['x-vit-account'] !== '1' || !sameOrigin(req)) return json(403, { error: 'Not allowed' });
+      let body = ''; for await (const c of req) { body += c; if (body.length > 4e3) return json(413, { error: 'Too big' }); }
+      let j = {}; try { j = JSON.parse(body || '{}'); } catch { return json(400, { error: 'Bad request' }); }
+      try {
+        if (url.pathname === '/auth/account/password') { const r = auth.changePassword(req, j.current, j.next); return json(200, { ok: true }, r.cookies); }
+        if (url.pathname === '/auth/account/2fa/start') { const r = auth.start2fa(req); return json(200, { secret: r.secret, uri: r.uri }, r.cookies); }
+        if (url.pathname === '/auth/account/2fa/confirm') { const r = auth.confirm2fa(req, j.code); return json(200, { ok: true }, r.cookies); }
+        if (url.pathname === '/auth/account/2fa/off') { auth.disable2fa(req, j.code); return json(200, { ok: true }); }
+      } catch (e) { return json(400, { error: e.message }); }
+      return json(404, { error: 'Not found' });
     }
     const m = url.pathname.match(/^\/auth\/(start|callback)\/([a-z]+)$/);
     if (m && m[1] === 'start') { const s = await auth.start(req, m[2], next); return go(s.location, [s.cookie]); }
@@ -362,7 +394,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'max-age=86400' });
     return fs.createReadStream(f).pipe(res);
   }
-  const rel = url.pathname === '/' ? '3d.html' : url.pathname === '/2d' ? 'index.html' : url.pathname === '/settings' ? 'settings.html' : decodeURIComponent(url.pathname);
+  const rel = url.pathname === '/' ? '3d.html' : url.pathname === '/2d' ? 'index.html' : url.pathname === '/settings' ? 'settings.html' : url.pathname === '/account' ? 'account.html' : decodeURIComponent(url.pathname);
   const file = path.join(here, 'public', path.normalize(rel).replace(/^(\.\.[/\\])+/, ''));
   if (!file.startsWith(path.join(here, 'public')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end('Not found');
   res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': file.includes(`${path.sep}models${path.sep}`) ? 'max-age=86400' : 'no-store' });
