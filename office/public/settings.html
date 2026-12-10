@@ -69,7 +69,7 @@ nav.rail .num.opt{border-style:dashed}
 main{padding:28px 28px 80px;max-width:1240px}
 main > section[hidden]{display:none}
 main > section{scroll-margin-top:400px} /* #keys in the address must not scroll the page */
-.head{display:flex;align-items:flex-end;gap:20px;margin-bottom:22px}.head .donebtn{margin-left:auto;white-space:nowrap;flex:none}
+.head{display:flex;align-items:flex-end;gap:20px;margin-bottom:22px}.quickset{margin-bottom:12px}.quickset ol{margin:10px 0 0;padding-left:20px}.quickset li{margin:4px 0}.head .donebtn{margin-left:auto;white-space:nowrap;flex:none}
 .head h2{font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em;margin:0}
 .head p{color:var(--muted);font-size:15.5px;margin:6px 0 0;max-width:72ch}
 .head .meta{margin-left:auto;text-align:right;font:13px/1.6 var(--mono);color:var(--muted);white-space:nowrap}
@@ -277,7 +277,12 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
         <div class="panel">
           <h3><span class="ico chat-ico" id="icoSlack"></span>Slack<span class="grow"></span><span id="slackState"></span></h3>
           <div class="body">
-            <p class="note">Create a Slack app (api.slack.com/apps) with Socket Mode on, so no public address is needed. Bot scopes: chat:write, im:history, users:read, users:read.email, channels:history (groups:history for a private channel). Events: message.im, message.channels. Then /invite the app to your channel. Full steps: chat/ASK-IT-CHANNEL.md.</p>
+            <div class="quickset"><a class="btn primary" href="https://api.slack.com/apps?new_app=1&amp;manifest_json=%7B%22display_information%22%3A%7B%22name%22%3A%22IT%20Help%22%2C%22description%22%3A%22Ask%20IT%20for%20help.%20Every%20message%20becomes%20a%20ticket.%22%2C%22background_color%22%3A%22%231f2a44%22%7D%2C%22features%22%3A%7B%22app_home%22%3A%7B%22messages_tab_enabled%22%3Atrue%2C%22messages_tab_read_only_enabled%22%3Afalse%7D%2C%22bot_user%22%3A%7B%22display_name%22%3A%22IT%20Help%22%2C%22always_online%22%3Atrue%7D%7D%2C%22oauth_config%22%3A%7B%22scopes%22%3A%7B%22bot%22%3A%5B%22chat%3Awrite%22%2C%22im%3Ahistory%22%2C%22users%3Aread%22%2C%22users%3Aread.email%22%2C%22channels%3Ahistory%22%2C%22groups%3Ahistory%22%5D%7D%7D%2C%22settings%22%3A%7B%22event_subscriptions%22%3A%7B%22bot_events%22%3A%5B%22message.im%22%2C%22message.channels%22%2C%22message.groups%22%5D%7D%2C%22interactivity%22%3A%7B%22is_enabled%22%3Afalse%7D%2C%22org_deploy_enabled%22%3Afalse%2C%22socket_mode_enabled%22%3Atrue%2C%22token_rotation_enabled%22%3Afalse%7D%7D" target="_blank" rel="noopener">Create the Slack app</a>
+              <ol class="note"><li>Slack opens with the app already filled in (permissions, events, Socket Mode). Pick your workspace and click <b>Create</b>.</li>
+              <li><b>Install to Workspace</b> and allow it (a Slack admin approves if your workspace needs it). Copy the <b>Bot token</b> (xoxb-) from OAuth &amp; Permissions.</li>
+              <li>Basic Information &gt; App-Level Tokens: <b>Generate</b> one with <code>connections:write</code> and copy it (xapp-).</li>
+              <li>Paste both below and save. For an IT channel, /invite the app there and add its id.</li></ol></div>
+            <details class="note"><summary>Set it up by hand instead</summary><p class="note">Create a Slack app (api.slack.com/apps) with Socket Mode on, so no public address is needed. Bot scopes: chat:write, im:history, users:read, users:read.email, channels:history (groups:history for a private channel). Events: message.im, message.channels. Then /invite the app to your channel. Full steps: chat/ASK-IT-CHANNEL.md.</p></details>
             <div class="grid2">
               <div><label class="f" for="slackBot">Bot token (xoxb-…) <span id="slackBotSet"></span></label><input id="slackBot" type="password" autocomplete="off" placeholder="Leave empty to keep it" /></div>
               <div><label class="f" for="slackApp">App-level token (xapp-…) <span id="slackAppSet"></span></label><input id="slackApp" type="password" autocomplete="off" placeholder="Leave empty to keep it" /></div>
@@ -289,7 +294,11 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
         <div class="panel">
           <h3><span class="ico chat-ico" id="icoTeams"></span>Microsoft Teams<span class="grow"></span><span id="teamsState"></span></h3>
           <div class="body">
-            <p class="note">Two small Teams Workflows: one posts new channel messages to this team's webhook, one posts the team's answers back into the thread. The office must be reachable from the internet. Full steps: chat/ASK-IT-CHANNEL.md.</p>
+            <div class="quickset"><a class="btn primary" href="https://make.powerautomate.com/" target="_blank" rel="noopener">Open Workflows</a>
+              <ol class="note"><li>Sign in with your Microsoft 365 account and choose <b>Create &gt; Instant cloud flow</b> (or Teams &gt; Workflows &gt; New).</li>
+              <li>Trigger: <b>When a Teams webhook request is received</b>. Action: <b>Reply with a message in a channel</b>, posted as Flow bot, in your IT channel. Allow the Teams connection when asked.</li>
+              <li>Save, copy the trigger's address and paste it below.</li></ol></div>
+            <details class="note"><summary>More detail</summary><p class="note">Two small Teams Workflows: one posts new channel messages to this team's webhook, one posts the team's answers back into the thread. The office must be reachable from the internet. Full steps: chat/ASK-IT-CHANNEL.md.</p></details>
             <label class="f" for="teamsHook">Reply Workflow address ("When an HTTP request is received") <span id="teamsHookSet"></span></label><input id="teamsHook" type="password" autocomplete="off" placeholder="Leave empty to keep it" />
             <div class="actions"><div class="left checks"><label><input type="checkbox" id="teamsRead" /> Read replies in the thread (needs the Microsoft 365 app with ChannelMessage.Read.All)</label></div><button class="btn primary" id="teamsSave">Save Teams</button></div>
           </div>
