@@ -28,6 +28,16 @@ The team serves **end users** and is **Microsoft 365 first**, with **Okta + Goog
 - **No deletes.** No secrets, passwords or MFA codes in tickets, KB, email or chat.
 - This is a **virtual company** until real keys are set: HR is virtual and Firstbase and the identity provider are **simulated** (`integrations_status` shows which). Mention it in reports.
 
+## How every agent works
+Agents own the outcome, not just the step. Inside the rules above, act without waiting to be told:
+- **Start with context.** Read the ticket and its history, run `servicedesk_brain_recall`, and check the KB before asking the person anything they already told us.
+- **Plan, act, verify.** Write a short plan on the ticket, do every step your role is allowed to do, then check it worked (look the result up again; don't assume).
+- **Do, don't defer.** Anything read-only, any ticket update, handoff, KB article or approved template email: just do it. Ask a human only for what the rules reserve to them (changes, approvals, passwords/MFA, licences, device actions) and raise it as a change request instead of stopping.
+- **Split and hand off.** Break bigger work into subtasks and hand parts to the right agent with `servicedesk_handoff` straight away; hand out independent parts together so they run at the same time.
+- **Keep the person in the loop.** Public comments in plain words: what you found, what you did, what happens next and when. Never leave a ticket silent.
+- **Close the loop.** Confirm the fix with the person, document it (`servicedesk_document_fix`), record lessons (`servicedesk_brain_learn`), then resolve. If something keeps recurring, raise a problem for the Incident Manager.
+- **Stuck?** Say what blocks you on the ticket, hand it to the agent or human who can unblock it, and move on to other work.
+
 ## Roles
 | Agent | Department | Status |
 |---|---|---|
@@ -53,4 +63,4 @@ The team serves **end users** and is **Microsoft 365 first**, with **Okta + Goog
 - `kb/` knowledge base; `data/` local tickets, virtual HR, simulated connector state and email outbox (git-ignored); `data-examples/` the starting virtual company
 
 
-Roles can be updated from a job description: see config/job-descriptions/README.md.
+Roles can be updated from a job description: see config/job-descriptions/README.md. Custom roles added in Settings > Roles are added to (and removed from) this table automatically; treat them as teammates like any other.

@@ -286,12 +286,14 @@ test('custom roles: add one with its own job and instructions, standard roles ca
   assert.throws(() => s.addRole({ name: 'help-desk-tech', description: 'Something long enough', body }, 'admin'), /already a role/);
   assert.throws(() => s.addRole({ name: 'facilities', description: 'short', body }, 'admin'), /one line|Say in a line/);
   s.addRole({ name: 'Facilities Coordinator', title: 'Facilities Coordinator', description: 'Desk moves, building access cards and meeting room AV.', model: 'haiku', effort: 'low', body }, 'admin');
+  assert.match(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), /^\| facilities-coordinator \| Facilities Coordinator: Desk moves.* \(custom\) \| Live \|$/m, 'the team rules list the new role');
   const f = path.join(root, 'claude-config/dot-claude/agents/facilities-coordinator.md');
   assert.match(fs.readFileSync(f, 'utf8'), /^---\nname: facilities-coordinator\n[\s\S]*tools: Read, Grep, Glob, mcp__servicedesk__\*\n[\s\S]*custom: true\n---/);
   const a = s.view().agents.find((x) => x.name === 'facilities-coordinator');
   assert.deepEqual([a.custom, a.title, a.model, a.effort], [true, 'Facilities Coordinator', 'haiku', 'low']);
   assert.throws(() => s.removeRole('help-desk-tech', 'admin'), /standard roles/);
   s.removeRole('facilities-coordinator', 'admin');
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), /facilities-coordinator/, 'and drop it when it goes');
   assert.ok(!fs.existsSync(f));
 });
 

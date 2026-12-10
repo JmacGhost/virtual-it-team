@@ -397,6 +397,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const t = String(title || '').replace(/[\n\r:]/g, ' ').trim().slice(0, 80);
       const head = [`name: ${name}`, `description: ${desc}`, ...(t ? [`title: ${t}`] : []), 'tools: Read, Grep, Glob, mcp__servicedesk__*', `model: ${model}`, ...(effort ? [`effort: ${effort}`] : []), 'custom: true'].join('\n');
       write(path.join(files.agents, `${name}.md`), `---\n${head}\n---\n\n${body.replace(/^\s+/, '').replace(/\s*$/, '\n')}`);
+      this.syncRolesTable(name, `${t ? `${t}: ` : ''}${desc} (custom)`);
       return done(by, 'role', `added the custom role ${name}${t ? ` (${t})` : ''}`);
     },
     removeRole(name, by) {
@@ -404,7 +405,20 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (!/^custom:\s*true\s*$/m.test(read(f).split('\n---')[0])) throw new Error(`${name} is one of the standard roles, so it can't be removed. You can edit it.`);
       backup(f);
       fs.rmSync(f);
+      this.syncRolesTable(name, null);
       return done(by, 'role', `removed the custom role ${name}`);
+    },
+
+    // keeps the Roles table in the team rules (CLAUDE.md) in step with custom roles: a row added, or removed (desc null)
+    syncRolesTable(name, desc) {
+      const lines = read(files.rules).split('\n');
+      const kept = lines.filter((l) => !l.startsWith(`| ${name} |`));
+      if (desc) {
+        const last = kept.map((l, i) => [l, i]).filter(([l]) => /^\| [a-z0-9-]+ \|/.test(l)).pop();
+        if (!last) return;
+        kept.splice(last[1] + 1, 0, `| ${name} | ${desc.replace(/\|/g, '/')} | Live |`);
+      }
+      write(files.rules, kept.join('\n'));
     },
 
     saveTeamRules(text, by) {
