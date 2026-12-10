@@ -68,13 +68,13 @@ const BUILT_IN_KEYS = {
 };
 
 // how the Keys page groups the quick adds
-const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and access', 'google-apps': 'Email and workspace',
+const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and access', 'google-apps': 'Email and workspace', 'microsoft-365': 'Email and workspace',
   intune: 'Devices', jamf: 'Devices', crowdstrike: 'Security', 'microsoft-defender': 'Security', 'jamf-protect': 'Security',
   azure: 'Cloud', 'google-cloud': 'Cloud', jsm: 'Service desk', freshdesk: 'Service desk',
   hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets' };
 // each quick add's own web address, for its logo on the Keys page
 const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
-  crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com',
+  crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com', 'microsoft-365': 'microsoft365.com',
   'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
 export const QUICK_SERVERS = {
   microsoft: { builtIn: 'microsoft', vendor: 'Microsoft Entra',
@@ -112,6 +112,9 @@ export const QUICK_SERVERS = {
     about: 'Google\'s own hosted MCP servers for Drive, Calendar, Chat and People (directory lookups), for the Help Desk role. In Google Cloud make an OAuth client (Web application, "Use this client for an AI-powered agent" ticked) with the read-only scopes, then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
     servers: [['google-drive', 'Google Drive', 'https://drivemcp.googleapis.com/mcp/v1'], ['google-calendar', 'Google Calendar', 'https://calendarmcp.googleapis.com/mcp/v1'],
       ['google-chat', 'Google Chat', 'https://chatmcp.googleapis.com/mcp/v1'], ['google-people', 'Google People (directory)', 'https://people.googleapis.com/mcp/v1']], roles: ['helpdesk'] },
+  'microsoft-365': { name: 'microsoft-365', vendor: 'Microsoft 365 apps (Outlook, OneDrive, SharePoint, Teams)', docs: 'https://github.com/Softeria/ms-365-mcp-server',
+    about: 'Read-only Microsoft 365 work apps for the Help Desk role: mail, calendars, OneDrive and SharePoint files, Teams. Use it with Microsoft or with Okta as the identity provider (set Identity provider to okta-microsoft for Okta + Microsoft 365). Sign in once on the IT machine: npx -y @softeria/ms-365-mcp-server@0.196.0 --org-mode --login. Needs Node (npx).',
+    command: 'npx -y @softeria/ms-365-mcp-server@0.196.0 --org-mode --read-only', roles: ['helpdesk'] },
   'google-cloud': { vendor: 'Google Cloud', docs: 'https://docs.cloud.google.com/mcp/supported-products',
     about: 'Google\'s managed MCP servers for Cloud Logging, Monitoring, Resource Manager, Compute Engine and Security Command Center, for the Network and Security roles (the Google version of Azure). Sign in once with a Google account that has Viewer roles: start claude and run /mcp. Choose read-only tools under Tools.',
     servers: [['gcp-logging', 'Google Cloud Logging', 'https://logging.googleapis.com/mcp'], ['gcp-monitoring', 'Google Cloud Monitoring', 'https://monitoring.googleapis.com/mcp'],
