@@ -43,6 +43,11 @@
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
   const TITLES = { apps: 'Apps and owners', chat: 'Chat', restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'API keys & MCP servers' };
+  const doneSteps = () => { try { return JSON.parse(localStorage.getItem('vitSetupDone') || '{}'); } catch { return {}; } };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.donebtn'); if (!b) return;
+    const d = doneSteps(); d[b.dataset.step] = !d[b.dataset.step]; localStorage.setItem('vitSetupDone', JSON.stringify(d)); renderRail();
+  });
   function renderRail() {
     const vendor = S.servers.filter((s) => !s.builtIn), on = vendor.filter((s) => s.enabled);
     const missing = on.filter((s) => s.keys?.some((k) => !k.set));
@@ -71,7 +76,19 @@
       signin: !!S.sso?.active,
       restart: !restartWhy.size,
     };
-    for (const [t, v] of Object.entries(ok)) {
+    // a step is ticked only when you mark it complete (Restart still ticks itself once nothing is waiting);
+    // the automatic check just warns when a step marked complete still looks unfinished
+    const marked = doneSteps();
+    for (const [t, auto] of Object.entries(ok)) {
+      const v = t === 'restart' ? auto : marked[t] ? true : auto === null ? null : false;
+      const head = document.querySelector(`section#${t} > .head`);
+      if (head && t !== 'restart') {
+        let b = head.querySelector('.donebtn');
+        if (!b) { b = document.createElement('button'); b.className = 'btn donebtn'; b.dataset.step = t; head.appendChild(b); }
+        b.textContent = marked[t] ? '✓ Completed (undo)' : 'Mark as complete';
+        b.classList.toggle('primary', !marked[t]);
+        b.title = marked[t] && auto === false ? 'Marked complete, but some of it still looks unfinished' : '';
+      }
       const el = $('step-' + t); if (!el) continue;
       el.textContent = v ? '✓' : String([...document.querySelectorAll('nav.rail button')].findIndex((b) => b.dataset.tab === t) + 1);
       el.className = 'num' + (v ? ' ok' : v === null ? ' opt' : '');
