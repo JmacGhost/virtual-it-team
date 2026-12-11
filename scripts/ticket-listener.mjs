@@ -313,6 +313,7 @@ async function check() {
   let people = null; // stays null if HR can't be read
   try {
     const hr = createHr({ env, dataDir });
+    await hr.refresh?.(); // BambooHR: read it again (at most once a minute)
     people = [...hr.listNewHires(), ...hr.listLeavers()];
     for (const p of people) {
       const key = `${p.key}:${p.status}`;

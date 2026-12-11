@@ -50,14 +50,14 @@ export function createApps({ env = {}, dataDir, configDir, sd, hr }) {
     return p;
   }
   // One change request for senior IT. `bind` is what the approval is for; it's checked again before anything is done.
-  async function raiseChange({ summary, lines, risk, ticket, bind }) {
+  async function raiseChange({ summary, lines, risk, ticket, bind, by = ME }) {
     const from = await sd.getTicket(ticket);
     let c = await sd.createTicket({
-      summary: `Change request: ${summary}`, description: ['CHANGE REQUEST (needs senior IT approval before anything changes)', ...lines, `Risk: ${risk}`, `From: ${ticket}  Raised by: ${ME}`].join('\n'),
+      summary: `Change request: ${summary}`, description: ['CHANGE REQUEST (needs senior IT approval before anything changes)', ...lines, `Risk: ${risk}`, `From: ${ticket}  Raised by: ${by}`].join('\n'),
       requester: from.requester, priority: risk === 'high' ? 'P2' : 'P3', category: 'change-request', assignee: env.CHANGE_APPROVER || 'senior-it', type: 'change', channel: 'claude',
     });
-    c = await sd.updateTicket(c.id, { approval_needed: true, meta: { itil: 'change', change: { risk, related_ticket: ticket, requested_by: ME, ...bind } } });
-    await sd.addComment(ticket, { body: `Change request ${c.id} raised for senior IT: ${summary}. Nothing changes until they decide.`, visibility: 'internal', author: ME });
+    c = await sd.updateTicket(c.id, { approval_needed: true, meta: { itil: 'change', change: { risk, related_ticket: ticket, requested_by: by, ...bind } } });
+    await sd.addComment(ticket, { body: `Change request ${c.id} raised for senior IT: ${summary}. Nothing changes until they decide.`, visibility: 'internal', author: by });
     return c;
   }
   // Senior IT's answer on one change request, if it really is for this.

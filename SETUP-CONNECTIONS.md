@@ -66,6 +66,13 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
      **GroupMember.ReadWrite.All** and **User.Read.All**, grant admin consent, put `MS_TENANT_ID`, `MS_CLIENT_ID` and
      `MS_CLIENT_SECRET` in Settings > Keys, and switch on **microsoft** in Settings > Tools. Microsoft doesn't know about
      approvals, so keep the secret private: anyone who has it can change group members directly.
+   - **HR to Microsoft Entra accounts** (built in, off until you switch it on; Settings > Keys): People Tech creates each
+     joiner's Entra account from their HR record, one change request each, after senior IT approves. Use it when Entra's
+     inbound provisioning isn't available (it needs Entra ID P1). Make a **separate** Entra app (e.g. *Virtual IT HR Sync*)
+     with only the application permission **User.ReadWrite.All** and admin consent, so the agents' app never creates people.
+     Keys: `HRSYNC_CLIENT_ID` and `HRSYNC_CLIENT_SECRET` (it uses `MS_TENANT_ID`); set `HRSYNC_UPN_DOMAIN` if new sign-in
+     names use a domain other than `VIT_COMPANY_DOMAIN` (e.g. `yourcompany.onmicrosoft.com`). The first password is random
+     and never stored: a person sets one in Entra and gives it to the starter. It never deletes, disables or licenses.
    - **Microsoft 365 MCP server** (built in, read-only): switched on automatically when you pick Microsoft. Sign in once
      with an admin account: `npx -y @softeria/ms-365-mcp-server@0.196.0 --org-mode --read-only --login`.
 
@@ -94,6 +101,10 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
 4. **Firstbase**: set `FIRSTBASE_API_KEY` (Firstbase Settings > API).
 5. **HR (source of truth)**: put your export or API mapping in `config/` (see `data-examples/` for the
    shape). The demo company lives in `data/hr/people.json`.
+   **BambooHR** (built in, read-only): Settings > Keys > *BambooHR (API key)* sets `HR_PROVIDER=bamboohr`; paste
+   `BAMBOOHR_SUBDOMAIN` (the part before .bamboohr.com) and `BAMBOOHR_API_KEY` (My Account > API Keys, made by an admin).
+   No BambooHR app is needed, so it works on a trial. HR keeps adding starters and leavers in BambooHR; the team reads it
+   at most once a minute.
 6. **Access requests and assets**: list what people can request in `config/requestable-access.json` (real group ids, and who approves: `manager` or an email). Apps the team sets up itself are added automatically with their owner as approver (`data/app-register.json`). Put your device list in `data/assets.json` (shape in `data-examples/assets.json`; export from Firstbase or your MDM).
 7. **Groups and packages**: map departments to groups (Microsoft 365 or Okta) and device packages in `config/`.
 8. **Your domain**: `VIT_COMPANY_DOMAIN`.

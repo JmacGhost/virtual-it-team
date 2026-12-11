@@ -458,6 +458,62 @@
             "Edit config/hr-idp-sync.json, or ask People Tech to propose it.",
             "The HR connection itself is made in your identity provider (Okta: the HR app as a profile source; Entra: inbound provisioning) or in the HR platform's provisioning settings, after senior IT approves."
           ]
+        },
+        {
+          "id": "bamboohr-api",
+          "name": "BambooHR API (built in)",
+          "kind": "token",
+          "mode": {
+            "key": "HR_PROVIDER",
+            "live": "bamboohr"
+          },
+          "for": "BambooHR becomes the HR source of truth for joiners, leavers and the HR-to-Entra sync. Read-only: HR keeps adding people in BambooHR. Works on a trial (no BambooHR app needed).",
+          "vars": [
+            {
+              "key": "BAMBOOHR_SUBDOMAIN",
+              "label": "Your BambooHR name, the part before .bamboohr.com"
+            },
+            {
+              "key": "BAMBOOHR_API_KEY",
+              "label": "BambooHR API key",
+              "secret": true
+            }
+          ],
+          "getIt": [
+            "BambooHR > My Account > API Keys > New API Key. The key sees what its owner sees, so make it as an admin.",
+            "Set HR_PROVIDER to bamboohr (Settings > Keys > BambooHR API does this)."
+          ]
+        },
+        {
+          "id": "hrsync",
+          "name": "HR to Microsoft Entra accounts (built in)",
+          "kind": "token",
+          "mode": {
+            "key": "HRSYNC_MODE",
+            "live": "live"
+          },
+          "for": "People Tech creates a joiner's Entra account from their HR record, one change request each, after senior IT approves. Its own Entra app, so the agents' app never creates people.",
+          "vars": [
+            {
+              "key": "HRSYNC_CLIENT_ID",
+              "label": "Application (client) ID of the HR sync app"
+            },
+            {
+              "key": "HRSYNC_CLIENT_SECRET",
+              "label": "Its client secret's Value",
+              "secret": true
+            },
+            {
+              "key": "HRSYNC_UPN_DOMAIN",
+              "label": "Domain for new sign-in names (empty = company domain)",
+              "optional": true
+            }
+          ],
+          "getIt": [
+            "Entra > App registrations > New registration (single tenant), e.g. 'Virtual IT HR Sync'.",
+            "API permissions > Microsoft Graph > Application > User.ReadWrite.All > Grant admin consent. Nothing else.",
+            "Certificates & secrets > New client secret: paste its Value. The tenant ID is MS_TENANT_ID."
+          ]
         }
       ]
     },

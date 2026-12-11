@@ -20,6 +20,10 @@ Use the IdP's or HR platform's own connector before anything custom. Check the v
 
 When both Okta and Google are used, HR feeds Okta and Okta pushes to Google. Only one system writes each field.
 
+## Built in: BambooHR and the HR sync to Entra
+- **BambooHR as the source of truth** (`HR_PROVIDER=bamboohr`, Settings > Keys > BambooHR API): the team reads BambooHR through its API with an API key, so it works without a BambooHR app (and on a trial). People are keyed `BHR-<BambooHR id>`. Status comes from BambooHR's dates: a hire date in the future is `hired`, a termination date ahead is `leaving`, past it or Inactive is `left`. HR adds and changes people in BambooHR; `hr_add_new_starter` and `hr_mark_leaving` refuse.
+- **Accounts in Entra without inbound provisioning** (Entra ID Free has none): the HR sync (`hrsync_*`, its own Entra app with only User.ReadWrite.All) creates each account from the HR record after senior IT approves it. Sign-in name = HR work email in the company domain, or `first.last@<HRSYNC_UPN_DOMAIN or VIT_COMPANY_DOMAIN>`. `employeeId` = the HR key, so later checks match on it, never on name.
+
 ## The attribute mapping
 The default is in `config/hr-idp-sync.json` under `attributes`. The rules:
 - **Work email and username** come from the naming rules (`naming_rules`), made once at creation and never changed by a name change unless senior IT approves.

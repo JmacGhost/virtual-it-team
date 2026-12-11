@@ -14,7 +14,7 @@ Everything is read-only for the agents unless the line says otherwise. Keys only
 | Source of Truth | `main` | Company settings; AI for the agents: Claude, ChatGPT (OpenAI), Gemini or Azure OpenAI; Service desk: Jira (built in); HR source of truth; Chat, Slack, Teams and webhooks (Ask IT channel) |
 | Identity provider (pick Microsoft or Okta + Google) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `security-analyst`, `security-engineer`, `people-tech` | Which identity provider you use; Microsoft 365 / Entra ID / Outlook (users, groups, email); Microsoft 365 MCP server (read-only, built in); Microsoft Intune (devices, for the Endpoint Engineer); Okta (users, groups, sign-in); Google Workspace admin (email, sign-outs, phones); SSO app setup (Access Manager) |
 | Help Desk (Triage, Lead, Tech, Access Manager, Incident Manager) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `incident-manager` | Fix documentation (where new fixes are published) |
-| People & Onboarding (Onboarding Coordinator, People Tech) | `onboarding-coordinator`, `people-tech` | Onboarding emails; HR to identity provider sync (People Tech) |
+| People & Onboarding (Onboarding Coordinator, People Tech) | `onboarding-coordinator`, `people-tech` | Onboarding emails; HR to identity provider sync (People Tech); BambooHR API (built in); HR to Microsoft Entra accounts (built in) |
 | IT Assets (IT Asset Manager) | `it-asset-manager` | Firstbase API (built in); Asset register |
 | Endpoint Engineer (MDM platform manager) | `endpoint-engineer` | Jamf Pro (built in); Update feeds |
 | Network Engineer (sites, offices, Wi-Fi) | `network-engineer` | UniFi; Cisco Meraki; Juniper Mist; Palo Alto firewalls; Weekly network review |
@@ -235,6 +235,38 @@ Where to get it:
 Where to get it:
 1. Edit config/hr-idp-sync.json, or ask People Tech to propose it.
 2. The HR connection itself is made in your identity provider (Okta: the HR app as a profile source; Entra: inbound provisioning) or in the HR platform's provisioning settings, after senior IT approves.
+
+### BambooHR API (built in)
+
+*token · needed*. BambooHR becomes the HR source of truth for joiners, leavers and the HR-to-Entra sync. Read-only: HR keeps adding people in BambooHR. Works on a trial (no BambooHR app needed).
+
+| In `.env` | What to paste |
+|---|---|
+| `BAMBOOHR_SUBDOMAIN` | Your BambooHR name, the part before .bamboohr.com |
+| `BAMBOOHR_API_KEY` | BambooHR API key (secret) |
+
+Switch on: `HR_PROVIDER=bamboohr` (the connect script does this).
+
+Where to get it:
+1. BambooHR > My Account > API Keys > New API Key. The key sees what its owner sees, so make it as an admin.
+2. Set HR_PROVIDER to bamboohr (Settings > Keys > BambooHR API does this).
+
+### HR to Microsoft Entra accounts (built in)
+
+*token · needed*. People Tech creates a joiner's Entra account from their HR record, one change request each, after senior IT approves. Its own Entra app, so the agents' app never creates people.
+
+| In `.env` | What to paste |
+|---|---|
+| `HRSYNC_CLIENT_ID` | Application (client) ID of the HR sync app |
+| `HRSYNC_CLIENT_SECRET` | Its client secret's Value (secret) |
+| `HRSYNC_UPN_DOMAIN` | Domain for new sign-in names (empty = company domain) (optional) |
+
+Switch on: `HRSYNC_MODE=live` (the connect script does this).
+
+Where to get it:
+1. Entra > App registrations > New registration (single tenant), e.g. 'Virtual IT HR Sync'.
+2. API permissions > Microsoft Graph > Application > User.ReadWrite.All > Grant admin consent. Nothing else.
+3. Certificates & secrets > New client secret: paste its Value. The tenant ID is MS_TENANT_ID.
 
 
 ## IT Assets (IT Asset Manager)

@@ -64,6 +64,8 @@ const AI_SECRET = new Set(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'VIT_
 const BUILT_IN_KEYS = {
   jamf: { vendor: 'Jamf Pro (built in)', on: { JAMF_MODE: 'live' }, keys: ['JAMF_URL', 'JAMF_CLIENT_ID', 'JAMF_CLIENT_SECRET'] },
   firstbase: { vendor: 'Firstbase (built in)', on: { FIRSTBASE_MODE: 'live' }, keys: ['FIRSTBASE_API_KEY'] },
+  'bamboohr-api': { vendor: 'BambooHR API (built in)', on: { HR_PROVIDER: 'bamboohr' }, keys: ['BAMBOOHR_SUBDOMAIN', 'BAMBOOHR_API_KEY'] },
+  hrsync: { vendor: 'HR to Microsoft Entra accounts (built in)', on: { HRSYNC_MODE: 'live' }, keys: ['MS_TENANT_ID', 'HRSYNC_CLIENT_ID', 'HRSYNC_CLIENT_SECRET'] },
   intune: { vendor: 'Microsoft Intune (built in)', on: { INTUNE_MODE: 'live' }, keys: ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'] },
   unifi: { vendor: 'UniFi (built in)', on: { UNIFI_MODE: 'live' }, keys: ['UNIFI_API_KEY'] },
   meraki: { vendor: 'Cisco Meraki (built in)', on: { MERAKI_MODE: 'live' }, keys: ['MERAKI_API_KEY', 'MERAKI_ORG_ID'] },
@@ -76,11 +78,11 @@ const QUICK_BUILT_IN_OF = () => new Set(Object.values(QUICK_SERVERS).map((q) => 
 const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and access', 'google-apps': 'Email and workspace', 'microsoft-365': 'Email and workspace',
   intune: 'Devices', jamf: 'Devices', fleet: 'Devices', iru: 'Devices', addigy: 'Devices', crowdstrike: 'Security', 'microsoft-defender': 'Security', 'jamf-protect': 'Security',
   azure: 'Cloud', 'google-cloud': 'Cloud', jsm: 'Service desk', freshdesk: 'Service desk',
-  hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets', 'atlassian-assets': 'IT assets', confluence: 'Documentation', notion: 'Documentation', github: 'Developer tools', salesforce: 'Business apps', netsuite: 'Business apps', splunk: 'Monitoring and logs', datadog: 'Monitoring and logs', unifi: 'Network', meraki: 'Network', mist: 'Network' };
+  hibob: 'People and HR', bamboohr: 'People and HR', 'bamboohr-api': 'People and HR', hrsync: 'Identity and access', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets', 'atlassian-assets': 'IT assets', confluence: 'Documentation', notion: 'Documentation', github: 'Developer tools', salesforce: 'Business apps', netsuite: 'Business apps', splunk: 'Monitoring and logs', datadog: 'Monitoring and logs', unifi: 'Network', meraki: 'Network', mist: 'Network' };
 // each quick add's own web address, for its logo on the Keys page
 const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', 'atlassian-assets': 'atlassian.com', confluence: 'atlassian.com', notion: 'notion.so', github: 'github.com', salesforce: 'salesforce.com', netsuite: 'netsuite.com', splunk: 'splunk.com', datadog: 'datadoghq.com', unifi: 'ui.com', meraki: 'meraki.cisco.com', mist: 'mist.com', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
   crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com', 'microsoft-365': 'microsoft365.com',
-  'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
+  'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', 'bamboohr-api': 'bamboohr.com', hrsync: 'microsoft.com', workday: 'workday.com' };
 export const QUICK_SERVERS = {
   microsoft: { builtIn: 'microsoft', vendor: 'Microsoft Entra',
     about: 'The built-in Entra server: find users and groups and list members, for the Access Manager (and the Help Desk Lead to look). Group changes only happen after senior IT approves each one. In Entra > App registrations, make an app with a client secret and the Graph application permissions User.Read.All, GroupMember.ReadWrite.All and Group.Create, with admin consent. Keys: tenant ID, client ID and secret.' },
@@ -179,6 +181,10 @@ export const QUICK_SERVERS = {
   bamboohr: { name: 'bamboohr', vendor: 'BambooHR', docs: 'https://documentation.bamboohr.com/docs/mcp-server',
     about: 'BambooHR\'s own hosted MCP server (beta), for People & Onboarding. A BambooHR admin turns on the AI Connectors app (Settings > Apps). Make an app in the BambooHR developer portal with the mcp scope and the scopes you need. Key: the address, https://yourcompany.bamboohr.com/api/mcp. Then sign in once: start claude and run /mcp. It has write and delete tools: choose read-only tools under Tools.',
     url: '${BAMBOOHR_MCP_URL}', oauth: true, roles: ['people'], keys: [{ key: 'BAMBOOHR_MCP_URL' }] },
+  'bamboohr-api': { builtInKeys: 'bamboohr-api', vendor: 'BambooHR (API key)',
+    about: 'Makes BambooHR the HR source of truth for joiners, leavers and the HR-to-Entra sync, read-only through its API. Works on a trial, where BambooHR apps (and its MCP server) can\'t be installed. HR keeps adding people in BambooHR; the team reads them within a minute. Keys: your BambooHR name (the part before .bamboohr.com) and an API key from My Account > API Keys, made by an admin.' },
+  hrsync: { builtInKeys: 'hrsync', vendor: 'HR to Microsoft Entra accounts',
+    about: 'People Tech creates each joiner\'s Entra account from their HR record, one change request each, after senior IT approves. It never deletes, disables, resets passwords or gives licences or groups. Make its own Entra app (e.g. Virtual IT HR Sync) with only the Graph application permission User.ReadWrite.All and admin consent, so the agents\' app never creates people. Keys: tenant ID, its client ID and secret. Set HRSYNC_UPN_DOMAIN if new sign-in names use a domain other than the company domain.' },
   workday: { name: 'workday', vendor: 'Workday', docs: 'https://doc.workday.com/admin-guide/en-us/workday-ai/agents/external-agents/connect-an-external-agent-with-workday-mcp.html',
     about: 'Workday\'s own MCP server (Agent Gateway), for People & Onboarding. Needs Workday Extend Professional: set up the agent System of Record, register this team as an external agent and give its skills read-only security policies. Key: the address, https://<region>.agent.workday.com/<tenant>/mcp (for example us.agent.workday.com). Then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
     url: '${WORKDAY_MCP_URL}', oauth: true, roles: ['people'], keys: [{ key: 'WORKDAY_MCP_URL' }] },

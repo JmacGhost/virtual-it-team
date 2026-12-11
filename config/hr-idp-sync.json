@@ -1,8 +1,8 @@
 {
   "_help": "How the HR source of truth feeds the identity provider. Owned by People Tech (skill hr-idp-sync). Change it only after senior IT approves the change request. hr: virtual, bamboohr, hibob or another platform. idp follows VIT_IDENTITY_PROVIDER (microsoft or okta, with Google behind Okta).",
-  "hr": "virtual",
+  "hr": "from HR_PROVIDER (virtual or bamboohr)",
   "idp": "from VIT_IDENTITY_PROVIDER",
-  "connection": "not set up yet: pick the IdP's HR connector or the HR platform's provisioning app (see the hr-idp-sync skill)",
+  "connection": "Microsoft: the built-in HR sync (hrsync_* tools, its own Entra app) creates each account after senior IT approves it. Okta: not set up yet, use Okta's HR app as a profile source (see the hr-idp-sync skill)",
   "join_key": "key",
   "timing": {
     "create_days_before_start": 5,
@@ -10,7 +10,7 @@
     "disable": "end of last day, through the leaver workflow (identity_lock_leaver) unless senior IT approved automatic disabling"
   },
   "attributes": [
-    { "hr": "key", "okta": "employeeNumber", "entra": "employeeId", "note": "join key, never changes" },
+    { "hr": "key", "okta": "employeeNumber", "entra": "employeeId", "note": "join key, never changes (BambooHR: BHR-<employee id>)" },
     { "hr": "first_name", "okta": "firstName", "entra": "givenName" },
     { "hr": "last_name", "okta": "lastName", "entra": "surname" },
     { "hr": "work_email", "okta": "login and email", "entra": "userPrincipalName and mail", "note": "made once from the naming rules" },

@@ -8,6 +8,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { createHr, createFirstbase, createIdentity } from './lib.mjs';
+import { createHrSync } from '../microsoft/hrsync.mjs';
 import { createAccess } from './access.mjs';
 import { createApps } from './apps.mjs';
 import { createEntra } from '../microsoft/entra.mjs';
@@ -40,16 +41,29 @@ const accessIdp = Object.create(idp, { addToGroup: { value: async (email, group)
 } } });
 const access = createAccess({ configDir: opts.configDir, dataDir: opts.dataDir, sd, idp: accessIdp, hr });
 const apps = createApps({ ...opts, sd, hr });
+const hrSync = createHrSync({ env, configDir: opts.configDir, hr, sd, raiseChange: apps.raiseChange, finish: apps.finish });
 const assets = createAssets({ env, dataDir: opts.dataDir, hr, firstbase: fb });
 const endpoints = createEndpoints(opts);
 const sso = createSso({ ...opts, sd, idp, apps });
 
 const ok = (d) => ({ content: [{ type: 'text', text: JSON.stringify(d, null, 2) }] });
-const wrap = (fn) => async (a) => { try { return ok(await fn(a)); } catch (e) { return { isError: true, content: [{ type: 'text', text: String(e.message || e) }] }; } };
+// BambooHR (when it's the HR source of truth) is read again at most once a minute, before any tool runs.
+// If it can't be reached, the tools carry on with the last copy and integrations_status says why.
+let hrError = null;
+const freshHr = async () => { try { await hr.refresh?.(); hrError = null; } catch (e) { hrError = e.message; } };
+const wrap = (fn) => async (a) => { try { await freshHr(); return ok(await fn(a)); } catch (e) { return { isError: true, content: [{ type: 'text', text: String(e.message || e) }] }; } };
 const server = new McpServer({ name: 'integrations', version: '0.1.0' });
 const reg = (name, description, inputSchema, fn) => server.registerTool(name, { description, inputSchema }, wrap(fn));
 
-reg('integrations_status', 'Show which connectors are live and which are in safe mock mode.', {}, () => ({ hr: hr.mode, firstbase: fb.mode, identity_provider: idp.provider, identity: idp.mode }));
+reg('integrations_status', 'Show which connectors are live and which are in safe mock mode.', {}, () => ({ hr: hr.mode, ...(hr.status ? { hr_detail: hr.status() } : {}), ...(hrError ? { hr_error: hrError } : {}), firstbase: fb.mode, identity_provider: idp.provider, identity: idp.mode, hr_sync_to_entra: hrSync.configured ? 'keys set (real Entra)' : `not set up (${hrSync.missing.join(', ')})` }));
+
+// HR -> Microsoft Entra accounts (its own Entra app, keys HRSYNC_*). Real, not simulated; every account is a change request.
+reg('hrsync_status', 'Is the HR-to-Entra account sync connected, and what is its Entra app allowed to do? Run this first if anything fails.', {}, () => hrSync.status());
+reg('hrsync_check', 'Compare HR with the real Microsoft Entra: who is active, or starts within the lead time in config/hr-idp-sync.json, and has no Entra account yet. Read-only.', {}, () => hrSync.check());
+reg('hrsync_request_account', 'Ask senior IT to approve creating one Entra account from the HR record (name, sign-in name, department, title, location, start date, manager all come from HR). Checks it is possible first. Nothing is created until they approve and you run hrsync_apply.', {
+  ticket_id: z.string(), person: z.string().describe('HR key (BHR-123), work email or full name'), reason: z.string(),
+}, (a) => hrSync.request(a));
+reg('hrsync_apply', 'Create the Entra account senior IT approved, exactly as written on the change request. Refuses anything not approved. Safe to run twice.', { change_id: z.string() }, (a) => hrSync.apply(a));
 
 // HR source of truth (virtual HR until a real HR system is connected)
 reg('hr_add_new_starter', 'Add a new starter to the HR source of truth (this is what HR would do). Emails are generated if not given. start_date is YYYY-MM-DD.', {

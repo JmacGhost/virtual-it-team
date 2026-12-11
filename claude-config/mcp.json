@@ -68,7 +68,14 @@
         "JAMF_CLIENT_SECRET": "${JAMF_CLIENT_SECRET:-}",
         "MS_TENANT_ID": "${MS_TENANT_ID:-}",
         "MS_CLIENT_ID": "${MS_CLIENT_ID:-}",
-        "MS_CLIENT_SECRET": "${MS_CLIENT_SECRET:-}"
+        "MS_CLIENT_SECRET": "${MS_CLIENT_SECRET:-}",
+        "HR_PROVIDER": "${HR_PROVIDER:-virtual}",
+        "BAMBOOHR_SUBDOMAIN": "${BAMBOOHR_SUBDOMAIN:-}",
+        "BAMBOOHR_API_KEY": "${BAMBOOHR_API_KEY:-}",
+        "HRSYNC_MODE": "${HRSYNC_MODE:-off}",
+        "HRSYNC_CLIENT_ID": "${HRSYNC_CLIENT_ID:-}",
+        "HRSYNC_CLIENT_SECRET": "${HRSYNC_CLIENT_SECRET:-}",
+        "HRSYNC_UPN_DOMAIN": "${HRSYNC_UPN_DOMAIN:-}"
       }
     },
     "ms365": {

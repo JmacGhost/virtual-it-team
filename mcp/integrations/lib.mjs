@@ -3,6 +3,7 @@
 // Each one runs in "mock" mode until its keys are set, so the whole flow can be tested safely.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createBambooHr } from './bamboohr.mjs';
 
 export const readJson = (f, fallback) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : fallback);
 export const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v, null, 2)); };
@@ -26,7 +27,8 @@ export function renderTemplate(configDir, name, vars) {
 const COMPANY_DOMAIN = (env) => env.VIT_COMPANY_DOMAIN || 'contoso.com';
 const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '');
 
-export function createHr({ env = {}, dataDir }) {
+export function createHr({ env = {}, dataDir, fetchImpl }) {
+  if (env.HR_PROVIDER === 'bamboohr') return createBambooHr({ env, dataDir, ...(fetchImpl ? { fetchImpl } : {}) });
   const file = path.join(dataDir, 'hr', 'people.json');
   const legacy = path.join(dataDir, 'hr', 'new-hires.json');
   const all = () => readJson(file, readJson(legacy, []));
