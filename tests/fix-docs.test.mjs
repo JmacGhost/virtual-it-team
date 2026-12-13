@@ -96,18 +96,3 @@ test('people get a link that opens or no link at all, never a file name', () => 
   assert.match(none.forPerson(none.linkFor('a.md')), /no web address/);
   assert.match(web.forPerson(web.linkFor('a.md')), /https:\/\/sp\.example\/kb\/a\.md/);
 });
-
-test('docs app: the IT folder senior IT picked decides where pages go, and a Notion/Confluence page link becomes the ticket link', async () => {
-  const { docsDestination, docsConfig } = await import('../mcp/servicedesk/doc-publish.mjs');
-  const cfg = docsConfig({ DOCS_APP: 'confluence', DOCS_PARENT: 'IT', DOCS_IT_FOLDER: '/IT/Infrastructure/' });
-  assert.deepEqual(docsDestination(cfg, 'network-wifi'), { app: 'confluence', parent: 'IT', folder: 'IT/Infrastructure', path: 'IT/Infrastructure/Network Wifi', mcp_server: 'docs' });
-  assert.equal(docsDestination(docsConfig({ DOCS_APP: 'notion', DOCS_FOLDER_LAYOUT: 'flat' }), 'hardware').path, 'IT Documentation');
-  assert.equal(docsDestination(docsConfig({})).mcp_server, null, 'no docs app: nothing to write to');
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-docs-'));
-  const posted = [];
-  const docs = createDocPublisher({ env: { DOCS_APP: 'notion', DOCS_PUBLISH_URL: 'https://hooks.example/kb' }, dataDir: d, kbDir: d, fetchImpl: async (u, o) => { posted.push(JSON.parse(o.body)); return { ok: true, json: async () => ({ url: 'https://other' }) }; }, sendEmail: async () => {} });
-  const r = await docs.publish({ file: 'a.md', markdown: ARTICLE, publishedUrl: 'https://notion.so/page-1' });
-  assert.equal(r.link, 'https://notion.so/page-1');
-  assert.equal(posted[0].folder, 'IT Documentation/Hardware');
-  assert.match((await docs.publish({ file: 'b.md', markdown: ARTICLE })).problems[0], /no published_url/);
-});

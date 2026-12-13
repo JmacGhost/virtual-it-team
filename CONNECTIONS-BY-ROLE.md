@@ -202,25 +202,19 @@ Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-acces
 
 ### Fix documentation (where new fixes are published)
 
-*webhook · optional*. Every fix that isn't already a known fix is written up as a KB article. Pick the docs app and the IT folder (the setup wizard's Documentation step does it with a Test): the built-in docs server searches past fixes there and writes each new one into that folder, and nowhere else. A URL and/or email also work on their own. With none of these, articles stay in kb/ on this machine.
+*webhook · optional*. Every fix that isn't already a known fix is written up as a KB article and sent here. The ticket gets the link. Use a URL, an email address, or both. With neither, articles stay in kb/ on this machine.
 
 | In `.env` | What to paste |
 |---|---|
-| `DOCS_APP` | Docs app the agents search and write IT documentation in: `none` = None: use the URL/email below, or keep articles in kb/, or `notion` = Notion (DOCS_NOTION_TOKEN), or `confluence` = Confluence (ATLASSIAN_SITE, DOCS_ATLASSIAN_EMAIL, DOCS_ATLASSIAN_TOKEN), or `google-drive` = Google Drive, in a shared drive (DOCS_GOOGLE_SA_FILE), or `sharepoint` = SharePoint (DOCS_MS_TENANT_ID, DOCS_MS_CLIENT_ID, DOCS_MS_CLIENT_SECRET) |
-| `DOCS_PARENT` | Where the IT folder goes: Confluence space key or parent page link, Notion parent page link, Drive folder or SharePoint site link (optional) |
-| `DOCS_IT_FOLDER` | IT folder name or path to make there (e.g. IT Documentation, or IT/Infrastructure) (optional) |
-| `DOCS_FOLDER_LAYOUT` | Inside the IT folder: `by-category` = One sub-folder per ticket category (Network, Hardware, Access...), or `flat` = All articles directly in the IT folder |
 | `DOCS_PUBLISH_URL` | URL the article is POSTed to as JSON (Power Automate, Zapier, Make, n8n, or your own endpoint that files it in Confluence, SharePoint, Notion or Google Drive) (optional) |
 | `DOCS_PUBLISH_TOKEN` | Bearer token for that URL, if it needs one (secret) (optional) |
 | `DOCS_PUBLISH_EMAIL` | Email address(es) the article is sent to, comma separated (sent from the company mailbox) (optional) |
 | `DOCS_LINK_BASE` | Link to the folder or space where people read the docs (the ticket link becomes <this>/<article>.md unless the URL replies with its own link) (optional) |
 
 Where to get it:
-1. Easiest: the office setup wizard (/setup), step Documentation: connect, test, then pick where the IT folder goes from a list.
-2. The IT folder (and category sub-folders) is made the first time an article is written. The docs server only writes inside it.
-3. URL: make a flow that starts with 'When an HTTP request is received' (Power Automate) or a 'Catch hook' (Zapier), add a step that creates the page or file from title and markdown, and reply with JSON {"url": "<link to the new page>"}.
-4. Email: any mailbox or distribution list your docs team watches, or a Confluence/SharePoint/Notion email-in address. It's sent through the identity provider's mailbox, so email must be live there (until then it's saved to data/outbox/).
-5. Payload sent to the URL: {title, file, markdown, ticket, source}.
+1. URL: make a flow that starts with 'When an HTTP request is received' (Power Automate) or a 'Catch hook' (Zapier), add a step that creates the page or file from title and markdown, and reply with JSON {"url": "<link to the new page>"}.
+2. Email: any mailbox or distribution list your docs team watches, or a Confluence/SharePoint/Notion email-in address. It's sent through the identity provider's mailbox, so email must be live there (until then it's saved to data/outbox/).
+3. Payload sent to the URL: {title, file, markdown, ticket, source}.
 
 
 ## People & Onboarding (Onboarding Coordinator, People Tech)
