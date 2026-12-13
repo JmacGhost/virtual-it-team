@@ -66,14 +66,14 @@ test('Choose tools for a browser sign-in server lists its built-in reads and wri
     const r = await s.serverTools('confluence');
     assert.equal(r.builtIn, true);
     const names = r.tools.map((t) => t.name);
-    assert.ok(names.includes('createConfluencePage') && names.includes('updateConfluencePage'), 'write tools can be chosen');
-    assert.ok(names.includes('searchConfluenceUsingCql'));
-    assert.equal(r.tools.find((t) => t.name === 'searchConfluenceUsingCql').reads, true);
-    assert.equal(r.tools.find((t) => t.name === 'createConfluencePage').reads, false);
+    assert.ok(names.includes('createConfluenceContent') && names.includes('updateConfluenceContent'), 'write tools can be chosen');
+    assert.ok(names.includes('searchConfluence'));
+    assert.equal(r.tools.find((t) => t.name === 'searchConfluence').reads, true);
+    assert.equal(r.tools.find((t) => t.name === 'createConfluenceContent').reads, false);
     // whatever was saved read-only earlier stays visible next to the full list
-    s.setServerTools('confluence', { searchConfluenceUsingCql: 'viewer' }, 'test');
+    s.setServerTools('confluence', { searchConfluence: 'viewer' }, 'test');
     const r2 = await s.serverTools('confluence');
-    assert.equal(r2.tools.find((t) => t.name === 'createConfluencePage').level, 'none');
-    assert.equal(r2.tools.find((t) => t.name === 'searchConfluenceUsingCql').level, 'viewer');
+    assert.equal(r2.tools.find((t) => t.name === 'createConfluenceContent').level, 'none');
+    assert.equal(r2.tools.find((t) => t.name === 'searchConfluence').level, 'viewer');
   } finally { process.env.CLAUDE_BIN = before; if (before === undefined) delete process.env.CLAUDE_BIN; }
 });
