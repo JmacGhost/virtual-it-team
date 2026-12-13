@@ -396,8 +396,58 @@
           "name": "Fix documentation (where new fixes are published)",
           "kind": "webhook",
           "optional": true,
-          "for": "Every fix that isn't already a known fix is written up as a KB article and sent here. The ticket gets the link. Use a URL, an email address, or both. With neither, articles stay in kb/ on this machine.",
+          "for": "Every fix that isn't already a known fix is written up as a KB article. Pick the docs app and the IT folder: with Notion or Confluence added (Settings > API keys & MCP servers > Documentation) the agents make the page there themselves; Google Drive and SharePoint are searched, and new docs are filed through the URL below. A URL and/or email also work on their own. With none of these, articles stay in kb/ on this machine.",
           "vars": [
+            {
+              "key": "DOCS_APP",
+              "label": "Docs app the agents search and write IT documentation in",
+              "choices": [
+                {
+                  "value": "none",
+                  "label": "None: use the URL/email below, or keep articles in kb/"
+                },
+                {
+                  "value": "notion",
+                  "label": "Notion (add the Notion MCP server in Settings)"
+                },
+                {
+                  "value": "confluence",
+                  "label": "Confluence (add the Confluence MCP server in Settings)"
+                },
+                {
+                  "value": "google-drive",
+                  "label": "Google Drive (searched; new docs filed through the URL below)"
+                },
+                {
+                  "value": "sharepoint",
+                  "label": "SharePoint (searched; new docs filed through the URL below)"
+                }
+              ]
+            },
+            {
+              "key": "DOCS_PARENT",
+              "label": "Where the IT folder goes: Confluence space key or parent page link, Notion parent page link, Drive folder or SharePoint site link",
+              "optional": true
+            },
+            {
+              "key": "DOCS_IT_FOLDER",
+              "label": "IT folder name or path to make there (e.g. IT Documentation, or IT/Infrastructure)",
+              "optional": true
+            },
+            {
+              "key": "DOCS_FOLDER_LAYOUT",
+              "label": "Inside the IT folder",
+              "choices": [
+                {
+                  "value": "by-category",
+                  "label": "One sub-folder per ticket category (Network, Hardware, Access...)"
+                },
+                {
+                  "value": "flat",
+                  "label": "All articles directly in the IT folder"
+                }
+              ]
+            },
             {
               "key": "DOCS_PUBLISH_URL",
               "label": "URL the article is POSTed to as JSON (Power Automate, Zapier, Make, n8n, or your own endpoint that files it in Confluence, SharePoint, Notion or Google Drive)",
@@ -421,6 +471,8 @@
             }
           ],
           "getIt": [
+            "Notion/Confluence: the IT folder (and category sub-folders) is made the first time an article is written, under the parent you give. Change it later in Settings > Guard rails > Documentation.",
+            "Google Drive/SharePoint: the URL payload includes app, parent and folder so your flow files it in the right place.",
             "URL: make a flow that starts with 'When an HTTP request is received' (Power Automate) or a 'Catch hook' (Zapier), add a step that creates the page or file from title and markdown, and reply with JSON {\"url\": \"<link to the new page>\"}.",
             "Email: any mailbox or distribution list your docs team watches, or a Confluence/SharePoint/Notion email-in address. It's sent through the identity provider's mailbox, so email must be live there (until then it's saved to data/outbox/).",
             "Payload sent to the URL: {title, file, markdown, ticket, source}."

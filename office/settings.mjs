@@ -33,6 +33,10 @@ export const RULES = [
   { key: 'VIT_JIRA_COPY_PROJECT', label: 'Jira project key (IT if empty)', type: 'text', group: 'Jira' },
   { key: 'VIT_COMPANY_DOMAIN', label: 'Company email domain', type: 'text', group: 'Company' },
   { key: 'VIT_NAME_PREFIX', label: 'Name prefix for apps and groups', type: 'text', group: 'Company' },
+  { key: 'DOCS_APP', label: 'Docs app the agents search for past fixes and write new IT docs into', type: 'select', options: ['none', 'notion', 'confluence', 'google-drive', 'sharepoint'], group: 'Documentation' },
+  { key: 'DOCS_PARENT', label: 'Where the IT folder goes (Confluence space key or page link, Notion page link, Drive folder or SharePoint site link)', type: 'text', group: 'Documentation' },
+  { key: 'DOCS_IT_FOLDER', label: 'IT folder name or path (IT Documentation if empty; e.g. IT/Infrastructure)', type: 'text', group: 'Documentation' },
+  { key: 'DOCS_FOLDER_LAYOUT', label: 'Inside the IT folder', type: 'select', options: ['by-category', 'flat'], group: 'Documentation' },
   { key: 'SECURITY_NOTIFY_MIN_SEVERITY', label: 'Lowest security alert severity that notifies', type: 'select', options: ['low', 'medium', 'high', 'critical'], group: 'Security' },
   { key: 'VIT_LISTEN_MAX_PARALLEL', label: 'Agents working at the same time', type: 'number', min: 1, group: 'Schedule' },
   { key: 'VIT_JOB_TIMEOUT_MIN', label: 'Stop an agent’s job after (minutes, 0 = no limit)', type: 'number', group: 'Schedule' },
@@ -117,11 +121,13 @@ export const QUICK_SERVERS = {
     about: 'Atlassian\'s official Rovo MCP server, given only its 13 read-only Assets tools (objects, schemas, object types, AQL search), for IT Assets and People & Onboarding. Nothing to paste: sign in once with an Atlassian account that can see Assets (start claude and run /mcp).',
     url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['assets', 'people'], allow: ['getAssetsObject', 'getAssetsObjectsById', 'getAssetsObjectSchema', 'getAssetsObjectType', 'getAssetsServiceObjectsById', 'listAssetsObjectSchemas', 'listAssetsObjectTypeAttributes', 'queryAssetsObjects', 'queryAssetsObjectSchemaAttributes', 'queryAssetsObjectsUsingAql', 'queryAssetsObjectTypes', 'queryAssetsReferenceTypes', 'searchAssetsObjects'] },
   confluence: { name: 'confluence', vendor: 'Confluence', docs: 'https://developer.atlassian.com/cloud/rovo-mcp/guides/getting-started/',
-    about: 'Atlassian\'s official Rovo MCP server for Confluence, so the Help Desk can read your IT docs and runbooks. Nothing to paste: sign in once with an Atlassian account (start claude and run /mcp). It also has write tools: choose read-only tools (get and search) under Tools.',
-    url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['helpdesk'] },
+    about: 'Atlassian\'s official Rovo MCP server for Confluence. Every agent searches your IT folder there for past fixes and writes each new fix into it (search, read, create and update pages only; nothing is deleted or moved). Nothing to paste: sign in once with an Atlassian account (start claude and run /mcp). Then pick Confluence and the IT folder under Guard rails > Documentation.',
+    url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['helpdesk', 'identity', 'people', 'assets', 'endpoint', 'network', 'security'],
+    allow: ['getAccessibleAtlassianResources', 'getConfluenceSpaces', 'getConfluencePage', 'getPagesInConfluenceSpace', 'getConfluencePageDescendants', 'searchConfluenceUsingCql', 'createConfluencePage', 'updateConfluencePage'] },
   notion: { name: 'notion', vendor: 'Notion', docs: 'https://developers.notion.com/guides/mcp/get-started-with-mcp',
-    about: 'Notion\'s own hosted MCP server, so the Help Desk can read your IT docs and runbooks in Notion. Nothing to paste: sign in once with a Notion account (start claude and run /mcp). It also has write tools: choose read-only tools (search and fetch) under Tools.',
-    url: 'https://mcp.notion.com/mcp', oauth: true, roles: ['helpdesk'] },
+    about: 'Notion\'s own hosted MCP server. Every agent searches your IT folder there for past fixes and writes each new fix into it (search, fetch, create and update pages only; nothing is deleted or moved). Nothing to paste: sign in once with a Notion account and give it the page your IT folder goes under (start claude and run /mcp). Then pick Notion and the IT folder under Guard rails > Documentation.',
+    url: 'https://mcp.notion.com/mcp', oauth: true, roles: ['helpdesk', 'identity', 'people', 'assets', 'endpoint', 'network', 'security'],
+    allow: ['notion-search', 'notion-fetch', 'notion-create-pages', 'notion-update-page'] },
   github: { name: 'github', vendor: 'GitHub', docs: 'https://github.com/github/github-mcp-server',
     about: 'GitHub\'s official hosted MCP server, read-only, for the Endpoint Engineer and Security: your IT scripts, config repos, issues, pull requests and security alerts. In GitHub > Settings > Developer settings, make a fine-grained personal access token with read-only access to the repos IT uses. Key: that token.',
     url: 'https://api.githubcopilot.com/mcp/readonly', roles: ['endpoint', 'security'], keys: [{ key: 'GITHUB_MCP_TOKEN' }] },
@@ -473,7 +479,12 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
         for (const [name, vendor, url] of q.servers) last = this.addServer({ name, vendor, url, oauth: true, keys: q.keys, oauthClient: q.oauthClient, docs: q.docs, roles: q.roles.filter((r) => roles.includes(r)) }, by);
         return { ...last, detail: `added ${q.vendor}`, note: 'Sign in once: start claude and run /mcp. Then choose their tools under Tools.' };
       }
-      return this.addServer({ ...q, roles: q.roles.filter((r) => roles.includes(r)) }, by, q.env); // fixed settings come only from here, never from the page
+      const added = this.addServer({ ...q, roles: q.roles.filter((r) => roles.includes(r)) }, by, q.env); // fixed settings come only from here, never from the page
+      if (QUICK_GROUPS[id] === 'Documentation') { // a docs app: it becomes where fixes are written, unless another one already is
+        if ((env().DOCS_APP || 'none') === 'none') writeEnv({ DOCS_APP: id });
+        return { ...added, note: `Sign in once: start claude and run /mcp. Then choose where the IT folder goes under Guard rails > Documentation.` };
+      }
+      return added;
     },
 
     // undo a quick add that won't be used: built-in ones are switched back off, added servers are removed
