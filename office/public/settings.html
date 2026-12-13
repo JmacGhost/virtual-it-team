@@ -477,7 +477,7 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
                 <p class="note" id="aiLoginState" style="margin-top:10px"></p>
                 <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13.5px"><input type="checkbox" id="aiSso" style="width:auto;margin:0" /> My company signs in to Claude with single sign-on (SSO)</label>
                 <label class="f" for="aiEmail">Work email (optional, fills in the sign-in page)</label><input id="aiEmail" type="email" autocomplete="email" placeholder="you@company.com" />
-                <div style="margin-top:10px;display:flex;gap:12px;align-items:center"><button class="btn primary" id="aiSignIn" type="button">Sign in with Claude</button><a id="aiSignInLink" target="_blank" rel="noopener" hidden>Open the sign-in page</a></div>
+                <div style="margin-top:10px;display:flex;gap:12px;align-items:center"><button class="btn primary" id="aiSignIn" type="button">Sign in with Claude</button><button class="btn" id="aiSignOut" type="button" hidden>Sign out</button><a id="aiSignInLink" target="_blank" rel="noopener" hidden>Open the sign-in page</a></div>
               </div>
               <div id="aiKeyRow"><label class="f" for="aiKey" id="aiKeyLabel">API key</label><input id="aiKey" type="password" autocomplete="off" spellcheck="false" /></div>
               <div id="aiBaseRow"><label class="f" for="aiBase" id="aiBaseLabel">Base address</label><input id="aiBase" placeholder="https://" /></div>

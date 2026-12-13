@@ -68,7 +68,7 @@
         <p class="hint" id="aiLoginState">Checking whether this computer is signed in to Claude…</p>
         <label class="check"><input type="checkbox" id="aiSso"> My company signs in to Claude with single sign-on (SSO)</label>
         <label for="aiEmail">Work email (optional, fills in the sign-in page)</label><input type="email" id="aiEmail" autocomplete="email" placeholder="you@company.com">
-        <div class="row"><button class="btn primary" id="aiSignIn">Sign in with Claude</button><a id="aiSignInLink" target="_blank" rel="noopener" style="display:none">Open the sign-in page</a></div>
+        <div class="row"><button class="btn primary" id="aiSignIn">Sign in with Claude</button><button class="btn" id="aiSignOut" style="display:none;margin-left:8px">Sign out</button><a id="aiSignInLink" target="_blank" rel="noopener" style="display:none">Open the sign-in page</a></div>
       </div>
       <div id="aiKeyBox" style="display:none"><label for="aiKey">Paste it here <span class="set" id="aiKeySet"></span></label><input type="password" id="aiKey" autocomplete="off" placeholder="Leave empty to keep the saved one"></div>
       <div class="out" id="aiOut"></div>
@@ -306,6 +306,7 @@ function paintSignIn(s) {
   const el = $('aiLoginState'); el.className = 'hint ' + kind; el.textContent = text;
   $('aiSignIn').textContent = s.loggedIn ? 'Sign in again' : 'Sign in with Claude';
   $('aiSignIn').disabled = !!s.running || !s.installed;
+  $('aiSignOut').style.display = s.loggedIn ? '' : 'none';
   const a = $('aiSignInLink'); a.style.display = s.running && s.url ? '' : 'none'; if (s.url) a.href = s.url;
 }
 async function showSignIn() {
@@ -321,6 +322,11 @@ function watchSignIn() {
     else if (!s.running || Date.now() > until) clearInterval(signInTimer);
   }, 2000);
 }
+$('aiSignOut').onclick = async () => {
+  if (!confirm('Sign this computer out of its Claude account? The agents stop working until someone signs in again or a token is added.')) return;
+  try { const s = await post('claude-signout'); okSteps.delete('ai'); paintSignIn(s); say('aiOut', 'ok', 'Signed out of Claude on this computer.'); }
+  catch (err) { say('aiOut', 'bad', err.message); }
+};
 $('aiSignIn').onclick = async () => {
   try { paintSignIn(await post('claude-signin', { sso: $('aiSso').checked, email: $('aiEmail').value.trim() })); watchSignIn(); }
   catch (err) { say('aiOut', 'bad', err.message); }

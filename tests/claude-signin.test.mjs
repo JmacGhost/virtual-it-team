@@ -12,6 +12,7 @@ test('Sign in with Claude starts Claude\'s own sign-in (with SSO) and sees when 
   const bin = path.join(dir, 'claude'), flag = path.join(dir, 'in'), args = path.join(dir, 'args');
   fs.writeFileSync(bin, `#!/bin/sh
 if [ "$1 $2" = "auth status" ]; then if [ -f "${flag}" ]; then echo '{"loggedIn":true,"email":"sam@acme.test","orgName":"Acme"}'; else echo '{"loggedIn":false}'; fi; exit 0; fi
+if [ "$1 $2" = "auth logout" ]; then rm -f "${flag}"; exit 0; fi
 if [ "$1 $2" = "auth login" ]; then echo "$@" > "${args}"; echo "If the browser didn't open, visit: https://claude.ai/oauth/authorize?x=1"; sleep 0.3; touch "${flag}"; sleep 20; fi
 `, { mode: 0o755 });
   const before = process.env.CLAUDE_BIN; process.env.CLAUDE_BIN = bin;
@@ -27,5 +28,8 @@ if [ "$1 $2" = "auth login" ]; then echo "$@" > "${args}"; echo "If the browser 
     assert.equal(st.account, 'sam@acme.test');
     assert.match(st.url, /^https:\/\/claude\.ai\//);
     assert.equal(fs.readFileSync(args, 'utf8').trim(), 'auth login --claudeai --sso --email sam@acme.test');
+    const out = s.claudeSignOut('test');
+    assert.equal(out.signedOut, true);
+    assert.equal(out.loggedIn, false);
   } finally { process.env.CLAUDE_BIN = before; if (before === undefined) delete process.env.CLAUDE_BIN; }
 });

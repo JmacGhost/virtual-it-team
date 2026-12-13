@@ -329,6 +329,7 @@
     $('aiLoginState').innerHTML = dot(!!s.loggedIn, esc(text), esc(text));
     $('aiSignIn').textContent = s.loggedIn ? 'Sign in again' : 'Sign in with Claude';
     $('aiSignIn').disabled = !!s.running || !s.installed;
+    $('aiSignOut').hidden = !s.loggedIn;
     $('aiSignInLink').hidden = !(s.running && s.url); if (s.url) $('aiSignInLink').href = s.url;
   }
   async function showSignIn() { try { paintSignIn(await signInAsk('claude-signin-status')); } catch (e) { $('aiLoginState').textContent = e.message; } }
@@ -583,6 +584,11 @@
   $('aiProv').addEventListener('change', () => showAiProvider($('aiProv').value));
   $('aiKey').addEventListener('change', loadAiModels);
   $('aiClaudeMode').addEventListener('change', () => showAiProvider($('aiProv').value));
+  $('aiSignOut').addEventListener('click', async () => {
+    if (!confirm('Sign this computer out of its Claude account? The agents stop working until someone signs in again or a token is added.')) return;
+    try { const s = await signInAsk('claude-signout'); paintSignIn(s); S.ai.claudeSignedIn = false; renderRail(); }
+    catch (e) { $('aiLoginState').textContent = e.message; }
+  });
   $('aiSignIn').addEventListener('click', async () => {
     try { paintSignIn(await signInAsk('claude-signin', { sso: $('aiSso').checked, email: $('aiEmail').value.trim() })); watchSignIn(); }
     catch (e) { $('aiLoginState').textContent = e.message; }
