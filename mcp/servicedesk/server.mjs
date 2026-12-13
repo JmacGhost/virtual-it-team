@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { createLocalBackend } from './backends/local.mjs';
 import { createJiraBackend } from './backends/jira.mjs';
 import { createWorkflowEngine } from './workflow.mjs';
-import { createDocPublisher } from './doc-publish.mjs';
+import { createDocPublisher, docsDestination } from './doc-publish.mjs';
 import { STANDARD, customAgents } from './agents.mjs';
 import { isDemo, isWorkflow } from './conversation.mjs';
 import { createIdentity } from '../integrations/lib.mjs';
@@ -241,17 +241,18 @@ server.registerTool(
       ticket_id: z.string(),
       file_name: z.string().describe('kebab-case of the article title, e.g. outlook-says-working-offline'),
       markdown: z.string().optional().describe('The new article. Leave out for a known fix that already has an article.'),
+      published_url: z.string().optional().describe('Link to the page you already made in Notion or Confluence (see servicedesk_docs_destination). It becomes the ticket link.'),
       author: z.string().optional(),
     },
   },
-  wrap(async ({ ticket_id, file_name, markdown, author }) => {
+  wrap(async ({ ticket_id, file_name, markdown, published_url, author }) => {
     const t = await sd.getTicket(ticket_id);
     if (!t) throw new Error(`No ticket ${ticket_id}`);
     let r;
     if (markdown) {
       if (/password\s*[:=]\s*\S|BEGIN [A-Z ]*PRIVATE KEY/i.test(markdown)) throw new Error('That article looks like it has a password or key in it. Remove it and try again.');
       const saved = await sd.kbSave(file_name, markdown);
-      r = { known_fix: false, ...(await docs.publish({ file: saved.file, markdown, ticketId: ticket_id })) };
+      r = { known_fix: false, ...(await docs.publish({ file: saved.file, markdown, ticketId: ticket_id, publishedUrl: published_url })) };
     } else {
       const file = file_name.replace(/\.md$/, '') + '.md';
       const f = path.join(dirs.kbDir, file);
@@ -264,6 +265,17 @@ server.registerTool(
     notifyOffice({ type: 'ticket', action: 'updated', ticket: upd });
     return { ...r, for_the_person: docs.forPerson(r.link) };
   })
+);
+
+server.registerTool(
+  'servicedesk_docs_destination',
+  {
+    description:
+      'Where IT documentation lives in the company docs app (Notion, Confluence, Google Drive or SharePoint), as senior IT set it in Settings: ' +
+      'the app, the parent space/page/folder, the IT folder path for this category, the MCP server to search it with, and the one to write the page with (Notion and Confluence only).',
+    inputSchema: { category: z.string().optional().describe('Ticket category, for the sub-folder') },
+  },
+  wrap(async ({ category }) => docsDestination(docs.config, category))
 );
 
 // ---- Handoffs: agents pass part of a ticket to each other; the ticket closes when every part is done ----
