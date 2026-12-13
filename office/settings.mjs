@@ -204,6 +204,16 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     loginSeen = { at: Date.now(), ok };
     return ok;
   };
+  // "Sign in with Claude": runs claude auth login on this computer, which opens the browser at Claude's sign-in page
+  // (your company's single sign-on with sso). The office only watches it: the login is stored by Claude Code itself.
+  let signIn = { running: false, url: '', error: '', started: 0, child: null };
+  const authStatus = () => {
+    const r = spawnSync(process.env.CLAUDE_BIN || 'claude', ['auth', 'status'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 10000 });
+    if (r.error) return { installed: false, loggedIn: false };
+    let j = {}; try { j = JSON.parse(r.stdout || '{}'); } catch {}
+    loginSeen = { at: Date.now(), ok: !!j.loggedIn };
+    return { installed: true, loggedIn: !!j.loggedIn, account: j.email || j.emailAddress || j.account?.email || '', org: j.orgName || j.organizationName || j.account?.organization || '', method: j.authMethod || '' };
+  };
   const files = {
     env: p('.env'),
     envExample: p('.env.example'),
@@ -636,6 +646,35 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
 
     async aiModels(form) {
       return { models: await listModels(this.aiEnv(form)) };
+    },
+
+    // Starts Claude's own sign-in on this computer. sso: sign in through the company's identity provider; email: fills
+    // in the address on the sign-in page. Gives back the sign-in link too, in case the browser doesn't open by itself.
+    claudeSignIn({ sso = false, email = '' } = {}, by = 'settings') {
+      email = String(email || '').trim();
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('That email address doesn\'t look right.');
+      if (signIn.running && Date.now() - signIn.started < 5 * 60e3) return this.claudeSignInStatus();
+      const args = ['auth', 'login', '--claudeai', ...(sso ? ['--sso'] : []), ...(email ? ['--email', email] : [])];
+      signIn = { running: true, url: '', error: '', started: Date.now(), child: null };
+      let c;
+      try { c = spawn(process.env.CLAUDE_BIN || 'claude', args, { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 5 * 60e3 }); }
+      catch (err) { signIn.running = false; throw new Error(`Couldn't start Claude Code: ${err.message}`); }
+      signIn.child = c;
+      let out = '';
+      const seen = (d) => { out = (out + d).slice(-4000); const m = out.match(/https:\/\/[^\s"'<>]*(claude\.ai|anthropic\.com)[^\s"'<>]*/); if (m) signIn.url = m[0]; };
+      c.stdout.on('data', seen); c.stderr.on('data', seen);
+      c.on('error', (err) => { signIn.running = false; signIn.error = /ENOENT/.test(err.message) ? 'Claude Code isn\'t installed on this computer. Install it (npm install -g @anthropic-ai/claude-code), or use a token instead.' : err.message; });
+      c.on('close', (status) => {
+        signIn.running = false; signIn.child = null; loginSeen.at = 0;
+        if (status && !signIn.error) signIn.error = out.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(-2).join(' ').slice(0, 200) || 'The sign-in was closed before it finished.';
+      });
+      try { fs.mkdirSync(path.dirname(files.audit), { recursive: true }); fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'ai', detail: `Claude sign-in started on this computer${sso ? ' (single sign-on)' : ''}` }) + '\n'); } catch {}
+      return { ...this.claudeSignInStatus(), started: true };
+    },
+    claudeSignInStatus() {
+      const s = authStatus();
+      if (s.loggedIn && signIn.child) { try { signIn.child.kill(); } catch {} }
+      return { running: signIn.running && !s.loggedIn, url: signIn.url, error: s.loggedIn ? '' : signIn.error, ...s };
     },
 
     // Checks the key and model(s) without saving anything. Claude runs through Claude Code: its API key is checked
