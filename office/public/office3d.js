@@ -1671,12 +1671,100 @@ async function build(s) {
   const dist = Math.max(30, width * 1.15);
   camera.position.set(0, dist * 0.66, zc + 2 + dist * 0.74);
   controls.target.set(0, 0, zc + 1.4); // a little forward, so the entrance is in view
+  officeW = width;
   $('#loading').style.opacity = 0;
   setTimeout(() => $('#loading').remove(), 700);
 }
 
 let tween = null;
 const clock = new THREE.Clock();
+
+// ---------- walk mode: walk around the office yourself, as the boss ----------
+// B or the Walk button starts it; arrows or W A S D move, Shift runs, Esc (or B) stops. Walk up to an agent to see
+// what they're doing. The camera follows behind you; the normal view comes back where you stopped.
+let officeW = 40, walker = null;
+const walkKeys = new Set();
+const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+async function startWalk() {
+  if (walker || !STATE) return;
+  walker = { loading: true };
+  const gltf = await load('models/characters/character-worker.glb');
+  const model = SkeletonUtils.clone(gltf.scene);
+  const bb = new THREE.Box3().setFromObject(model);
+  model.scale.setScalar(CHAR_H / (bb.max.y - bb.min.y));
+  shadows(model);
+  const root = new THREE.Group(); root.add(model);
+  root.position.set(0, 0, Z_FRONT - 2);
+  root.rotation.y = Math.PI; // facing into the office
+  scene.add(root);
+  const mixer = new THREE.AnimationMixer(model);
+  const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)]));
+  walker = { root, model, mixer, clips, current: null, heading: Math.PI, near: null, saved: { cam: camera.position.clone(), target: controls.target.clone(), rotate: controls.autoRotate } };
+  play(walker, 'idle');
+  tween = null; controls.autoRotate = false; controls.enabled = false;
+  $('#btn-walk').classList.add('on'); $('#btn-walk').textContent = '🚶 Stop walking';
+  $('#walkHud').hidden = false; $('#walkNear').innerHTML = '';
+}
+function stopWalk() {
+  if (!walker || walker.loading) return;
+  const p = walker.root.position;
+  scene.remove(walker.root);
+  controls.target.set(p.x, 0.8, p.z);
+  controls.enabled = true; controls.autoRotate = walker.saved.rotate;
+  walker = null; walkKeys.clear();
+  $('#btn-walk').classList.remove('on'); $('#btn-walk').textContent = '🚶 Walk';
+  $('#walkHud').hidden = true;
+}
+$('#btn-walk').onclick = () => (walker ? stopWalk() : startWalk());
+addEventListener('keydown', (e) => {
+  if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'b') { e.preventDefault(); return walker ? stopWalk() : startWalk(); }
+  if (!walker) return;
+  if (k === 'escape') return stopWalk();
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', 'shift'].includes(k)) { e.preventDefault(); walkKeys.add(k); }
+});
+addEventListener('keyup', (e) => walkKeys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => walkKeys.clear());
+function walkStep(dt) {
+  const w = walker;
+  if (!w || w.loading) return;
+  const fwd = (walkKeys.has('arrowup') || walkKeys.has('w') ? 1 : 0) - (walkKeys.has('arrowdown') || walkKeys.has('s') ? 1 : 0);
+  const turn = (walkKeys.has('arrowleft') || walkKeys.has('a') ? 1 : 0) - (walkKeys.has('arrowright') || walkKeys.has('d') ? 1 : 0);
+  const run = walkKeys.has('shift');
+  w.heading += turn * dt * 2.4;
+  w.root.rotation.y = w.heading;
+  const p = w.root.position;
+  if (fwd) {
+    const speed = (run ? 2.4 : 1) * WALK_SPEED * (fwd < 0 ? 0.6 : 1);
+    p.x += Math.sin(w.heading) * fwd * speed * dt;
+    p.z += Math.cos(w.heading) * fwd * speed * dt;
+    p.x = Math.max(-officeW / 2 + 0.6, Math.min(officeW / 2 - 0.6, p.x));
+    p.z = Math.max(Z_BACK + 0.6, Math.min(Z_FRONT - 0.6, p.z));
+    play(w, run ? (w.clips.sprint ? 'sprint' : 'walk') : 'walk');
+    if (w.current) w.current.timeScale = run && !w.clips.sprint ? 1.8 : 1;
+  } else play(w, 'idle');
+  w.mixer.update(dt);
+  // camera behind and above, looking a little ahead
+  const back = new THREE.Vector3(p.x - Math.sin(w.heading) * 4.2, p.y + 2.6, p.z - Math.cos(w.heading) * 4.2);
+  camera.position.lerp(back, Math.min(1, dt * 5));
+  camera.lookAt(p.x + Math.sin(w.heading) * 2, p.y + 1, p.z + Math.cos(w.heading) * 2);
+  // the nearest agent within reach: who they are and what they're doing
+  let best = null, bestD = 2.4;
+  for (const v of agents.values()) {
+    if (!v.root) continue;
+    const d = Math.hypot(v.root.position.x - p.x, v.root.position.z - p.z);
+    if (d < bestD) { bestD = d; best = v; }
+  }
+  const id = best?.data.id || null;
+  const a = id && STATE.agents.find((x) => x.id === id);
+  const last = a?.activity?.[a.activity.length - 1];
+  const sig = a ? `${id}|${a.status}|${last?.at || ''}` : '';
+  if (sig !== w.near) {
+    w.near = sig;
+    $('#walkNear').innerHTML = a ? `<b>${esc(a.emoji)} ${esc(a.name)}</b> · <span style="color:${STATUS_COLOR[a.status]}">${esc(a.status)}</span><p>${esc(last ? last.text : a.role || '')}</p>` : '';
+  }
+}
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const nowMs = performance.now();
@@ -1720,14 +1808,14 @@ function tick() {
   for (const c of clouds) { c.position.x += c.userData.speed * dt; if (c.position.x > 110) c.position.x = -110; }
   scene.environmentIntensity += (T.env - scene.environmentIntensity) * 0.05;
   for (const l of lamps) { const want = l.userData.neon ? Math.max(T.lamps, 2.5) : T.lamps; l.intensity += (want - l.intensity) * 0.05; }
-  if (tween) {
+  if (tween && !walker) {
     tween.t = Math.min(1, tween.t + dt * 1.6);
     const k = 1 - Math.pow(1 - tween.t, 3);
     controls.target.lerpVectors(tween.from, tween.to, k);
     camera.position.lerpVectors(tween.camFrom, tween.camTo, k);
     if (tween.t >= 1) tween = null;
   }
-  controls.update();
+  if (walker) walkStep(dt); else controls.update();
   renderer.render(scene, camera);
   labels.render(scene, camera);
   requestAnimationFrame(tick);

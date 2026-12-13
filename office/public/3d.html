@@ -24,6 +24,7 @@
     <button id="btn-clear" title="Clear the speech bubbles over everyone's heads. New activity still shows.">🧹 Clear bubbles</button>
     <button id="btn-time">🌙 Night</button>
     <button id="btn-tour">🎥 Tour</button>
+    <button id="btn-walk" title="Walk around the office yourself (B). Arrow keys or W A S D to move, Shift to run, Esc to stop.">🚶 Walk</button>
     <a class="btn" href="/2d">2D view</a>
     <a class="btn" href="/settings" title="Senior IT: roles, team rules, MCP servers, access, guard rails, AI engine, keys">⚙️ Settings</a>
   </nav>
@@ -37,6 +38,7 @@
   <div id="detail" class="muted">Click an agent (here or in the office) to see what they're doing.</div>
   <div class="legend"></div>
 </aside>
+<div id="walkHud" hidden><div id="walkNear"></div><div class="keys">↑ ↓ or W S walk · ← → or A D turn · Shift run · Esc stop</div></div>
 <section id="chatBox" class="glass">
   <div class="chat-head"><b>💬 IT Help chat</b><label>as <input id="chatWho" type="text" list="chatPeople" value="Maya" placeholder="first name or email" aria-label="Who you are testing as: a first name or an email"><datalist id="chatPeople"></datalist></label><button id="chatToggle" aria-label="Hide chat">–</button></div>
   <div id="chatLive" hidden>🟢 <b>Live testing.</b> Demos are off. What you send here goes to the real team.</div>
