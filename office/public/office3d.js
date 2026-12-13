@@ -1755,6 +1755,16 @@ function connect() {
 }
 connect();
 
+{
+  // Live feed and Team panels fold down to their title; the choice is remembered on this browser
+  for (const b of document.querySelectorAll('.foldBtn')) {
+    const panel = document.getElementById(b.dataset.fold), key = 'vit-fold-' + b.dataset.fold;
+    const set = (folded) => { panel.classList.toggle('folded', folded); b.textContent = folded ? '+' : '–'; b.title = folded ? 'Expand' : 'Collapse'; b.setAttribute('aria-expanded', String(!folded)); try { localStorage.setItem(key, folded ? '1' : ''); } catch {} };
+    try { if (localStorage.getItem(key) === '1') set(true); } catch {}
+    b.onclick = () => set(!panel.classList.contains('folded'));
+  }
+}
+
 // ---------- test chat: talk to the IT agents from the office ----------
 {
   const box = $('#chatBox'), who = $('#chatWho'), log = $('#chatLog'), text = $('#chatText');

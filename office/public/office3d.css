@@ -91,3 +91,4 @@ body.live #chatDemos,body.live #btn-demo,body.live #btn-demo-off{display:none!im
 #usersBtn{left:12px;bottom:12px;width:270px;box-sizing:border-box;padding:10px 12px;z-index:4;color:inherit;text-decoration:none;font-weight:600;text-align:center}
 #usersBtn:hover{border-color:rgba(255,255,255,.25)}
 #chatForm button.mic{display:flex;align-items:center;padding:4px 8px}#chatForm button.mic[hidden]{display:none}#chatForm button.mic.on{background:#e5484d;border-color:#e5484d;color:#fff;animation:micpulse 1.2s infinite}@keyframes micpulse{50%{opacity:.65}}
+h2.fold{display:flex;align-items:center;justify-content:space-between}.foldBtn{background:rgba(255,255,255,.1);color:var(--text);border:1px solid rgba(255,255,255,.12);border-radius:6px;width:22px;height:20px;padding:0;line-height:1;cursor:pointer;font:600 13px var(--sans,inherit)}aside.folded{bottom:auto!important;overflow:hidden}aside.folded>*:not(h2){display:none!important}aside.folded h2{margin:0}
