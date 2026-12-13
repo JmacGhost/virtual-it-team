@@ -99,7 +99,7 @@ test('add your own MCP server: local command, for the roles you pick', () => {
 test('add your own MCP server: hosted, key sent as a header', () => {
   const res = addServer({ name: 'acme', url: 'https://mcp.acme.example/mcp', roles: ['security'], keys: [{ key: 'ACME_TOKEN', secret: true }], header: { name: 'Authorization', value: 'Bearer ${ACME_TOKEN:-}' } }, { roles, extras });
   assert.deepEqual([res.server.url, res.server.headers], ['https://mcp.acme.example/mcp', { Authorization: 'Bearer ${ACME_TOKEN:-}' }]);
-  assert.deepEqual(res.server.agents, ['security-analyst', 'security-engineer', 'head-of-security']);
+  assert.deepEqual(res.server.agents, ['head-of-security']);
   assert.deepEqual(res.envUpdates, {});
   assert.deepEqual(expand(res.server.headers, { ACME_TOKEN: 't' }), { Authorization: 'Bearer t' });
   assert.equal(expand('https://${SUB:-yourcompany}.x.com', {}), 'https://yourcompany.x.com');

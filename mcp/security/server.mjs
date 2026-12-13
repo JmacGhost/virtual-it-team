@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Security MCP server for the Security Analyst, Security Engineer and Head of Security.
+// Security MCP server for the Head of Security.
 // Alerts arrive by webhook (chat gateway: POST /webhook/security) from Datadog, Splunk, CrowdStrike, Jamf Protect,
 // Microsoft Defender or anything else; each becomes a ticket and a Slack/Teams message. Vendors' own MCP servers
 // (CrowdStrike Falcon, Splunk, Datadog...) plug in alongside this one through config/extra-mcp-servers.json.
@@ -53,7 +53,7 @@ reg('security_open_project', 'Open (or add to) a security project ticket: a subt
   name: z.string().describe('What it is about, e.g. "SA-123 suspicious login", "CVE-2026-1002", "Weekly posture"'),
   template: z.enum(['incident', 'vulnerability', 'hardening']).optional(), title: z.string().optional(), notes: z.string().optional(), related_ticket: z.string().optional(),
   items: z.array(z.object({ key: z.string(), title: z.string(), area: z.string().optional(), detail: z.string().optional(), action: z.string(), pass: z.string().optional(), owner: z.string().optional() })).default([]),
-  owner: z.string().default('security-engineer'),
+  owner: z.string().default('head-of-security'),
 }, (a) => openSecurityProject(sd, { configDir: opts.configDir, ...a }));
 
 await server.connect(new StdioServerTransport());
