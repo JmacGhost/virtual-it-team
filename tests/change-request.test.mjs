@@ -26,7 +26,7 @@ test('a change goes to senior IT first, and only a person can approve it', async
     const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); return { error: !!r.isError, data: r.isError ? r.content[0].text : JSON.parse(r.content[0].text) }; };
     const { data: cr } = await call('servicedesk_change_request', {
       summary: 'Add the VPN profile to Maya\'s iPad', change: 'Scope the iOS VPN profile in Intune to Maya\'s iPad', reason: 'She works from client sites',
-      systems: 'Intune, 1 device', risk: 'low', rollback: 'Remove the iPad from the profile scope', related_ticket: orig.id, requested_by: 'endpoint-engineer',
+      systems: 'Intune, 1 device', risk: 'low', rollback: 'Remove the iPad from the profile scope', related_ticket: orig.id, requested_by: 'infrastructure-engineer',
     });
     assert.equal(cr.type, 'change');
     assert.equal(cr.assignee, 'senior-it');

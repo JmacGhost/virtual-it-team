@@ -14,7 +14,7 @@ description: How to plan and check Wi-Fi and networks for sites and offices (Uni
 - PoE: Wi-Fi 6E/7 APs usually need PoE+ (802.3at) or PoE++; check the switch budget with 20% headroom.
 
 ## Security standard
-- Staff Wi-Fi: WPA3-Enterprise or WPA2-Enterprise (802.1X) with certificates pushed by Intune or Jamf (the Endpoint Engineer owns the Wi-Fi profiles). A shared password on staff Wi-Fi is a finding: leavers keep it.
+- Staff Wi-Fi: WPA3-Enterprise or WPA2-Enterprise (802.1X) with certificates pushed by Intune or Jamf (the Infrastructure Engineer owns the Wi-Fi profiles). A shared password on staff Wi-Fi is a finding: leavers keep it.
 - Guest Wi-Fi: its own VLAN, client isolation on, internet only, captive portal or a rotating password.
 - IoT/printers: own VLAN, PSK is acceptable, no open networks. An open non-guest SSID is always a finding.
 - WEP/WPA (TKIP) is broken: fix now.
@@ -30,7 +30,7 @@ description: How to plan and check Wi-Fi and networks for sites and offices (Uni
 Every subtask says what to do and what "checked and passed" means, in a way someone on site can test (a reading, a test result, a screenshot, a person confirming). Don't close a subtask without that evidence in a comment.
 
 ## Who does what
-- Network Engineer (you): plans, checks, writes the checklist. Read-only.
+- Infrastructure Engineer (you): plans, checks, writes the checklist. Read-only.
 - A person (IT admin or partner/installer): makes the changes, ticks the subtasks.
-- Endpoint Engineer: Wi-Fi profiles and certificates on laptops and phones.
+- Infrastructure Engineer: Wi-Fi profiles and certificates on laptops and phones.
 - IT Asset Manager: ordering hardware and disposing of old APs.

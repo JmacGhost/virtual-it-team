@@ -1,4 +1,4 @@
-// Weekly update feeds for the Endpoint Engineer: vendor blogs and release notes (RSS/Atom), plus the
+// Weekly update feeds for the Infrastructure Engineer: vendor blogs and release notes (RSS/Atom), plus the
 // MacAdmins SOFA feed of Apple OS releases and the security fixes in each. Read-only, public, no keys needed.
 // If a feed can't be reached (offline, blocked), it's reported as failed and the simulated copy in
 // data/mock/feeds.json is used for SOFA so the patch check still works.

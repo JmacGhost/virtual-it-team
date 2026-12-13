@@ -8,7 +8,7 @@ When a person needs hands-on help (they ask for a remote session, or the help de
 - **As the person, not as admin.** The agent works with the signed-in person's own rights. Admin changes (MDM, security settings, installs that need admin) still go to senior IT as a change request.
 - **Calls out only.** The helper checks in with the office over HTTPS (about once a minute, every few seconds during a session). Nothing listens on the computer and no ports are opened.
 - **Everything is on the ticket.** The request, the person's answer, every command with its output, each screenshot, and who ended the session.
-- **Access levels.** Agents use the `remote` MCP server. Under **Settings > Access**: Viewer can see computers and sessions; Editor can request a session and work in it. Out of the box: Help Desk Tech, Help Desk Lead and Endpoint Engineer are Editors, Triage is a Viewer.
+- **Access levels.** Agents use the `remote` MCP server. Under **Settings > Access**: Viewer can see computers and sessions; Editor can request a session and work in it. Out of the box: Help Desk Tech, Help Desk Lead and Infrastructure Engineer are Editors, Triage is a Viewer.
 
 ## What the agent can do in a session
 | Tool | What it does |

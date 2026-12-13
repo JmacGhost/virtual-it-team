@@ -13,8 +13,8 @@ The team works one ticket together. Whoever owns the ticket keeps it; parts of t
 | Anything the end user must do or hear: password reset follow-up, signing out of sessions, MFA re-enrolment, device clean-up or swap, how-to guidance, keeping them updated | `help-desk-tech` (`user_facing=true`) |
 | Suspicious sign-in, phishing, malware, data leak, unknown software | `head-of-security` |
 | Confirmed incident that needs leading, or a pattern across the company | `head-of-security` |
-| Device health, compliance, encryption, Intune/Jamf checks | `endpoint-engineer` |
-| Wi-Fi, VPN, office network, firewall | `network-engineer` |
+| Device health, compliance, encryption, Intune/Jamf checks | `infrastructure-engineer` |
+| Wi-Fi, VPN, office network, firewall | `infrastructure-engineer` |
 | App or group access, SSO apps | `help-desk-access-manager` |
 | Laptop orders, loaners, asset records | `it-asset-manager` |
 | Joiner or leaver steps | `onboarding-coordinator` |

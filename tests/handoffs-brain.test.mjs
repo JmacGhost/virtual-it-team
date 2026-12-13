@@ -70,9 +70,9 @@ test('handoffs go any direction, but not to yourself and not on change requests'
     assert.equal(r.error, false);
     assert.ok((await call('servicedesk_handoff', { ticket_id: tk.id, from: 'help-desk-tech', to: 'help-desk-tech', task: 'x' })).error);
     const cr = await call('servicedesk_change_request', { summary: 'x', change: 'x', reason: 'x', systems: 'x', risk: 'low', rollback: 'x', requested_by: 'help-desk-tech' });
-    assert.ok((await call('servicedesk_handoff', { ticket_id: cr.data.id, from: 'help-desk-tech', to: 'endpoint-engineer', task: 'x' })).error);
+    assert.ok((await call('servicedesk_handoff', { ticket_id: cr.data.id, from: 'help-desk-tech', to: 'infrastructure-engineer', task: 'x' })).error);
     // a handoff of a handoff hangs off the same main ticket
-    const r2 = await call('servicedesk_handoff', { ticket_id: r.data.handoff, from: 'head-of-security', to: 'endpoint-engineer', task: 'Check Defender scan on the device.' });
+    const r2 = await call('servicedesk_handoff', { ticket_id: r.data.handoff, from: 'head-of-security', to: 'infrastructure-engineer', task: 'Check Defender scan on the device.' });
     assert.equal(r2.data.ticket, tk.id);
   } finally { await c.client.close(); }
 });
@@ -83,7 +83,7 @@ test('the team brain: agents learn, recall, reinforce; a person promotes a lesso
   try {
     const tk = sd.createTicket({ summary: 'VPN drops every hour', requester: 'li@contoso.com', category: 'network' });
     sd.updateTicket(tk.id, { status: 'resolved', meta: { doc: { link: 'https://kb/vpn' } } });
-    const l1 = await call('servicedesk_brain_learn', { title: 'VPN drops hourly: check the Wi-Fi power saving', lesson: 'Turn off Wi-Fi power saving before reinstalling the VPN client.', by: 'network-engineer', skill: 'network-wifi', tags: ['vpn'], ticket_id: tk.id });
+    const l1 = await call('servicedesk_brain_learn', { title: 'VPN drops hourly: check the Wi-Fi power saving', lesson: 'Turn off Wi-Fi power saving before reinstalling the VPN client.', by: 'infrastructure-engineer', skill: 'network-wifi', tags: ['vpn'], ticket_id: tk.id });
     assert.equal(l1.data.reinforced, false);
     const l2 = await call('servicedesk_brain_learn', { title: 'VPN drops hourly: check the Wi-Fi power saving', lesson: 'Also seen on Macs after sleep.', by: 'help-desk-tech' });
     assert.equal(l2.data.reinforced, true); assert.equal(l2.data.uses, 2);

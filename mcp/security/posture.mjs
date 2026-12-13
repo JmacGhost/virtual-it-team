@@ -11,12 +11,12 @@ export async function postureReview({ configDir, endpoints, network, alerts }) {
   try {
     const e = await endpoints.review();
     for (const f of e.findings.filter((f) => ['Security', 'Expiring'].includes(f.area) || /^unsupported:/.test(f.key)))
-      add(`ep:${f.key}`, 'Endpoints', f.title, f.detail, f.action, 'endpoint-engineer');
+      add(`ep:${f.key}`, 'Endpoints', f.title, f.detail, f.action, 'infrastructure-engineer');
   } catch (err) { add('ep:unavailable', 'Visibility', 'Endpoint data unavailable', String(err.message), 'Check the Intune/Jamf connection.', 'head-of-security'); }
   try {
     const n = await network.review();
     for (const f of n.findings.filter((f) => f.area === 'Wi-Fi security' || (f.area === 'Firmware' && /firewall|panos/i.test(f.key + f.title))))
-      add(`net:${f.key}`, 'Network', f.title, f.detail, f.action, 'network-engineer');
+      add(`net:${f.key}`, 'Network', f.title, f.detail, f.action, 'infrastructure-engineer');
   } catch (err) { add('net:unavailable', 'Visibility', 'Network data unavailable', String(err.message), 'Check the network connections.', 'head-of-security'); }
   const st = alerts.stats();
   for (const n of st.noisy.filter((x) => x.fired >= 10)) add(`noisy:${n.title}`, 'Detection', `Noisy alert: "${n.title}" fired ${n.fired} times this week`, 'Noise hides real attacks.', 'Tune the rule (thresholds, exclusions for known-good) in the source platform.', 'head-of-security');

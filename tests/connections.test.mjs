@@ -76,7 +76,7 @@ test('add your own MCP server: local command, for the roles you pick', () => {
   const res = addServer({ name: 'Snipe IT', vendor: 'Snipe-IT asset register', command: 'npx -y snipeit-mcp --read-only', roles: ['assets', 'endpoint'],
     keys: [{ key: 'snipeit api key', label: 'API key', secret: true, value: 'k-123', env: 'SNIPEIT_TOKEN' }] }, { roles, extras });
   assert.equal(res.name, 'snipe-it');
-  assert.deepEqual(res.server.agents, ['it-asset-manager', 'endpoint-engineer']);
+  assert.deepEqual(res.server.agents, ['it-asset-manager', 'infrastructure-engineer']);
   assert.deepEqual([res.server.command, res.server.args], ['npx', ['-y', 'snipeit-mcp', '--read-only']]);
   assert.deepEqual(res.server.env, { SNIPEIT_TOKEN: '${SNIPEIT_API_KEY:-}' }); // the key only lives in .env
   assert.deepEqual(res.server.allow, []); assert.equal(res.server.enabled, true);

@@ -157,7 +157,7 @@ export function createNetwork({ env = {}, dataDir, configDir, fetchImpl = fetch 
 // A network project for a site or office: one project ticket, a subtask per step from a template, each with
 // what to do and what "checked and passed" means. Findings from a review can be added as extra subtasks.
 // Re-running for the same site and template adds only new items.
-export async function openNetworkProject(sd, { configDir, site, template = 'new-site-wifi', title, notes = '', findings = [], owner = 'network-engineer', requester = 'network-engineer', due }) {
+export async function openNetworkProject(sd, { configDir, site, template = 'new-site-wifi', title, notes = '', findings = [], owner = 'infrastructure-engineer', requester = 'infrastructure-engineer', due }) {
   const templates = readJson(path.join(configDir, 'network-project-templates.json'), { templates: {} }).templates;
   const tpl = templates[template];
   if (!tpl) throw new Error(`Unknown template "${template}". Use one of: ${Object.keys(templates).join(', ')}`);

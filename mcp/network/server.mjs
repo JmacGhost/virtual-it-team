@@ -35,7 +35,7 @@ reg('network_open_project', 'Open (or add to) a project ticket for a site or off
   title: z.string().optional(), notes: z.string().optional().describe('Requirements, contacts, dates, anything the person told you'),
   due: z.string().optional().describe('Target go-live date, YYYY-MM-DD'),
   include_review: z.boolean().default(false).describe('Add this site\'s current review findings as extra subtasks'),
-  skip_keys: z.array(z.string()).default([]), owner: z.string().default('network-engineer'),
+  skip_keys: z.array(z.string()).default([]), owner: z.string().default('infrastructure-engineer'),
 }, async ({ site, template, title, notes, due, include_review, skip_keys, owner }) => {
   const findings = include_review ? (await net.review({ site })).findings.filter((f) => !skip_keys.includes(f.key)) : [];
   return openNetworkProject(sd, { configDir: opts.configDir, site, template, title, notes, due, findings, owner });

@@ -50,7 +50,7 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
    - Only for locking leavers: User.ReadWrite.All, DeviceManagementManagedDevices.PrivilegedOperations.All,
      and `M365_ALLOW_ACCOUNT_DISABLE=true`
    - Limit Mail.Send to the sender mailbox with an Exchange application access policy.
-   - For the Endpoint Engineer (read-only): DeviceManagementConfiguration.Read.All, DeviceManagementManagedDevices.Read.All,
+   - For the Infrastructure Engineer (read-only): DeviceManagementConfiguration.Read.All, DeviceManagementManagedDevices.Read.All,
      DeviceManagementServiceConfig.Read.All, and ServiceMessage.Read.All (Message Center posts for the weekly digest).
      Set your standards in `config/endpoint-baseline.json`.
    - **Jamf Pro** (optional, for Macs, iPhones and iPads; works with Intune or on its own): in Jamf Pro go to
@@ -135,7 +135,7 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
 
 Then load the keys and start: `set -a; . ./.env; set +a; claude` (or `npm run listen` for hands-free).
 
-11. **Network (optional), for the Network Engineer.** Read-only API keys; turn on any mix in `.env`:
+11. **Network (optional), for the Infrastructure Engineer.** Read-only API keys; turn on any mix in `.env`:
    - **UniFi**: `UNIFI_MODE=live` and `UNIFI_API_KEY` from unifi.ui.com > API (Site Manager: sites and devices).
      For Wi-Fi settings too, add `UNIFI_CONSOLE_URL` (e.g. https://192.168.1.1) and `UNIFI_LOCAL_API_KEY`
      (UniFi Network > Settings > Control Plane > Integrations).

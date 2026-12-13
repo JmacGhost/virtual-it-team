@@ -1,5 +1,5 @@
 {
-  "_help": "Simulated Intune + Jamf fleet for the Endpoint Engineer. 'source' is which tool manages it (intune or jamf). Dates are relative to 'now' when the review runs: last_sync_days_ago, modified_days_ago.",
+  "_help": "Simulated Intune + Jamf fleet for the Infrastructure Engineer. 'source' is which tool manages it (intune or jamf). Dates are relative to 'now' when the review runs: last_sync_days_ago, modified_days_ago.",
   "devices": [
     {
       "id": "dev-1",

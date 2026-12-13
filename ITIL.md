@@ -17,8 +17,7 @@ The agents' working copy of this is the `itil-framework` skill.
 | onboarding-coordinator | Service request management (joiners and leavers), Relationship management | Deliver |
 | people-tech | Service configuration management (people and identity records), Information security management (account lifecycle), Service request management (HR-driven changes) | Design, Build, Operate |
 | it-asset-manager | IT asset management, Service configuration management, Supplier management | Acquire, Deliver |
-| endpoint-engineer | Monitoring and event management, Deployment management, Infrastructure and platform management | Operate, Transition |
-| network-engineer | Infrastructure and platform management, Availability, Capacity and performance, Monitoring and event management | Design, Operate |
+| infrastructure-engineer | Infrastructure and platform management, Monitoring and event management, Deployment management, Availability, Capacity and performance | Design, Transition, Operate |
 | head-of-security | Information security management (events, incidents, controls, vulnerabilities and governance), Monitoring and event management, Risk management, Supplier management (vendor risk) | Discover, Design, Operate, Support |
 | incident-manager | Incident management (major incidents), Problem management, Continual improvement | Support, Discover |
 | **Senior IT (people)** | **Change enablement: the change authority.** Every change waits for their approval | Transition |

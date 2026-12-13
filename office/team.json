@@ -70,14 +70,9 @@
       "color": "#8f7cff",
       "agents": [
         {
-          "id": "endpoint-engineer",
-          "name": "Endpoint Engineer",
+          "id": "infrastructure-engineer",
+          "name": "Infrastructure Engineer",
           "emoji": "💻"
-        },
-        {
-          "id": "network-engineer",
-          "name": "Network Engineer",
-          "emoji": "📶"
         },
         {
           "id": "incident-manager",

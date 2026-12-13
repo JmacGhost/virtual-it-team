@@ -1,5 +1,5 @@
 // Endpoint management, read-only: Microsoft Intune (Windows, Mac, mobile) and Jamf Pro (Mac, iPhone, iPad),
-// either or both. The Endpoint Engineer uses it to find configurations nobody uses, devices that stopped
+// either or both. The Infrastructure Engineer uses it to find configurations nobody uses, devices that stopped
 // checking in, settings and OS versions that are out of date, and Apple devices missing security fixes
 // (checked against the MacAdmins SOFA feed). It never changes a device or a policy; findings become a
 // project ticket with a checklist for a person.
@@ -193,10 +193,10 @@ export function createEndpoints({ env = {}, dataDir, configDir, fetchImpl = fetc
 
 // Turns review findings into one project ticket with a checklist (a subtask per finding), for a person to work.
 // Re-running adds only new findings to the open project.
-export async function openEndpointProject(sd, { findings, owner = 'it-admin', requester = 'endpoint-engineer' }) {
+export async function openEndpointProject(sd, { findings, owner = 'it-admin', requester = 'infrastructure-engineer' }) {
   const open = (await sd.search({ limit: 200 })).find((t) => t.type === 'project' && t.meta?.kind === 'endpoint-review' && !['resolved', 'closed'].includes(t.status));
   const summary = `Endpoint review ${new Date().toISOString().slice(0, 10)}: ${findings.length} item(s) to do`;
-  const parent = open || await sd.createTicket({ type: 'project', summary, description: 'Checklist from the Endpoint Engineer\'s review. Tick each subtask off as you go.', requester, priority: 'P3', category: 'endpoint', assignee: owner, meta: { kind: 'endpoint-review', keys: [] } });
+  const parent = open || await sd.createTicket({ type: 'project', summary, description: 'Checklist from the Infrastructure Engineer\'s review. Tick each subtask off as you go.', requester, priority: 'P3', category: 'endpoint', assignee: owner, meta: { kind: 'endpoint-review', keys: [] } });
   const have = new Set((await sd.getTicket(parent.id)).meta?.keys || []);
   const added = [];
   let step = (await sd.listSubtasks(parent.id)).length;

@@ -8,8 +8,8 @@
 //  - Every SUPERVISE_EVERY_MIN -> the Help Desk Lead reviews tickets that changed or waited too long: right owner, not stuck,
 //    human needed? Skipped when there are none. Every VIT_SUPERVISE_FULL_EVERY_HOURS (daily) it checks all open tickets.
 //  - Every VIT_ASSET_REVIEW_EVERY_HOURS (weekly) -> the IT Asset Manager reviews the asset register.
-//  - Every VIT_ENDPOINT_REVIEW_EVERY_HOURS (weekly) -> the Endpoint Engineer reviews devices and configurations.
-//  - Every VIT_NETWORK_REVIEW_EVERY_HOURS (weekly) -> the Network Engineer checks every site and its Wi-Fi.
+//  - Every VIT_ENDPOINT_REVIEW_EVERY_HOURS (weekly) -> the Infrastructure Engineer reviews devices and configurations.
+//  - Every VIT_NETWORK_REVIEW_EVERY_HOURS (weekly) -> the Infrastructure Engineer checks every site and its Wi-Fi.
 //
 // Usage:  npm run listen            (runs until stopped; load your .env first)
 //         npm run listen -- --once  (one check, then exit)
@@ -405,20 +405,20 @@ async function check() {
     enqueue({ ticket: 'assets', job: ['asset review', 'it-asset-manager', 'Review the asset register now, following your instructions (assets_review). Finish with a short report.', 'low'] });
     n++;
   }
-  // 5. the Endpoint Engineer reviews device management and opens a project checklist for a person
+  // 5. the Infrastructure Engineer reviews device management and opens a project checklist for a person
   const EP_EVERY_H = Number(env.VIT_ENDPOINT_REVIEW_EVERY_HOURS || 168);
   if (EP_EVERY_H > 0 && Date.now() - (state.lastEndpointReview || 0) > EP_EVERY_H * 3600e3 && !queued('endpoints')) {
     state.lastEndpointReview = Date.now();
-    office('endpoint-engineer', 'briefing', 'Reviewing devices and configurations');
-    enqueue({ ticket: 'endpoints', job: ['endpoint review', 'endpoint-engineer', 'Do your endpoint review now, following your instructions. Finish with a short report.', 'low'] });
+    office('infrastructure-engineer', 'briefing', 'Reviewing devices and configurations');
+    enqueue({ ticket: 'endpoints', job: ['endpoint review', 'infrastructure-engineer', 'Do your endpoint review now, following your instructions. Finish with a short report.', 'low'] });
     n++;
   }
-  // 6. the Network Engineer checks every site (offline devices, firmware, Wi-Fi security) and adds work to a checklist
+  // 6. the Infrastructure Engineer checks every site (offline devices, firmware, Wi-Fi security) and adds work to a checklist
   const NET_EVERY_H = Number(env.VIT_NETWORK_REVIEW_EVERY_HOURS || 168);
   if (NET_EVERY_H > 0 && Date.now() - (state.lastNetworkReview || 0) > NET_EVERY_H * 3600e3 && !queued('network')) {
     state.lastNetworkReview = Date.now();
-    office('network-engineer', 'briefing', 'Checking sites and Wi-Fi');
-    enqueue({ ticket: 'network', job: ['network review', 'network-engineer', 'Do your network review now, following your instructions. Finish with a short report.', 'low'] });
+    office('infrastructure-engineer', 'briefing', 'Checking sites and Wi-Fi');
+    enqueue({ ticket: 'network', job: ['network review', 'infrastructure-engineer', 'Do your network review now, following your instructions. Finish with a short report.', 'low'] });
     n++;
   }
   // 7. security: the Head of Security's weekly threat briefing and posture review

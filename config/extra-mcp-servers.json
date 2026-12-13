@@ -13,7 +13,7 @@
         "help-desk-triage": "viewer",
         "help-desk-tech": "editor",
         "help-desk-lead": "editor",
-        "endpoint-engineer": "editor"
+        "infrastructure-engineer": "editor"
       },
       "tools": {
         "viewer": [
