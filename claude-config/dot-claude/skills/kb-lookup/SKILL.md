@@ -8,7 +8,7 @@ description: Search the IT knowledge base before troubleshooting or replying, an
 1. Search with `servicedesk_kb_search` using 2-4 key words from the symptom (for example "outlook offline", "mfa new phone").
 2. Search the company docs app for past issues too: call `servicedesk_docs_destination` once per ticket. If it names a `search_with` server you have tools on, search the IT folder (`path` under `parent`) with the same key words:
    - `notion`: `notion-search`, then `notion-fetch` the best match.
-   - `confluence`: `searchConfluenceUsingCql` limited to the space and folder, then `getConfluencePage`.
+   - `confluence`: `searchConfluence` (CQL) limited to the space and folder, then `getConfluenceContent`.
    - `google-drive`: its file search, limited to the IT folder.
    - `microsoft-365` (SharePoint): `search-query` scoped to the IT site or library.
    Past write-ups there count as KB articles: same matching rules, and cite their link.

@@ -11,8 +11,8 @@ A ticket can't be resolved until it has its documentation link. `servicedesk_doc
 2. **Known or recurring fix** (an article already covers exactly this): call `servicedesk_document_fix` with `ticket_id` and the article's `file_name`, no markdown. If the article needed a correction, pass the corrected `markdown` instead.
 3. **New fix** (nothing covers it): write the article (format below), then:
    - Call `servicedesk_docs_destination` with the ticket category. If `mcp_server` is `notion` or `confluence`, publish it there yourself first:
-     a. Find the IT folder: the pages named in `path` under `parent` (`notion-search` / `getConfluencePageDescendants`). Make any missing level as an empty page under the one above it, named exactly as in `path` (the IT folder, then the category). Search first so the IT folder is never made twice.
-     b. Look in that folder for a page with the same title. Update it (`notion-update-page` / `updateConfluencePage`) if it exists, otherwise create it (`notion-create-pages` / `createConfluencePage`) with the article body (no front matter).
+     a. Find the IT folder: the pages named in `path` under `parent` (`notion-search` / `searchConfluence` with CQL `ancestor = <parent id>`, or `listConfluenceContent` for the space). Make any missing level as an empty page under the one above it, named exactly as in `path` (the IT folder, then the category). Search first so the IT folder is never made twice.
+     b. Look in that folder for a page with the same title. Update it (`notion-update-page` / `updateConfluenceContent`) if it exists, otherwise create it (`notion-create-pages` / `createConfluenceContent`) with the article body (no front matter).
      c. Keep the page's link.
    - Call `servicedesk_document_fix` with `ticket_id`, `file_name` (kebab-case of the title), `markdown`, and `published_url` (the link from step c, if you made a page). It keeps a copy in the built-in KB and also sends it to any URL/email set up (Google Drive and SharePoint are filed that way).
    - If the docs app fails (not signed in, no access to the parent), still call `servicedesk_document_fix` without `published_url` and tell the Lead.
