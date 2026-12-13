@@ -239,6 +239,8 @@ async function handleSettings(req, res, url) {
       ai: () => settings.setAi(j, by),
       'ai-models': () => settings.aiModels(j),
       'ai-test': () => settings.testAi(j),
+      'claude-signin': () => settings.claudeSignIn(j, by),
+      'claude-signin-status': () => settings.claudeSignInStatus(),
       key: () => settings.setKey(j.key, j.value, by),
       'device-code': () => settings.deviceCode(j, by),
       'key-add': () => settings.addKey(j, by),

@@ -25,6 +25,9 @@
   label { display:block; font-weight:600; font-size:13px; margin:14px 0 5px; }
   input[type=text], input[type=password], input[type=email], select { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:7px; font:inherit; }
   .hint { font-size:12.5px; color:var(--muted); margin-top:4px; }
+  .hint.ok { color:var(--ok); font-weight:600; } .hint.bad { color:var(--bad); } .hint.wait { color:var(--ink, inherit); }
+  label.check { display:flex; align-items:center; gap:8px; font-weight:500; } label.check input { width:auto; margin:0; }
+  #aiSignInLink { align-self:center; margin-left:12px; font-size:13.5px; }
   .choices { display:grid; gap:10px; }
   .choice { border:1px solid var(--line); border-radius:9px; padding:12px 14px; display:flex; gap:10px; cursor:pointer; }
   .choice:has(input:checked) { border-color:var(--navy); background:#eef2f9; }
@@ -57,9 +60,15 @@
       <h2>1. Choose the AI that runs your team</h2>
       <p class="lead">The agents need an AI to think with. Pick how they sign in to Claude. You can switch to OpenRouter, ChatGPT, Gemini and others later in Settings &gt; AI engine.</p>
       <div class="choices">
-        <label class="choice"><input type="radio" name="aimode" value="login"><div><b>Use the Claude login on this computer</b><span>Simplest if Claude Code is installed and signed in here. Nothing to paste.</span></div></label>
+        <label class="choice"><input type="radio" name="aimode" value="login"><div><b>Sign in with your Claude account</b><span>Simplest. Sign in once in the browser, with single sign-on if your company uses it. Nothing to paste.</span></div></label>
         <label class="choice"><input type="radio" name="aimode" value="token"><div><b>Claude subscription token</b><span>Run <code>claude setup-token</code> in a terminal and paste what it prints (starts sk-ant-oat).</span></div></label>
         <label class="choice"><input type="radio" name="aimode" value="api"><div><b>Anthropic API key</b><span>Pay as you go, from console.anthropic.com (starts sk-ant-api).</span></div></label>
+      </div>
+      <div id="aiLoginBox" style="display:none">
+        <p class="hint" id="aiLoginState">Checking whether this computer is signed in to Claude…</p>
+        <label class="check"><input type="checkbox" id="aiSso"> My company signs in to Claude with single sign-on (SSO)</label>
+        <label for="aiEmail">Work email (optional, fills in the sign-in page)</label><input type="email" id="aiEmail" autocomplete="email" placeholder="you@company.com">
+        <div class="row"><button class="btn primary" id="aiSignIn">Sign in with Claude</button><a id="aiSignInLink" target="_blank" rel="noopener" style="display:none">Open the sign-in page</a></div>
       </div>
       <div id="aiKeyBox" style="display:none"><label for="aiKey">Paste it here <span class="set" id="aiKeySet"></span></label><input type="password" id="aiKey" autocomplete="off" placeholder="Leave empty to keep the saved one"></div>
       <div class="out" id="aiOut"></div>
@@ -278,7 +287,44 @@ Object.values(PICK).forEach((id) => $(id).addEventListener('change', (e) => { sy
 async function keys(obj) { for (const [key, value] of Object.entries(obj)) if (value) await post('key', { key, value }); }
 
 // 1. AI
-document.querySelectorAll('input[name=aimode]').forEach((r) => r.addEventListener('change', () => { $('aiKeyBox').style.display = r.value === 'login' ? 'none' : 'block'; mark('aiKeySet', r.value === 'token' ? S.ai.tokenSet : S.ai.apiKeySet); }));
+document.querySelectorAll('input[name=aimode]').forEach((r) => r.addEventListener('change', () => {
+  $('aiKeyBox').style.display = r.value === 'login' ? 'none' : 'block'; $('aiLoginBox').style.display = r.value === 'login' ? 'block' : 'none';
+  mark('aiKeySet', r.value === 'token' ? S.ai.tokenSet : S.ai.apiKeySet);
+  if (r.value === 'login') showSignIn();
+}));
+// Sign in with Claude: the office starts Claude's own sign-in on this computer and watches until it is done
+function signInText(s) {
+  if (!s.installed) return ['bad', 'Claude Code isn\'t installed on this computer, so it can\'t sign in here. Install it, or pick a token instead.'];
+  if (s.loggedIn) return ['ok', `Signed in to Claude${s.account ? ' as ' + s.account : ''}${s.org ? ' (' + s.org + ')' : ''}. Press Save and continue.`];
+  if (s.running) return ['wait', 'Finish signing in in the browser window that just opened. This page updates by itself.'];
+  if (s.error) return ['bad', `The sign-in didn't finish: ${s.error}`];
+  return ['', 'Not signed in yet. Press Sign in with Claude: a browser window opens where you sign in (with your company\'s single sign-on if you tick the box).'];
+}
+let signInTimer = null;
+function paintSignIn(s) {
+  const [kind, text] = signInText(s);
+  const el = $('aiLoginState'); el.className = 'hint ' + kind; el.textContent = text;
+  $('aiSignIn').textContent = s.loggedIn ? 'Sign in again' : 'Sign in with Claude';
+  $('aiSignIn').disabled = !!s.running || !s.installed;
+  const a = $('aiSignInLink'); a.style.display = s.running && s.url ? '' : 'none'; if (s.url) a.href = s.url;
+}
+async function showSignIn() {
+  try { paintSignIn(await post('claude-signin-status')); } catch (err) { say('aiOut', 'bad', err.message); }
+}
+function watchSignIn() {
+  clearInterval(signInTimer);
+  const until = Date.now() + 5 * 60e3;
+  signInTimer = setInterval(async () => {
+    let s; try { s = await post('claude-signin-status'); } catch { return; }
+    paintSignIn(s);
+    if (s.loggedIn) { clearInterval(signInTimer); okSteps.add('ai'); say('aiOut', 'ok', 'Signed in. The agents will use this Claude account.'); }
+    else if (!s.running || Date.now() > until) clearInterval(signInTimer);
+  }, 2000);
+}
+$('aiSignIn').onclick = async () => {
+  try { paintSignIn(await post('claude-signin', { sso: $('aiSso').checked, email: $('aiEmail').value.trim() })); watchSignIn(); }
+  catch (err) { say('aiOut', 'bad', err.message); }
+};
 $('aiNext').onclick = (e) => saveStep('ai', async () => {
   const mode = document.querySelector('input[name=aimode]:checked')?.value;
   if (!mode) throw new Error('Pick one of the three.');

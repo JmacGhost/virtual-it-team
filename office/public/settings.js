@@ -269,7 +269,7 @@
     'openai-compatible': { about: 'Your own server or gateway (Ollama, LM Studio, vLLM…) that speaks the OpenAI API.', key: 'API key (only if your server needs one)', base: 'Base address, for example http://localhost:11434/v1' },
   };
   const CLAUDE_MODES = {
-    login: { key: '', help: 'Uses the Claude account already signed in here (claude auth login in a terminal). Nothing to paste. On a server or in Docker, use a token instead.' },
+    login: { key: '', help: 'Press Sign in with Claude: a browser window opens on this computer where you sign in, with your company\'s single sign-on if it uses one. Nothing to paste. On a server or in Docker, use a token instead.' },
     token: { key: 'Claude subscription token', help: 'In a terminal, run claude setup-token, sign in, and paste the token it prints (it starts sk-ant-oat). Uses your Pro or Max plan.' },
     api: { key: 'Anthropic API key', help: 'Create a key at console.anthropic.com > API keys (it starts sk-ant-api). Billed per use.' },
   };
@@ -302,6 +302,8 @@
     $('aiModelRow').style.display = claude ? 'none' : ''; // .grid2 sets display, so hidden alone isn't enough
     $('aiKeyLabel').textContent = claude ? cm.key : info.key || 'API key';
     $('aiKeyRow').hidden = claude && mode === 'login';
+    $('aiLoginRow').hidden = !(claude && mode === 'login');
+    if (claude && mode === 'login') showSignIn();
     $('aiKey').value = '';
     const keySaved = claude ? (mode === 'api' ? a.claudeApiKeySet : a.claudeTokenSet) : saved && a.keySet;
     $('aiKey').placeholder = keySaved ? 'Saved. Leave empty to keep it.' : claude ? 'Paste it here' : 'Paste the key';
@@ -312,13 +314,42 @@
     $('aiTestOut').textContent = '';
     loadAiModels();
   }
+  // Sign in with Claude: the office starts Claude's own sign-in on this computer and watches until it is done
+  async function signInAsk(action, body = {}) {
+    const r = await fetch(`/api/settings/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+    if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  }
+  function paintSignIn(s) {
+    const text = !s.installed ? 'Claude Code isn\'t installed on this computer, so it can\'t sign in here. Install it, or use a token instead.'
+      : s.loggedIn ? `Signed in to Claude${s.account ? ' as ' + s.account : ''}${s.org ? ' (' + s.org + ')' : ''}. The agents use this account.`
+      : s.running ? 'Finish signing in in the browser window that just opened. This page updates by itself.'
+      : s.error ? `The sign-in didn't finish: ${s.error}` : 'Not signed in yet.';
+    $('aiLoginState').innerHTML = dot(!!s.loggedIn, esc(text), esc(text));
+    $('aiSignIn').textContent = s.loggedIn ? 'Sign in again' : 'Sign in with Claude';
+    $('aiSignIn').disabled = !!s.running || !s.installed;
+    $('aiSignInLink').hidden = !(s.running && s.url); if (s.url) $('aiSignInLink').href = s.url;
+  }
+  async function showSignIn() { try { paintSignIn(await signInAsk('claude-signin-status')); } catch (e) { $('aiLoginState').textContent = e.message; } }
+  let signInTimer = null;
+  function watchSignIn() {
+    clearInterval(signInTimer);
+    const until = Date.now() + 5 * 60e3;
+    signInTimer = setInterval(async () => {
+      let s; try { s = await signInAsk('claude-signin-status'); } catch { return; }
+      paintSignIn(s);
+      if (s.loggedIn) { clearInterval(signInTimer); S.ai.claudeSignedIn = true; renderRail(); }
+      else if (!s.running || Date.now() > until) clearInterval(signInTimer);
+    }, 2000);
+  }
   function renderAi() {
     const a = S.ai;
     $('aiClaudeMode').value = a.claudeMode || 'token';
     $('aiProv').innerHTML = a.providers.map((p) => `<option value="${esc(p)}"${p === a.provider ? ' selected' : ''}>${esc(a.names?.[p] || nice(p))}</option>`).join('');
     showAiProvider(a.provider);
     $('aiStatus').innerHTML = a.provider === 'claude'
-      ? dot(a.claudeSignedIn, a.claudeMode === 'login' ? 'Using the Claude account signed in on this computer' : 'Claude is signed in on the server', 'Not signed in yet: sign in to Claude on this computer (claude auth login), or paste a Claude token or API key below')
+      ? dot(a.claudeSignedIn, a.claudeMode === 'login' ? 'Using the Claude account signed in on this computer' : 'Claude is signed in on the server', 'Not signed in yet: press Sign in with Claude below, or paste a Claude token or API key')
       : a.problem ? dot(false, '', esc(a.problem)) : dot(true, a.keySet ? 'Ready: the API key is set' : 'Ready: no API key needed', '');
   }
   // The Keys page starts empty: a panel appears for each MCP server you switch on or add (under Tools) and for keys
@@ -552,6 +583,10 @@
   $('aiProv').addEventListener('change', () => showAiProvider($('aiProv').value));
   $('aiKey').addEventListener('change', loadAiModels);
   $('aiClaudeMode').addEventListener('change', () => showAiProvider($('aiProv').value));
+  $('aiSignIn').addEventListener('click', async () => {
+    try { paintSignIn(await signInAsk('claude-signin', { sso: $('aiSso').checked, email: $('aiEmail').value.trim() })); watchSignIn(); }
+    catch (e) { $('aiLoginState').textContent = e.message; }
+  });
   $('aiBase').addEventListener('change', loadAiModels);
   $('aiTest').addEventListener('click', async () => {
     const b = $('aiTest'); b.disabled = true; $('aiTestOut').textContent = 'Testing…';
