@@ -8,7 +8,6 @@
 import { createDeviceStore } from '../mcp/remote/store.mjs';
 import { createEntra } from '../mcp/microsoft/entra.mjs';
 import { createJsm } from '../mcp/jsm/jsm.mjs';
-import { createDocs } from '../mcp/docs/docs.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -88,6 +87,8 @@ const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and acc
 const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', 'atlassian-assets': 'atlassian.com', confluence: 'atlassian.com', notion: 'notion.so', github: 'github.com', salesforce: 'salesforce.com', netsuite: 'netsuite.com', splunk: 'splunk.com', datadog: 'datadoghq.com', unifi: 'ui.com', meraki: 'meraki.cisco.com', mist: 'mist.com', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
   crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com', 'microsoft-365': 'microsoft365.com',
   'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
+// quick adds that hold documents, and the docs app each one is (DOCS_APP)
+const DOCS_QUICK = { confluence: 'confluence', notion: 'notion', 'google-apps': 'google-drive', 'microsoft-365': 'sharepoint' };
 export const QUICK_SERVERS = {
   microsoft: { builtIn: 'microsoft', vendor: 'Microsoft Entra',
     about: 'The built-in Entra server: find users and groups and list members, for the Access Manager (and the Help Desk Lead to look). Group changes only happen after senior IT approves each one. In Entra > App registrations, make an app with a client secret and the Graph application permissions User.Read.All, GroupMember.ReadWrite.All and Group.Create, with admin consent. Keys: tenant ID, client ID and secret.' },
@@ -124,11 +125,13 @@ export const QUICK_SERVERS = {
     about: 'Atlassian\'s official Rovo MCP server, given only its 13 read-only Assets tools (objects, schemas, object types, AQL search), for IT Assets and People & Onboarding. Nothing to paste: sign in once with an Atlassian account that can see Assets (start claude and run /mcp).',
     url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['assets', 'people'], allow: ['getAssetsObject', 'getAssetsObjectsById', 'getAssetsObjectSchema', 'getAssetsObjectType', 'getAssetsServiceObjectsById', 'listAssetsObjectSchemas', 'listAssetsObjectTypeAttributes', 'queryAssetsObjects', 'queryAssetsObjectSchemaAttributes', 'queryAssetsObjectsUsingAql', 'queryAssetsObjectTypes', 'queryAssetsReferenceTypes', 'searchAssetsObjects'] },
   confluence: { name: 'confluence', vendor: 'Confluence', docs: 'https://developer.atlassian.com/cloud/rovo-mcp/guides/getting-started/',
-    about: 'Atlassian\'s official Rovo MCP server for Confluence, so the Help Desk can read your IT docs and runbooks. Nothing to paste: sign in once with an Atlassian account (start claude and run /mcp). It also has write tools: choose read-only tools (get and search) under Tools.',
-    url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['helpdesk'] },
+    about: 'Atlassian\'s official Rovo MCP server for Confluence. Every agent searches your IT folder there for past fixes and writes each new fix into it (search, read, create and update pages only; nothing is deleted or moved). Nothing to paste: sign in once with an Atlassian account (start claude and run /mcp). Then pick Confluence and the IT folder under Guard rails > Documentation.',
+    url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['helpdesk', 'identity', 'people', 'assets', 'endpoint', 'network', 'security'],
+    allow: ['getAccessibleAtlassianResources', 'getConfluenceSpaces', 'getConfluencePage', 'getPagesInConfluenceSpace', 'getConfluencePageDescendants', 'searchConfluenceUsingCql', 'createConfluencePage', 'updateConfluencePage'] },
   notion: { name: 'notion', vendor: 'Notion', docs: 'https://developers.notion.com/guides/mcp/get-started-with-mcp',
-    about: 'Notion\'s own hosted MCP server, so the Help Desk can read your IT docs and runbooks in Notion. Nothing to paste: sign in once with a Notion account (start claude and run /mcp). It also has write tools: choose read-only tools (search and fetch) under Tools.',
-    url: 'https://mcp.notion.com/mcp', oauth: true, roles: ['helpdesk'] },
+    about: 'Notion\'s own hosted MCP server. Every agent searches your IT folder there for past fixes and writes each new fix into it (search, fetch, create and update pages only; nothing is deleted or moved). Nothing to paste: sign in once with a Notion account and give it the page your IT folder goes under (start claude and run /mcp). Then pick Notion and the IT folder under Guard rails > Documentation.',
+    url: 'https://mcp.notion.com/mcp', oauth: true, roles: ['helpdesk', 'identity', 'people', 'assets', 'endpoint', 'network', 'security'],
+    allow: ['notion-search', 'notion-fetch', 'notion-create-pages', 'notion-update-page'] },
   github: { name: 'github', vendor: 'GitHub', docs: 'https://github.com/github/github-mcp-server',
     about: 'GitHub\'s official hosted MCP server, read-only, for the Endpoint Engineer and Security: your IT scripts, config repos, issues, pull requests and security alerts. In GitHub > Settings > Developer settings, make a fine-grained personal access token with read-only access to the repos IT uses. Key: that token.',
     url: 'https://api.githubcopilot.com/mcp/readonly', roles: ['endpoint', 'security'], keys: [{ key: 'GITHUB_MCP_TOKEN' }] },
@@ -499,7 +502,12 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
         for (const [name, vendor, url] of q.servers) last = this.addServer({ name, vendor, url, oauth: true, keys: q.keys, oauthClient: q.oauthClient, docs: q.docs, roles: q.roles.filter((r) => roles.includes(r)) }, by);
         return { ...last, detail: `added ${q.vendor}`, note: 'Sign in once: start claude and run /mcp. Then choose their tools under Tools.' };
       }
-      return this.addServer({ ...q, roles: q.roles.filter((r) => roles.includes(r)) }, by, q.env); // fixed settings come only from here, never from the page
+      const added = this.addServer({ ...q, roles: q.roles.filter((r) => roles.includes(r)) }, by, q.env); // fixed settings come only from here, never from the page
+      if (QUICK_GROUPS[id] === 'Documentation') { // a docs app: it becomes where fixes are written, unless another one already is
+        if ((env().DOCS_APP || 'none') === 'none') writeEnv({ DOCS_APP: id });
+        return { ...added, note: `Sign in once: start claude and run /mcp. Then choose where the IT folder goes under Guard rails > Documentation.` };
+      }
+      return added;
     },
 
     // undo a quick add that won't be used: built-in ones are switched back off, added servers are removed
@@ -893,9 +901,10 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
         okta: { keys: has('OKTA_ORG_URL', 'OKTA_API_TOKEN'), org: e.OKTA_ORG_URL || '', live: e.OKTA_MODE === 'live' },
         google: { file: e.GOOGLE_SERVICE_ACCOUNT_FILE || '', admin: e.GOOGLE_ADMIN_EMAIL || '', live: e.GOOGLE_MODE === 'live' },
         freshdesk: { on: !!extras.freshdesk?.enabled, keys: has('FRESHDESK_API_KEY', 'FRESHDESK_DOMAIN'), domain: e.FRESHDESK_DOMAIN || '' },
-        docs: { app: e.DOCS_APP || 'none', parent: e.DOCS_PARENT || '', folder: e.DOCS_IT_FOLDER || '', layout: e.DOCS_FOLDER_LAYOUT || 'by-category',
-          site: e.ATLASSIAN_SITE || '', email: e.DOCS_ATLASSIAN_EMAIL || e.ATLASSIAN_EMAIL || '', tenant: e.DOCS_MS_TENANT_ID || '', client: e.DOCS_MS_CLIENT_ID || '',
-          keys: { notion: !!e.DOCS_NOTION_TOKEN, confluence: !!e.DOCS_ATLASSIAN_TOKEN, 'google-drive': !!e.DOCS_GOOGLE_SA_FILE && fs.existsSync(e.DOCS_GOOGLE_SA_FILE), sharepoint: !!e.DOCS_MS_CLIENT_SECRET } },
+        // the docs apps' quick adds (the same ones as Settings > API keys & MCP servers), and the IT folder
+        docs: { app: e.DOCS_APP || 'none', parent: e.DOCS_PARENT || '', folder: e.DOCS_IT_FOLDER || '',
+          catalogue: Object.entries(DOCS_QUICK).map(([id, app]) => { const q = QUICK_SERVERS[id]; return { id, app, vendor: q.vendor, about: q.about, oauth: !!(q.oauth || q.servers),
+            added: !!extras[q.servers ? q.servers[0][0] : q.name || id], needs: (q.keys || []).map((k) => k.key).filter((k) => !e[k]) }; }) },
         choices: readJson(p('data/setup.json')).choices || {},
       };
     },
@@ -903,7 +912,6 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     async setupTest(what) {
       const e = env();
       try {
-        if (what === 'docs') return await createDocs({ env: e }).status();
         if (what === 'ai') {
           const r = await this.testAi({ provider: e.VIT_AI_PROVIDER || 'claude', claudeMode: !e.CLAUDE_CODE_OAUTH_TOKEN && e.ANTHROPIC_API_KEY ? 'api' : 'token', model: e.VIT_AI_MODEL, modelFast: e.VIT_AI_MODEL_FAST, baseUrl: e.VIT_AI_BASE_URL });
           if ((e.VIT_AI_PROVIDER || 'claude') === 'claude' && !e.CLAUDE_CODE_OAUTH_TOKEN && !e.ANTHROPIC_API_KEY) {
@@ -959,50 +967,15 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       } catch (err) { return { ok: false, detail: String(err.message || err).slice(0, 300) }; }
     },
     // the wizard's plain (non-secret) values and its picks; secrets go through setKey / setChat
-    // Documentation step: save the docs app and its keys, check they work, and list the places the IT folder can go
-    async docsConnect({ app, values = {}, googleKey = '' } = {}, by) {
-      if (!['notion', 'confluence', 'google-drive', 'sharepoint', 'none'].includes(app)) throw new Error('Pick a docs app');
-      const ALLOWED = { DOCS_NOTION_TOKEN: /^(ntn_|secret_)\S{20,}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, DOCS_ATLASSIAN_EMAIL: /^[^@\s]+@[^@\s]+\.[^@\s]+$/, DOCS_ATLASSIAN_TOKEN: /^\S{20,400}$/,
-        DOCS_MS_TENANT_ID: /^[\w.-]{1,100}$/, DOCS_MS_CLIENT_ID: /^[\w-]{1,100}$/, DOCS_MS_CLIENT_SECRET: /^\S{8,200}$/ };
-      const HINT = { DOCS_NOTION_TOKEN: 'The Notion secret starts with ntn_', ATLASSIAN_SITE: 'The Confluence site looks like yourcompany.atlassian.net', DOCS_ATLASSIAN_EMAIL: 'Check the Atlassian email', DOCS_ATLASSIAN_TOKEN: 'Paste the whole API token' };
-      const up = { DOCS_APP: app };
-      for (const [k, v] of Object.entries(values)) {
-        if (!ALLOWED[k]) throw new Error(`${k} can't be set here`);
-        let val = String(v ?? '').trim();
-        if (k === 'ATLASSIAN_SITE') val = val.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-        if (!val) continue; // empty keeps the saved one
-        if (!ALLOWED[k].test(val)) throw new Error(HINT[k] || `Check ${k}`);
-        up[k] = val;
-      }
-      if (googleKey) {
-        let k; try { k = JSON.parse(googleKey); } catch { throw new Error('Paste the whole service account key file (JSON).'); }
-        if (k.type !== 'service_account' || !k.client_email || !k.private_key) throw new Error('That isn\'t a service account key. In Google Cloud > IAM > Service accounts > Keys, add a JSON key and paste the file.');
-        const f = p('data/secrets/docs-google-sa.json');
-        fs.mkdirSync(path.dirname(f), { recursive: true });
-        fs.writeFileSync(f, JSON.stringify(k), { mode: 0o600 });
-        up.DOCS_GOOGLE_SA_FILE = f;
-      }
-      writeEnv(up);
-      record(by, 'setup', `docs app: ${app}${Object.keys(up).length > 1 ? ` (keys: ${Object.keys(up).filter((x) => x !== 'DOCS_APP').join(', ')})` : ''}`);
-      if (app === 'none') return { ok: true, detail: 'New fixes stay in the team\'s own knowledge base.', places: [] };
-      const docs = createDocs({ env: env() });
-      try {
-        const places = await docs.places();
-        const who = app === 'google-drive' ? (() => { try { return JSON.parse(fs.readFileSync(env().DOCS_GOOGLE_SA_FILE, 'utf8')).client_email; } catch { return ''; } })() : '';
-        return { ok: true, places, detail: places.length ? `Connected. Pick where the IT folder goes (${places.length} found).`
-          : { notion: 'Connected, but Notion shows no pages yet. Open the page the IT folder goes under, click ••• > Connections and add your integration, then press Connect again.',
-            confluence: 'Connected, but this account sees no spaces. Check it can open the IT space.', 'google-drive': `Connected, but no folders are shared yet. Add ${who} to the shared drive as Content manager, then press Connect again.`, sharepoint: 'Connected, but no sites were found. Check the app has Sites.Selected (granted on the site) or Sites.ReadWrite.All.' }[app] };
-      } catch (err) { return { ok: false, places: [], detail: err.message }; }
-    },
-
     setupSave({ values = {}, choices } = {}, by) {
       const ALLOWED = { OKTA_ORG_URL: /^https:\/\/[a-z0-9.-]+$/i, OKTA_MODE: /^(live|simulated)$/, GOOGLE_MODE: /^(live|simulated)$/, GOOGLE_SERVICE_ACCOUNT_FILE: /^[\w./ -]{1,200}$/, GOOGLE_ADMIN_EMAIL: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
-        FRESHDESK_DOMAIN: /^[a-z0-9.-]+\.freshdesk\.com$/i, MS_TENANT_ID: /^[\w.-]{1,100}$/, MS_CLIENT_ID: /^[\w-]{1,100}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, ATLASSIAN_EMAIL: /^([^@\s]+@[^@\s]+\.[^@\s]+)?$/ };
+        FRESHDESK_DOMAIN: /^[a-z0-9.-]+\.freshdesk\.com$/i, MS_TENANT_ID: /^[\w.-]{1,100}$/, MS_CLIENT_ID: /^[\w-]{1,100}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, ATLASSIAN_EMAIL: /^([^@\s]+@[^@\s]+\.[^@\s]+)?$/,
+        DOCS_PUBLISH_URL: /^https:\/\/\S{3,300}$/ };
       const up = {};
       for (const [k, v] of Object.entries(values)) {
         if (!ALLOWED[k]) throw new Error(`${k} can't be set here`);
         const val = String(v ?? '').trim().replace(/\/+$/, '');
-        if (val && !ALLOWED[k].test(val)) throw new Error({ OKTA_ORG_URL: 'The Okta address looks like https://yourcompany.okta.com', FRESHDESK_DOMAIN: 'The Freshdesk domain looks like yourcompany.freshdesk.com', ATLASSIAN_SITE: 'The Jira site looks like yourcompany.atlassian.net' }[k] || `Check ${k}`);
+        if (val && !ALLOWED[k].test(val)) throw new Error({ OKTA_ORG_URL: 'The Okta address looks like https://yourcompany.okta.com', FRESHDESK_DOMAIN: 'The Freshdesk domain looks like yourcompany.freshdesk.com', DOCS_PUBLISH_URL: 'The docs URL starts with https://', ATLASSIAN_SITE: 'The Jira site looks like yourcompany.atlassian.net' }[k] || `Check ${k}`);
         if (val) up[k] = val;
       }
       if (Object.keys(up).length) writeEnv(up);

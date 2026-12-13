@@ -10,9 +10,10 @@
 //                       company mailbox (Microsoft 365 or Gmail). Saved to data/outbox/ until email is live.
 //   DOCS_LINK_BASE      where people can read the docs, e.g. a SharePoint or Confluence folder link.
 //                       The link becomes <DOCS_LINK_BASE>/<file>, unless the URL above replied with its own.
-//   DOCS_APP            notion | confluence | google-drive | sharepoint (the setup wizard, or Settings > Guard rails >
-//                       Documentation). The agents write the page through the built-in docs server (mcp/docs), which
-//                       only writes inside the IT folder, and pass its link here.
+//   DOCS_APP            notion | confluence | google-drive | sharepoint (Settings > Guard rails > Documentation).
+//                       Notion and Confluence: the agents write the page themselves through that app's MCP server
+//                       and pass its link here. Google Drive / SharePoint: searched through their read-only MCP
+//                       servers; new docs are filed by DOCS_PUBLISH_URL (the payload says which folder).
 //   DOCS_PARENT         where the IT folder lives: Confluence space key or parent page link, Notion parent
 //                       page link, Drive folder link or SharePoint site/library link.
 //   DOCS_IT_FOLDER      the IT folder (or path, e.g. "IT/Infrastructure") made under DOCS_PARENT. Default "IT Documentation".
@@ -32,13 +33,17 @@ export function docsConfig(env) {
 }
 
 export const DOCS_APPS = ['none', 'notion', 'confluence', 'google-drive', 'sharepoint'];
+// the MCP server (its name in Settings) the agents search each docs app with, and the one they write pages with
+const SEARCH_WITH = { notion: 'notion', confluence: 'confluence', 'google-drive': 'google-drive', sharepoint: 'microsoft-365' };
+const WRITE_WITH = { notion: 'notion', confluence: 'confluence' };
 
 // Where an article goes in the company's docs app: <parent> / <IT folder> [/ <Category>].
 export function docsDestination(cfg, category) {
   const section = cfg.layout === 'by-category' && category ? String(category).replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '';
   return {
     app: cfg.app, parent: cfg.parent || null, folder: cfg.folder, path: [cfg.folder, section].filter(Boolean).join('/'),
-    mcp_server: cfg.app !== 'none' ? 'docs' : null, // the built-in docs server: docs_search, then docs_publish, whose link is published_url
+    mcp_server: WRITE_WITH[cfg.app] || null, // the agent makes the page there and passes its link as published_url
+    search_with: SEARCH_WITH[cfg.app] || null,
   };
 }
 
@@ -101,7 +106,7 @@ export function createDocPublisher({ env = {}, dataDir, kbDir, sendEmail, fetchI
           out.sent_to.push(`${to}${r?.mode === 'simulated' ? ' (simulated, saved to data/outbox)' : ''}`);
         } catch (e) { out.problems.push(`email ${to}: ${e.message}`); }
       }
-      if (!publishedUrl && dest.mcp_server) out.problems.push(`The docs app is ${dest.app} but no published_url was passed: write it with docs_publish first`);
+      if (!publishedUrl && dest.mcp_server) out.problems.push(`The docs app is ${dest.app} but no published_url was passed: make the page in ${dest.path} with the ${dest.mcp_server} MCP server first`);
       if (!cfg.url && !cfg.emails.length && !publishedUrl) out.note = 'No docs destination set yet (DOCS_PUBLISH_URL / DOCS_PUBLISH_EMAIL), so it is saved in kb/ only.';
       remember(file, { title, link: out.link, published_at: new Date().toISOString(), ticket: ticketId || null });
       return out;

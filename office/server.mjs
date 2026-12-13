@@ -254,7 +254,6 @@ async function handleSettings(req, res, url) {
       'setup-test': () => settings.setupTest(j.what),
       'setup-done': () => settings.setupDone(by),
       'setup-save': () => settings.setupSave(j, by),
-      'docs-connect': () => settings.docsConnect(j, by),
       'update-check': () => updater.check(),
       update: async () => {
         const busy = busyAgents();

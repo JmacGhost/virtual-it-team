@@ -29,7 +29,7 @@ test('every role, agent, key and MCP server in the list really exists', () => {
     for (const m of JSON.stringify(s).matchAll(/\$\{([A-Z0-9_]+)/g)) assert.ok(m[1] in example, `${name} uses ${m[1]}, missing from .env.example`);
   }
   // the shipped list holds only the team's own servers, remote support, Microsoft groups and Jira Service Management (all off until switched on): people add their own servers
-  assert.deepEqual(Object.keys(extras.servers), ['remote', 'microsoft', 'jsm', 'docs']);
+  assert.deepEqual(Object.keys(extras.servers), ['remote', 'microsoft', 'jsm']);
   assert.equal(extras.servers.remote.enabled, false);
   assert.ok(!all.some((c) => c.kind === 'mcp'));
 });
