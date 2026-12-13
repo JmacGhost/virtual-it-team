@@ -49,3 +49,9 @@ test('npm run access -- set changes a level and moves old servers over to levels
   assert.throws(() => setAccess(extras, 'jira', 'help-desk-tech', 'admin', agents), /Level must be/);
   assert.match(table(extras.servers, agents), /help-desk-lead\s+Lead/);
 });
+
+test('a retired role\'s access goes to the agent that took over its work', () => {
+  const s = { access: { 'security-analyst': 'editor', 'security-engineer': 'viewer', 'head-of-security': 'viewer' }, tools: { viewer: ['a'], editor: ['b'] } };
+  assert.deepEqual(agentAccess(s), { 'head-of-security': 'editor' });
+  assert.deepEqual(agentAccess({ agents: ['security-engineer'], allow: ['a'] }), { 'head-of-security': 'viewer' });
+});

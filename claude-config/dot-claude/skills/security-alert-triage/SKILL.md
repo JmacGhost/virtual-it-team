@@ -1,6 +1,6 @@
 ---
 name: security-alert-triage
-description: How the Security Analyst works an alert from Datadog, Splunk, CrowdStrike, Jamf Protect, Microsoft Defender or any webhook - enrichment, true/false positive decisions, common alert types, when to escalate, and how to write tuning advice. Use for every security alert ticket.
+description: How the Head of Security works an alert from Datadog, Splunk, CrowdStrike, Jamf Protect, Microsoft Defender or any webhook - enrichment, true/false positive decisions, common alert types, when to escalate, and how to write tuning advice. Use for every security alert ticket.
 ---
 
 # Security alert triage

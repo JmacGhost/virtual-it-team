@@ -32,7 +32,7 @@
       "match": [
         "okta"
       ],
-      "owner": "security-engineer"
+      "owner": "head-of-security"
     },
     {
       "name": "Jamf Pro",
@@ -82,7 +82,7 @@
       "match": [
         "atlassian"
       ],
-      "owner": "security-engineer"
+      "owner": "head-of-security"
     },
     {
       "name": "Zoom",
@@ -98,7 +98,7 @@
       "match": [
         "slack"
       ],
-      "owner": "security-engineer"
+      "owner": "head-of-security"
     },
     {
       "name": "CrowdStrike Falcon",
@@ -106,7 +106,7 @@
       "match": [
         "crowdstrike"
       ],
-      "owner": "security-engineer"
+      "owner": "head-of-security"
     },
     {
       "name": "Mozilla Firefox",

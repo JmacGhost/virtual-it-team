@@ -19,9 +19,7 @@ The agents' working copy of this is the `itil-framework` skill.
 | it-asset-manager | IT asset management, Service configuration management, Supplier management | Acquire, Deliver |
 | endpoint-engineer | Monitoring and event management, Deployment management, Infrastructure and platform management | Operate, Transition |
 | network-engineer | Infrastructure and platform management, Availability, Capacity and performance, Monitoring and event management | Design, Operate |
-| security-analyst | Information security management (events and incidents), Monitoring and event management | Operate, Support |
-| security-engineer | Information security management (controls, vulnerabilities), Risk management | Design, Operate |
-| head-of-security | Information security management (governance), Risk management, Supplier management (vendor risk) | Discover |
+| head-of-security | Information security management (events, incidents, controls, vulnerabilities and governance), Monitoring and event management, Risk management, Supplier management (vendor risk) | Discover, Design, Operate, Support |
 | incident-manager | Incident management (major incidents), Problem management, Continual improvement | Support, Discover |
 | **Senior IT (people)** | **Change enablement: the change authority.** Every change waits for their approval | Transition |
 
@@ -46,7 +44,7 @@ release the owner approves access. The app register (Settings, Apps and owners) 
 
 ## Working together: handoffs (Service value chain)
 One ticket, many hands. The agent who owns a ticket hands parts of the work to others with `servicedesk_handoff`
-(skill `handoffs`), in any direction: the Security Analyst hands the user-facing follow-up after a phishing click to
+(skill `handoffs`), in any direction: the Head of Security hands the user-facing follow-up after a phishing click to
 the Help Desk Tech, the Tech hands a suspicious pop-up to Security, anyone hands a device check to the Endpoint
 Engineer. Each handoff is a linked task; the listener wakes the receiver at once and wakes the giver again when it's
 done (`servicedesk_handoff_done`). With `user_facing=true` the receiver becomes the user's contact until the ticket

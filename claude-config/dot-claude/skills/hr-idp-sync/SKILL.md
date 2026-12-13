@@ -34,7 +34,7 @@ The default is in `config/hr-idp-sync.json` under `attributes`. The rules:
 2. List everyone in HR (`hr_list_people`), plus upcoming starters (`hr_list_new_hires`) and leavers (`hr_list_leavers`). Look each one up in the IdP (`identity_find_user`) and compare department, title, manager and status. Check that every department has a group mapping and every manager is in HR.
 3. Report each finding as one line: HR key, what's wrong, the cause, the fix, who does it.
    - Starter within `create_days_before_start` with no account: sync not running or a required HR field missing.
-   - Leaver past their last day still active: hand to `onboarding-coordinator` on their offboarding ticket, and tell `security-engineer` if it's a pattern.
+   - Leaver past their last day still active: hand to `onboarding-coordinator` on their offboarding ticket, and tell `head-of-security` if it's a pattern.
    - Department, title or manager differ: check HR first. HR wrong: ask HR to fix it in HR. HR right: a mapping or sync problem, so propose the fix.
    - Department with no group mapping: propose the mapping (`<co>-dept-<team>` naming).
 4. Changes from the findings go into one change request.

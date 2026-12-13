@@ -5,7 +5,12 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const STANDARD = ['help-desk-triage', 'help-desk-lead', 'help-desk-tech', 'help-desk-access-manager', 'onboarding-coordinator', 'it-asset-manager', 'people-tech',
-  'endpoint-engineer', 'network-engineer', 'security-analyst', 'security-engineer', 'head-of-security', 'incident-manager'];
+  'endpoint-engineer', 'network-engineer', 'head-of-security', 'incident-manager'];
+
+// Roles folded into another one (agent -> the agent that does its work now). Older installs and saved settings
+// that still name them are read as the new agent, and their installed agent files are removed.
+export const RETIRED = { 'security-analyst': 'head-of-security', 'security-engineer': 'head-of-security' };
+export const current = (agent) => RETIRED[agent] || agent;
 
 export function customAgents(dir = process.env.VIT_AGENTS_DIR || path.join(root, 'claude-config/dot-claude/agents')) {
   try {

@@ -11,7 +11,7 @@ The team works one ticket together. Whoever owns the ticket keeps it; parts of t
 | Work | Hand to |
 |---|---|
 | Anything the end user must do or hear: password reset follow-up, signing out of sessions, MFA re-enrolment, device clean-up or swap, how-to guidance, keeping them updated | `help-desk-tech` (`user_facing=true`) |
-| Suspicious sign-in, phishing, malware, data leak, unknown software | `security-analyst` |
+| Suspicious sign-in, phishing, malware, data leak, unknown software | `head-of-security` |
 | Confirmed incident that needs leading, or a pattern across the company | `head-of-security` |
 | Device health, compliance, encryption, Intune/Jamf checks | `endpoint-engineer` |
 | Wi-Fi, VPN, office network, firewall | `network-engineer` |
@@ -37,9 +37,9 @@ The team works one ticket together. Whoever owns the ticket keeps it; parts of t
 The owner closes it when every handoff is done and the person has confirmed it works (or hasn't replied for 3 working days): document the fix (`servicedesk_document_fix`), add lessons (`servicedesk_brain_learn`), resolve.
 
 ## Example: phishing click
-1. Security Analyst: true positive. Raises a change request to reset the password and revoke sessions. Hands to `help-desk-tech` (`user_facing`): "User entered their password on a fake sign-in page. Once senior IT approves the reset, help them sign in again and re-register MFA; explain how to spot the next one. Done = user signed in, MFA working, user told."
+1. Head of Security: true positive. Raises a change request to reset the password and revoke sessions. Hands to `help-desk-tech` (`user_facing`): "User entered their password on a fake sign-in page. Once senior IT approves the reset, help them sign in again and re-register MFA; explain how to spot the next one. Done = user signed in, MFA working, user told."
 2. Help Desk Tech: keeps the user updated, helps them back in once the reset is approved, finishes the handoff.
-3. Security Analyst: woken, checks for further sign-ins, documents the fix, adds a lesson, resolves.
+3. Head of Security: woken, checks for further sign-ins, documents the fix, adds a lesson, resolves.
 
 ## The team brain
 - `servicedesk_brain_recall` before working: lessons from every agent, KB articles, and similar past tickets (with their fix docs and handoffs).
