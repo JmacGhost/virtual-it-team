@@ -10,4 +10,4 @@ Expected delivery: {{expected_by}}
 
 Please keep an eye out for the delivery. If anything looks wrong, reply to this email.
 
-IT Help Desk
+IT Helpdesk

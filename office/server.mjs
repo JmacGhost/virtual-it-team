@@ -242,7 +242,7 @@ async function handleSettings(req, res, url) {
       restart: () => {
         if (!(fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on')) return { ok: false, detail: 'Restart it yourself here: stop and start npm run office and npm run listen.' };
         const busy = busyAgents();
-        if (busy.length && !j.force) return { ok: false, busy, detail: `Not restarting: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish, or press Restart anyway: their work stops, and the Help Desk Lead picks up open tickets.` };
+        if (busy.length && !j.force) return { ok: false, busy, detail: `Not restarting: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish, or press Restart anyway: their work stops, and the Helpdesk Lead picks up open tickets.` };
         setTimeout(() => process.exit(0), 500); // start-all.sh stops the listener too and Docker starts both again
         return { ok: true, detail: 'Restarting the team. The office comes back in about 30 seconds.' };
       },

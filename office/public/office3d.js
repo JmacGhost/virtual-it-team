@@ -44,6 +44,13 @@ const STATUS_COLOR = { idle: '#8a96a6', briefing: '#4cc3ff', working: '#f5b942',
 const CHARACTERS = ['character-female-a', 'character-male-b', 'character-female-c', 'character-male-d', 'character-female-e', 'character-male-a', 'character-female-b', 'character-male-c', 'character-female-d', 'character-male-e', 'character-female-f', 'character-male-f'];
 
 const $ = (s) => document.querySelector(s);
+// Live feed and Team panels fold down to their heading; remembered in this browser
+document.querySelectorAll('.panelToggle').forEach((btn) => {
+  const panel = btn.closest('aside'), key = 'vit-min-' + panel.id, label = btn.getAttribute('aria-label').replace(/^Hide /, '');
+  const set = (min) => { panel.classList.toggle('min', min); btn.textContent = min ? '+' : '–'; btn.setAttribute('aria-label', (min ? 'Show ' : 'Hide ') + label); localStorage.setItem(key, min ? '1' : ''); };
+  set(localStorage.getItem(key) === '1');
+  btn.onclick = () => set(!panel.classList.contains('min'));
+});
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 

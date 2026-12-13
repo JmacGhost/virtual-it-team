@@ -27,7 +27,7 @@ async function connect(t) {
   return { dir, kbDir, sd, client, call };
 }
 
-test('security hands the user side to the help desk; the ticket closes only when both parts are done', async (t) => {
+test('security hands the user side to the helpdesk; the ticket closes only when both parts are done', async (t) => {
   const c = await connect(t); if (!c) return;
   const { sd, call } = c;
   try {
@@ -39,7 +39,7 @@ test('security hands the user side to the help desk; the ticket closes only when
     assert.equal(ho.type, 'handoff'); assert.equal(ho.parent, tk.id); assert.equal(ho.assignee, 'help-desk-tech');
     assert.equal(sd.getTicket(tk.id).meta.user_contact, 'help-desk-tech');
 
-    // the user replies on the main ticket: it goes to the Help Desk Tech, not the analyst
+    // the user replies on the main ticket: it goes to the Helpdesk Tech, not the analyst
     sd.addComment(tk.id, { body: 'What do I do now?', visibility: 'public', author: 'maya@contoso.com' });
     const work = await findTicketWork(sd, { tickets: [], replies: {} });
     const reply = work.find((w) => w.kind === 'reply' && w.ticket.id === tk.id);

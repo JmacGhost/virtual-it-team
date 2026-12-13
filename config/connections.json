@@ -190,7 +190,7 @@
         "head-of-security",
         "people-tech"
       ],
-      "summary": "One place for your identity provider. Pick Microsoft 365 or Okta + Google Workspace, then add that side's keys and MCP servers. Help Desk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs) all use what you set here.",
+      "summary": "One place for your identity provider. Pick Microsoft 365 or Okta + Google Workspace, then add that side's keys and MCP servers. Helpdesk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs) all use what you set here.",
       "connections": [
         {
           "id": "idp",
@@ -269,7 +269,7 @@
           "when": {
             "VIT_IDENTITY_PROVIDER": "microsoft"
           },
-          "for": "Lets the Help Desk read users, groups, mail and Teams in Microsoft 365 directly. Started with --read-only, so it cannot change anything.",
+          "for": "Lets the Helpdesk read users, groups, mail and Teams in Microsoft 365 directly. Started with --read-only, so it cannot change anything.",
           "vars": [],
           "getIt": [
             "Nothing to paste: it's switched on when you pick Microsoft.",
@@ -381,7 +381,7 @@
     },
     {
       "id": "helpdesk",
-      "name": "Help Desk (Triage, Lead, Tech, Access Manager, Incident Manager)",
+      "name": "Helpdesk (Triage, Lead, Tech, Access Manager, Incident Manager)",
       "agents": [
         "help-desk-triage",
         "help-desk-lead",
@@ -441,7 +441,7 @@
           "id": "email-templates",
           "name": "Onboarding emails",
           "kind": "setting",
-          "for": "Welcome, laptop choice and leaver emails. They go out through the Microsoft 365 or Google mailbox set up under Help Desk.",
+          "for": "Welcome, laptop choice and leaver emails. They go out through the Microsoft 365 or Google mailbox set up under Helpdesk.",
           "vars": [],
           "getIt": [
             "Edit the wording in config/email-templates/."

@@ -10,4 +10,4 @@ Your work account, company data and devices have now been locked, so please don'
 
 Thanks for everything, and good luck!
 
-IT Help Desk
+IT Helpdesk

@@ -1,4 +1,4 @@
-// Remote support: enrolled computers and the remote sessions help desk agents run on them.
+// Remote support: enrolled computers and the remote sessions helpdesk agents run on them.
 // The helper on each computer calls out to the office (no inbound ports). An agent requests a session
 // for a ticket; the person sees "IT support wants to connect" and clicks Accept or Decline. While a session
 // is open (up to 30 minutes, the person can end it at any time) the agent runs commands and takes

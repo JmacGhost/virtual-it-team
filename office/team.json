@@ -10,28 +10,28 @@
           "id": "main",
           "name": "Source of Truth",
           "emoji": "🧭",
-          "role": "The record of your people and their equipment (HR and assets). New starters and leavers begin here and go to the Onboarding Coordinator. Tickets do not come here: every new ticket goes to Help Desk Triage, who sends it to the right agent."
+          "role": "The record of your people and their equipment (HR and assets). New starters and leavers begin here and go to the Onboarding Coordinator. Tickets do not come here: every new ticket goes to Helpdesk Triage, who sends it to the right agent."
         }
       ]
     },
     {
       "id": "helpdesk",
-      "name": "Help Desk",
+      "name": "Helpdesk",
       "color": "#4cc3ff",
       "agents": [
         {
           "id": "help-desk-triage",
-          "name": "Help Desk Triage",
+          "name": "Helpdesk Triage",
           "emoji": "🚦"
         },
         {
           "id": "help-desk-lead",
-          "name": "Help Desk Lead",
+          "name": "Helpdesk Lead",
           "emoji": "🎧"
         },
         {
           "id": "help-desk-tech",
-          "name": "Help Desk Tech",
+          "name": "Helpdesk Tech",
           "emoji": "🛠️"
         },
         {

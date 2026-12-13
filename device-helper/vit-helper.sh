@@ -1,6 +1,6 @@
 #!/bin/bash
 # Remote support helper for macOS. Runs as the signed-in person (LaunchAgent, about every minute).
-# Calls out to the office only; no ports are opened. When a help desk agent requests a remote session,
+# Calls out to the office only; no ports are opened. When a helpdesk agent requests a remote session,
 # the person is asked first. If they accept, the agent can run commands and see the screen, as this
 # person (not admin), for up to 30 minutes; an "End session" window stays on screen to disconnect.
 # Installed by install-mac.sh (pushed by Jamf or another MDM).

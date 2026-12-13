@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Remote support MCP server: help desk agents request a remote session on a person's computer for a ticket,
+// Remote support MCP server: helpdesk agents request a remote session on a person's computer for a ticket,
 // and once the person accepts, run commands and take screenshots there until they disconnect.
 // Levels are set under Settings > Access (Viewer: see computers and sessions; Editor: request and run sessions).
 import fs from 'node:fs';

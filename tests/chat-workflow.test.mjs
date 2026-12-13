@@ -43,7 +43,7 @@ test('test chat: senior IT gives the team a task, and approves or rejects change
   const woken = [];
   const gw = createGateway({ env: { SENIOR_IT_EMAIL: 'robin.cto@contoso.com' }, sd, dataDir: d, onMessage: (id) => woken.push(id) });
 
-  // "Senior IT" on the test chat is the senior IT person; their new message is a task for the Help Desk Lead
+  // "Senior IT" on the test chat is the senior IT person; their new message is a task for the Helpdesk Lead
   const { ticket } = await gw.handleInbound({ from: 'Senior IT', text: 'new: Please audit laptops that have not checked in for 30 days', source: 'chat-page' });
   const t = await sd.getTicket(ticket.id);
   assert.equal(t.requester, 'robin.cto@contoso.com');

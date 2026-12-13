@@ -21,7 +21,7 @@ description: How to plan and check Wi-Fi and networks for sites and offices (Uni
 - Gateways and firewalls on supported firmware; Palo Alto PAN-OS on a preferred release.
 
 ## Review findings and what they mean
-- **Offline** AP: PoE port, cable, or the AP. A gateway or firewall offline at a site, or most APs offline: P1, escalate to the Help Desk Lead.
+- **Offline** AP: PoE port, cable, or the AP. A gateway or firewall offline at a site, or most APs offline: P1, escalate to the Helpdesk Lead.
 - **Firmware**: schedule out of hours, site by site, APs in batches; read the release notes first (Meraki/Mist/UniFi publish them).
 - **Capacity**: an AP over the client baseline means move or add an AP, not turn up the power.
 - **Visibility**: the connection can't read Wi-Fi settings; fix the API access so the next review can check security.

@@ -38,7 +38,7 @@ The owner closes it when every handoff is done and the person has confirmed it w
 
 ## Example: phishing click
 1. Head of Security: true positive. Raises a change request to reset the password and revoke sessions. Hands to `help-desk-tech` (`user_facing`): "User entered their password on a fake sign-in page. Once senior IT approves the reset, help them sign in again and re-register MFA; explain how to spot the next one. Done = user signed in, MFA working, user told."
-2. Help Desk Tech: keeps the user updated, helps them back in once the reset is approved, finishes the handoff.
+2. Helpdesk Tech: keeps the user updated, helps them back in once the reset is approved, finishes the handoff.
 3. Head of Security: woken, checks for further sign-ins, documents the fix, adds a lesson, resolves.
 
 ## The team brain

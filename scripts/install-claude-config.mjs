@@ -21,7 +21,7 @@ if (fs.existsSync('.claude/agents')) for (const f of fs.readdirSync('.claude/age
 // roles folded into another agent must not linger in the installed copy either
 for (const a of Object.keys(RETIRED)) fs.rmSync(`.claude/agents/${a}.md`, { force: true });
 fs.cpSync('claude-config/dot-claude', '.claude', { recursive: true });
-// custom roles (added in Settings > Roles): Triage and the Help Desk Lead learn where to send their work
+// custom roles (added in Settings > Roles): Triage and the Helpdesk Lead learn where to send their work
 const custom = [...srcAgents].map((f) => fs.readFileSync(`claude-config/dot-claude/agents/${f}`, 'utf8')).filter((t) => /^custom:\s*true\s*$/m.test(t.split('\n---')[0]))
   .map((t) => ({ name: (t.match(/^name:\s*(.+)$/m) || [])[1], description: (t.match(/^description:\s*(.+)$/m) || [])[1] || '' })).filter((a) => a.name);
 if (custom.length) for (const a of ['help-desk-triage', 'help-desk-lead']) {
