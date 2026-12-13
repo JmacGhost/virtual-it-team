@@ -1822,6 +1822,24 @@ connect();
     setInterval(loadAsk, 3000);
     who.addEventListener('change', () => { lastAsk = ''; loadAsk(); });
 
+    // Dictation with the browser's own speech recognition: words fill the box as you speak, nothing is sent until Send
+    {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('#chatMic');
+      if (SR && mic) {
+        mic.hidden = false;
+        let rec = null, base = '';
+        mic.onclick = () => {
+          if (rec) return rec.stop();
+          rec = new SR(); rec.lang = navigator.language || 'en-GB'; rec.continuous = true; rec.interimResults = true;
+          base = text.value ? text.value.replace(/\s*$/, ' ') : '';
+          rec.onresult = (e) => { let said = ''; for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript; text.value = base + said.trimStart(); };
+          rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert('The browser blocked the microphone. Allow it for this page (the icon in the address bar) and try again.'); };
+          rec.onend = () => { rec = null; mic.classList.remove('on'); mic.title = 'Dictate (speak your message)'; text.focus(); };
+          rec.start(); mic.classList.add('on'); mic.title = 'Listening… press to stop';
+        };
+        $('#chatForm').addEventListener('submit', () => { if (rec) rec.stop(); });
+      }
+    }
     $('#chatForm').onsubmit = async (e) => {
       e.preventDefault();
       const t = text.value.trim();
