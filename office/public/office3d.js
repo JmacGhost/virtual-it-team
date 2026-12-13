@@ -23,6 +23,10 @@ const WALK_SPEED = 2.2;
 const POD_PITCH = 5.2;         // team floor: distance between desk pods
 const POD_DEPTH = 4.6;
 const BENCH_SEAT = 0.42, BENCH_BACK = 0.12; // bench seat height and offset behind a sitter
+// The characters' sit animation puts the hips at floor level, so a sitter is lifted onto the seat:
+// desk and meeting chairs or the town hall benches.
+const CHAIR_SCALE = 1.15; // office chairs sized to the characters (seat at about hip height)
+const CHAIR_LIFT = 0.32, BENCH_LIFT = 0.4;
 const HALL_ROWS = 5, HALL_SEATS = 14, SEAT_PITCH = 0.78, TIER_H = 0.22, ROW_DEPTH = 1.15; // all-hands theatre
 const EMPLOYEES = 32;          // people working at the company's desks
 // the made-up company's departments: desk pods on the team floor, and either side of the town hall.
@@ -410,7 +414,7 @@ async function buildDeskBank(r, list) {
       scene.add(screen);
       const spot = new THREE.Vector3(x, 0.06, zDesk - s1 * (sz / 2 + 0.28));
       if (a) agents.set(a.id, { data: a, x, seat: spot, stand: spot, face: front ? Math.PI : FACE_TOWARD_CAMERA, tagY: k === 0 || k === 2 ? 0.55 : 0, screen, chair: desk, room: r });
-      else await place('chairDesk', spot.x, spot.z, front ? 0 : Math.PI, 1.8); // a free seat
+      else await place('chairDesk', spot.x, spot.z, front ? 0 : Math.PI, CHAIR_SCALE); // a free seat
     }
   }
 }
@@ -489,7 +493,7 @@ async function buildMeeting(r) {
   }
   seats.push({ x: tx - L / 2 - 0.5, z: tz, chair: -Math.PI / 2, face: Math.PI / 2 });
   for (const st of seats) {
-    await place('chairDesk', st.x, st.z, st.chair, 1.8);
+    await place('chairDesk', st.x, st.z, st.chair, CHAIR_SCALE);
     meetingSeats.push({ pos: new THREE.Vector3(st.x, 0.06, st.z), face: st.face, taken: null });
   }
 
@@ -673,7 +677,7 @@ async function buildPod(px, pz, p, dept, route) {
       const kb = await place('computerKeyboard', px + dx, dzDesk + (facing ? 0.1 : -0.12), facing ? 0 : Math.PI, 1.2); kb.position.y = top;
       if ((p + k + facing) % 3 === 0) { const pl = await place('plantSmall3', px + dx + 0.42 * k, dzDesk, 0, 1.2); pl.position.y = top; }
       const seatZ = facing ? dzDesk + sz / 2 + 0.45 : dzDesk - sz / 2 - 0.45;
-      await place('chairDesk', px + dx, seatZ, facing ? 0 : Math.PI, 1.8);
+      await place('chairDesk', px + dx, seatZ, facing ? 0 : Math.PI, CHAIR_SCALE);
       const ax = px + side * POD_PITCH / 2;
       deskSeats.push({ pos: V(px + dx, seatZ), face: facing ? Math.PI : 0, route: route(ax, px + dx, seatZ), dept: dept.name, podAisle: ax, taken: null });
     }
@@ -876,14 +880,14 @@ function startAllHands() {
     v.inHall = true;
     if (STATE) updateLabel(v, v.data);
     if (v.data.id === pid) toHall(v, hallStage.pos, hallStage.route, () => { v.root.rotation.y = FACE_TOWARD_CAMERA; play(v, 'interact-right'); });
-    else { const s = takeHallSeat(v.data.id); if (!s) { v.inHall = false; continue; } v.hallSeat = s; toHall(v, s.pos, s.route, () => { v.root.rotation.y = Math.PI; play(v, 'sit'); }); }
+    else { const s = takeHallSeat(v.data.id); if (!s) { v.inHall = false; continue; } v.hallSeat = s; toHall(v, s.pos, s.route, () => { v.root.rotation.y = Math.PI; play(v, 'sit', BENCH_LIFT); }); }
   }
   for (const v of starters) {
     if (!v.wander) continue; // busy with their onboarding
     releaseSpot(v);
     const s = takeHallSeat('starter'); if (!s) continue;
     v.inHall = true; v.hallSeat = s;
-    toHall(v, s.pos, s.route, () => { v.root.rotation.y = Math.PI; play(v, 'sit'); });
+    toHall(v, s.pos, s.route, () => { v.root.rotation.y = Math.PI; play(v, 'sit', BENCH_LIFT); });
   }
   // employees go from their desks straight down the aisle (see employeeStep)
   const hall = rooms.get('hall');
@@ -932,7 +936,7 @@ function employeeToHall(v) {
   v.path = v.where === 'desk' ? [...fromDesk, ...s.route.map((q) => q.clone())] : empRouteTo(v, route);
   v.inHall = true; v.hallSeat = s; v.where = 'hall'; v.spotRoute = route;
   empSay(v, '');
-  v.onArrive = () => { v.root.rotation.y = Math.PI; play(v, 'sit'); if (Math.random() < 0.3) empSay(v, ['👋 Morning all', '☕ Brought my coffee', '👀 Good turnout'][Math.floor(Math.random() * 3)]); };
+  v.onArrive = () => { v.root.rotation.y = Math.PI; play(v, 'sit', BENCH_LIFT); if (Math.random() < 0.3) empSay(v, ['👋 Morning all', '☕ Brought my coffee', '👀 Good turnout'][Math.floor(Math.random() * 3)]); };
   return true;
 }
 function employeeFromHall(v, now) {
@@ -1068,7 +1072,8 @@ async function makeCharacter(view, idx) {
   play(view, 'idle');
 }
 
-function play(view, name) {
+function play(view, name, lift = CHAIR_LIFT) {
+  if (view.model) view.model.position.y = name === 'sit' ? lift : 0; // sit on the seat, not inside the chair
   const next = view.clips[name] || view.clips.idle;
   if (!next || view.current === next) return;
   next.reset().setEffectiveWeight(1).fadeIn(0.25).play();
