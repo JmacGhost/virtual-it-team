@@ -22,7 +22,9 @@ const DOOR_R = 1.15;         // revolving door radius
 const WALK_SPEED = 2.2;
 const POD_PITCH = 5.2;         // team floor: distance between desk pods
 const POD_DEPTH = 4.6;
-const BENCH_SEAT = 0.42, BENCH_BACK = 0.12; // bench seat height and offset behind a sitter
+const CHAIR_S = 1.15;          // office chair scale: the seat at about hip height of a 1.3-tall character (1.8 made the chair tower over a sitter)
+const SIT_LIFT = 0.32;         // the sit pose puts the hips at the feet, so a sitter is lifted this much onto a chair seat
+const BENCH_SEAT = 0.42, BENCH_BACK = 0.12, BENCH_LIFT = 0.4; // bench seat height, offset behind a sitter, and the lift onto it
 const HALL_ROWS = 5, HALL_SEATS = 14, SEAT_PITCH = 0.78, TIER_H = 0.22, ROW_DEPTH = 1.15; // all-hands theatre
 const EMPLOYEES = 32;          // people working at the company's desks
 // the made-up company's departments: desk pods on the team floor, and either side of the town hall.
@@ -410,7 +412,7 @@ async function buildDeskBank(r, list) {
       scene.add(screen);
       const spot = new THREE.Vector3(x, 0.06, zDesk - s1 * (sz / 2 + 0.28));
       if (a) agents.set(a.id, { data: a, x, seat: spot, stand: spot, face: front ? Math.PI : FACE_TOWARD_CAMERA, tagY: k === 0 || k === 2 ? 0.55 : 0, screen, chair: desk, room: r });
-      else await place('chairDesk', spot.x, spot.z, front ? 0 : Math.PI, 1.8); // a free seat
+      else await place('chairDesk', spot.x, spot.z, front ? 0 : Math.PI, CHAIR_S); // a free seat
     }
   }
 }
@@ -489,7 +491,7 @@ async function buildMeeting(r) {
   }
   seats.push({ x: tx - L / 2 - 0.5, z: tz, chair: -Math.PI / 2, face: Math.PI / 2 });
   for (const st of seats) {
-    await place('chairDesk', st.x, st.z, st.chair, 1.8);
+    await place('chairDesk', st.x, st.z, st.chair, CHAIR_S);
     meetingSeats.push({ pos: new THREE.Vector3(st.x, 0.06, st.z), face: st.face, taken: null });
   }
 
@@ -673,7 +675,7 @@ async function buildPod(px, pz, p, dept, route) {
       const kb = await place('computerKeyboard', px + dx, dzDesk + (facing ? 0.1 : -0.12), facing ? 0 : Math.PI, 1.2); kb.position.y = top;
       if ((p + k + facing) % 3 === 0) { const pl = await place('plantSmall3', px + dx + 0.42 * k, dzDesk, 0, 1.2); pl.position.y = top; }
       const seatZ = facing ? dzDesk + sz / 2 + 0.45 : dzDesk - sz / 2 - 0.45;
-      await place('chairDesk', px + dx, seatZ, facing ? 0 : Math.PI, 1.8);
+      await place('chairDesk', px + dx, seatZ, facing ? 0 : Math.PI, CHAIR_S);
       const ax = px + side * POD_PITCH / 2;
       deskSeats.push({ pos: V(px + dx, seatZ), face: facing ? Math.PI : 0, route: route(ax, px + dx, seatZ), dept: dept.name, podAisle: ax, taken: null });
     }
@@ -1074,6 +1076,10 @@ function play(view, name) {
   next.reset().setEffectiveWeight(1).fadeIn(0.25).play();
   if (view.current) view.current.fadeOut(0.25);
   view.current = next;
+  // lift a sitter onto the seat (a chair, or a town hall bench) and put them back on the floor when they get up
+  const sitting = next === view.clips.sit;
+  if (sitting && !view.sitting) { view.sitting = true; view.floorY = view.root.position.y; view.root.position.y += view.hallSeat ? BENCH_LIFT : SIT_LIFT; }
+  else if (!sitting && view.sitting) { view.sitting = false; view.root.position.y = view.floorY ?? 0.06; }
 }
 
 function goTo(view, target, then, { meeting = false } = {}) {
