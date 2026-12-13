@@ -42,7 +42,7 @@
   const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
-  const TITLES = { apps: 'Apps and owners', chat: 'Chat', restart: 'Restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'API keys & MCP servers' };
+  const TITLES = { apps: 'Apps and owners', chat: 'Chat', restart: 'Update & restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'API keys & MCP servers' };
   const doneSteps = () => { try { return JSON.parse(localStorage.getItem('vitSetupDone') || '{}'); } catch { return {}; } };
   document.addEventListener('click', (e) => {
     const b = e.target.closest('.donebtn'); if (!b) return;
@@ -606,6 +606,32 @@
     if (j?.busy) { for (const id of ['restartBtn', 'restartBtn2']) { const b = $(id); b.dataset.force = '1'; b.textContent = 'Restart anyway'; setTimeout(() => { delete b.dataset.force; b.textContent = 'Restart the team'; }, 10000); } }
     if (j?.ok) { $('restartBanner').hidden = true; restartWhy = new Set(); setTimeout(() => location.reload(), 30000); }
   });
+
+  // Update & restart > Update the server: current vs latest on GitHub, then one click installs it
+  async function checkUpdate() {
+    $('updateState').innerHTML = tag('info', 'Checking…'); $('updateBtn').hidden = true;
+    try {
+      const r = await fetch('/api/settings/update-check', { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: '{}' });
+      const j = await r.json();
+      if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+      $('updateNote').innerHTML = `This server runs version <b>${esc(j.current)}</b>. The latest on GitHub (<a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.repo)}</a>) is <b>${esc(j.latest)}</b>.`;
+      $('updateState').innerHTML = j.available ? tag('warn', `Update available: ${j.latest}`) : tag('ok', 'Up to date');
+      $('updateNotes').textContent = j.notes || ''; $('updateNotes').hidden = !(j.available && j.notes);
+      $('updateBtn').textContent = `Update to ${j.latest}`; $('updateBtn').hidden = !j.available;
+    } catch (e) { $('updateState').innerHTML = tag('bad', 'Could not check'); $('updateNote').textContent = 'Could not check for updates: ' + e.message; }
+  }
+  $('updateCheck').addEventListener('click', checkUpdate);
+  $('updateBtn').addEventListener('click', async (e) => {
+    const b = $('updateBtn'), force = !!b.dataset.force;
+    if (!force && !confirmBox(`${b.textContent}? The team restarts afterwards.`, e.target)) return;
+    b.disabled = true; $('updateState').innerHTML = tag('info', 'Updating…');
+    const j = await post('update', { force });
+    b.disabled = false;
+    if (j?.busy) { b.dataset.force = '1'; b.textContent = 'Update anyway'; setTimeout(() => { delete b.dataset.force; checkUpdate(); }, 10000); return; }
+    if (j?.ok) { $('updateState').innerHTML = tag('ok', `Updated to ${j.to}`); b.hidden = true; if (j.restarting) setTimeout(() => location.reload(), 30000); }
+    else checkUpdate();
+  });
+  checkUpdate();
 
   load().catch((e) => { $('loadMsg').textContent = 'Could not load settings: ' + e.message; });
 }

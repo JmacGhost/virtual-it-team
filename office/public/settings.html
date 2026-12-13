@@ -251,7 +251,7 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
       <button role="tab" data-tab="roles"><span class="num" id="step-roles" aria-hidden="true">7</span><span class="lbl">Roles</span><span class="count" id="meta-roles"></span></button>
       <button role="tab" data-tab="rules"><span class="num" id="step-rules" aria-hidden="true">8</span><span class="lbl">Team rules</span></button>
       <button role="tab" data-tab="signin"><span class="num" id="step-signin" aria-hidden="true">9</span><span class="lbl">Sign-in</span><span class="count bad" id="meta-signin"></span></button>
-      <button role="tab" data-tab="restart"><span class="num" id="step-restart" aria-hidden="true">10</span><span class="lbl">Restart</span></button>
+      <button role="tab" data-tab="restart"><span class="num" id="step-restart" aria-hidden="true">10</span><span class="lbl">Update &amp; restart</span></button>
       <button role="tab" data-tab="apps"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span class="lbl">Apps and owners</span><span class="count bad" id="meta-apps"></span></button>
     </nav>
     <div class="foot"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><a href="/">Back to the office</a></div>
@@ -517,6 +517,11 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
         <div class="head"><div><h2>Restart</h2><p>The last step. Some changes (the AI engine, keys, a few guard rails) only take effect after the team restarts. Work that is running finishes first if you wait for the team to be idle.</p></div></div>
         <div class="panel accent"><h3>Restart the team<span class="grow"></span><span id="restartState"></span></h3>
           <div class="body"><p class="note" id="restartNote"></p><div class="actions"><button class="btn primary" id="restartBtn2">Restart the team</button></div></div></div>
+        <div class="panel"><h3>Update the server<span class="grow"></span><span id="updateState"></span></h3>
+          <div class="body"><p class="note" id="updateNote">This server runs version <b id="updateCurrent">…</b>. Checking GitHub for the latest…</p>
+            <p class="note">Updating keeps your .env (keys), data (tickets, HR, chat), config, KB and anything you changed in Settings. Every file it replaces is saved in data/update-backups first. The team restarts afterwards.</p>
+            <pre class="note" id="updateNotes" hidden style="white-space:pre-wrap;max-height:200px;overflow:auto"></pre>
+            <div class="actions"><button class="btn" id="updateCheck">Check again</button><button class="btn primary" id="updateBtn" hidden>Update</button></div></div></div>
       </section>
 
       <section id="keys" role="tabpanel" hidden>
