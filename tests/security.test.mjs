@@ -83,7 +83,7 @@ test('threat intel: KEV matched to our stack; posture review pulls endpoint and 
   assert.equal(k.source, 'simulated');
   assert.equal(k.total_new, 4);
   assert.deepEqual(k.vulnerabilities.filter((v) => v.affects_us).map((v) => v.cve).sort(), ['CVE-2026-1001', 'CVE-2026-1002', 'CVE-2026-1004']);
-  assert.equal(k.vulnerabilities.find((v) => v.cve === 'CVE-2026-1002').owner, 'network-engineer');
+  assert.equal(k.vulnerabilities.find((v) => v.cve === 'CVE-2026-1002').owner, 'infrastructure-engineer');
   const n = await intel.news({ days: 7 });
   assert.ok(n.news.some((x) => x.vendor === 'NCSC (UK)'));
   const p = await postureReview({ configDir, alerts, endpoints: createEndpoints({ env: {}, dataDir: d, configDir, fetchImpl: offline }), network: createNetwork({ env: {}, dataDir: d, configDir }) });

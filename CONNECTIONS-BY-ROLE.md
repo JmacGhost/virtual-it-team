@@ -12,12 +12,12 @@ Everything is read-only for the agents unless the line says otherwise. Keys only
 | Role | Agents | Connections |
 |---|---|---|
 | Source of Truth | `main` | Company settings; AI for the agents: Claude, ChatGPT (OpenAI), Gemini or Azure OpenAI; Service desk: Jira (built in); HR source of truth; Chat, Slack, Teams and webhooks (Ask IT channel) |
-| Identity provider (pick Microsoft or Okta + Google) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `head-of-security`, `people-tech` | Which identity provider you use; Microsoft 365 / Entra ID / Outlook (users, groups, email); Microsoft 365 MCP server (read-only, built in); Microsoft Intune (devices, for the Endpoint Engineer); Okta (users, groups, sign-in); Google Workspace admin (email, sign-outs, phones); SSO app setup (Access Manager) |
+| Identity provider (pick Microsoft or Okta + Google) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `infrastructure-engineer`, `head-of-security`, `people-tech` | Which identity provider you use; Microsoft 365 / Entra ID / Outlook (users, groups, email); Microsoft 365 MCP server (read-only, built in); Microsoft Intune (devices, for the Infrastructure Engineer); Okta (users, groups, sign-in); Google Workspace admin (email, sign-outs, phones); SSO app setup (Access Manager) |
 | Help Desk (Triage, Lead, Tech, Access Manager, Incident Manager) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `incident-manager` | Fix documentation (where new fixes are published) |
 | People & Onboarding (Onboarding Coordinator, People Tech) | `onboarding-coordinator`, `people-tech` | Onboarding emails; HR to identity provider sync (People Tech) |
 | IT Assets (IT Asset Manager) | `it-asset-manager` | Firstbase API (built in); Asset register |
-| Endpoint Engineer (MDM platform manager) | `endpoint-engineer` | Jamf Pro (built in); Update feeds |
-| Network Engineer (sites, offices, Wi-Fi) | `network-engineer` | UniFi; Cisco Meraki; Juniper Mist; Palo Alto firewalls; Weekly network review |
+| Infrastructure Engineer (MDM platform manager) | `infrastructure-engineer` | Jamf Pro (built in); Update feeds |
+| Infrastructure Engineer (sites, offices, Wi-Fi) | `infrastructure-engineer` | UniFi; Cisco Meraki; Juniper Mist; Palo Alto firewalls; Weekly network review |
 | Security (Head of Security) | `head-of-security` | Alert webhooks in (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender); Alerts out to Slack / Teams; Weekly briefing and posture review |
 
 ## Source of Truth
@@ -101,7 +101,7 @@ Where to get it:
 
 ## Identity provider (pick Microsoft or Okta + Google)
 
-Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `head-of-security`, `people-tech`. One place for your identity provider. Pick Microsoft 365 or Okta + Google Workspace, then add that side's keys and MCP servers. Help Desk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs) all use what you set here.
+Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `infrastructure-engineer`, `head-of-security`, `people-tech`. One place for your identity provider. Pick Microsoft 365 or Okta + Google Workspace, then add that side's keys and MCP servers. Help Desk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs) all use what you set here.
 
 ### Which identity provider you use
 
@@ -142,7 +142,7 @@ Where to get it:
 1. Nothing to paste: it's switched on when you pick Microsoft.
 2. Sign in once with an admin account: npx -y @softeria/ms-365-mcp-server@0.196.0 --org-mode --read-only --login (it shows a code to enter at microsoft.com/devicelogin).
 
-### Microsoft Intune (devices, for the Endpoint Engineer)
+### Microsoft Intune (devices, for the Infrastructure Engineer)
 
 *token · needed · only with Microsoft 365*. Devices, compliance, configuration profiles and Message Center posts. Uses the same Entra app as above.
 
@@ -267,9 +267,9 @@ Where to get it:
 1. Export from Firstbase or your MDM into data/assets.json (shape in data-examples/assets.json).
 
 
-## Endpoint Engineer (MDM platform manager)
+## Infrastructure Engineer (MDM platform manager)
 
-Agents: `endpoint-engineer`. Owns the MDM platforms: Intune and Jamf Pro, device compliance, OS and security updates. Read-only. Intune is set up under Identity provider.
+Agents: `infrastructure-engineer`. Owns the MDM platforms: Intune and Jamf Pro, device compliance, OS and security updates. Read-only. Intune is set up under Identity provider.
 
 ### Jamf Pro (built in)
 
@@ -300,9 +300,9 @@ Where to get it:
 1. Add or remove feeds in config/update-feeds.json. Standards in config/endpoint-baseline.json.
 
 
-## Network Engineer (sites, offices, Wi-Fi)
+## Infrastructure Engineer (sites, offices, Wi-Fi)
 
-Agents: `network-engineer`. Every site's network and Wi-Fi, new-site projects and the weekly health check. Read-only.
+Agents: `infrastructure-engineer`. Every site's network and Wi-Fi, new-site projects and the weekly health check. Read-only.
 
 ### UniFi
 

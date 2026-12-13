@@ -1,5 +1,5 @@
 {
-  "_help": "Checklists the Network Engineer puts on a project ticket, one subtask per step. 'pass' is what checked-and-passed means. Edit freely.",
+  "_help": "Checklists the Infrastructure Engineer puts on a project ticket, one subtask per step. 'pass' is what checked-and-passed means. Edit freely.",
   "templates": {
     "new-site-wifi": {
       "name": "New site Wi-Fi",
@@ -11,7 +11,7 @@
         { "title": "Bill of materials and order", "do": "Access points, switches (PoE+/PoE++), gateway/firewall, licences, mounts, patch leads. Raise the order.", "pass": "Order confirmed with a delivery date before install day." },
         { "title": "Cabling and power", "do": "Cat6/6A drop to every AP position, labelled at both ends; PoE budget checked per switch.", "pass": "Cable test results for every drop; PoE budget has 20% headroom." },
         { "title": "VLANs, DHCP and firewall", "do": "Staff, guest, IoT and voice VLANs; DHCP scopes sized for 2x the devices; DNS; firewall rules (guest internet-only).", "pass": "Each VLAN gets an address and reaches only what it should (tested from a laptop)." },
-        { "title": "Authentication", "do": "Staff Wi-Fi on 802.1X (WPA3/WPA2-Enterprise) with RADIUS (NPS, Cloud RADIUS, or Okta/Entra-backed); certificates or Wi-Fi profiles pushed by Intune/Jamf (ask the Endpoint Engineer). Guest on a portal or rotating password.", "pass": "A managed laptop and phone join staff Wi-Fi with no password prompt; an unmanaged device can't." },
+        { "title": "Authentication", "do": "Staff Wi-Fi on 802.1X (WPA3/WPA2-Enterprise) with RADIUS (NPS, Cloud RADIUS, or Okta/Entra-backed); certificates or Wi-Fi profiles pushed by Intune/Jamf (ask the Infrastructure Engineer). Guest on a portal or rotating password.", "pass": "A managed laptop and phone join staff Wi-Fi with no password prompt; an unmanaged device can't." },
         { "title": "Controller configuration", "do": "Create the site from the standard template: SSIDs, VLAN tags, band steering, minimum data rates, roaming (802.11r/k/v), alerts.", "pass": "Site matches the template; config exported and attached." },
         { "title": "Install and adopt", "do": "Mount, cable and adopt every AP and switch; name them by floor and position; update firmware to the site baseline.", "pass": "Every device online in the controller with the right name and firmware." },
         { "title": "Validation survey", "do": "Walk the site: coverage, roaming between APs on a call, speed test per area, guest isolation test.", "pass": "Coverage matches the design, a Teams/Zoom call survives roaming, guest can't reach staff devices." },
@@ -56,7 +56,7 @@
     },
     "network-review": {
       "name": "Network review",
-      "description": "Work through the findings from the Network Engineer's review of a site.",
+      "description": "Work through the findings from the Infrastructure Engineer's review of a site.",
       "steps": [
         { "title": "Read the review", "do": "Read the findings below and confirm each one is real (not a planned change or a spare device).", "pass": "Each finding either has a subtask or a note saying why it's fine." }
       ]

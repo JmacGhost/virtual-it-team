@@ -53,8 +53,7 @@ Try: *"sam@contoso.com says Outlook keeps saying Working offline"*.
 | onboarding-coordinator | Sonnet | low | Joiners and leavers, hands out steps |
 | people-tech | Sonnet | low | Keeps HR (HiBob, BambooHR, any HR platform) and the identity provider (Okta, Entra, Google) in sync: designs the connection and attribute mapping (`config/hr-idp-sync.json`), checks for drift (starters without accounts, leavers still active, wrong department or manager) and proposes fixes to senior IT. IdP read-only |
 | it-asset-manager | Sonnet | low | Asset register (weekly review), joiners/movers/leavers equipment, broken or lost hardware, 3-year refresh |
-| endpoint-engineer | Sonnet | low | Pure endpoint support, read-only. Weekly review of Intune and Jamf Pro (or a simulated fleet): unused configurations, devices not checking in, out-of-date settings and OS versions, Apple devices missing actively exploited fixes (MacAdmins SOFA). Reads the week's Microsoft, Apple, Jamf, Okta and MacAdmins updates. Opens one project ticket with a checklist for you |
-| network-engineer | Sonnet | low | Sites, offices and Wi-Fi across UniFi, Meraki, Juniper Mist and Palo Alto (plus any vendor MCP server you add), read-only. Plans new-site Wi-Fi, refreshes and office moves as one project ticket with check-and-pass subtasks, works site-wide Wi-Fi issues, and checks every site weekly |
+| infrastructure-engineer | Sonnet | low | Devices and sites in one role, read-only. Weekly review of Intune and Jamf Pro (or a simulated fleet): unused configurations, devices not checking in, out-of-date settings and OS versions, Apple devices missing actively exploited fixes (MacAdmins SOFA), plus the week's Microsoft, Apple, Jamf, Okta and MacAdmins updates. Sites, offices and Wi-Fi across UniFi, Meraki, Juniper Mist and Palo Alto (plus any vendor MCP server you add): plans new-site Wi-Fi, refreshes and office moves, works site-wide Wi-Fi issues and checks every site weekly. Everything lands as project tickets with check-and-pass subtasks for you |
 | head-of-security | Sonnet | medium | The whole security team in one role: works every security alert (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender or any webhook) to a true/false positive verdict, runs the weekly posture review and known-exploited vulnerabilities as project checklists with owners, writes the weekly threat briefing, and owns escalated incidents and the security queue. Read-only |
 | incident-manager | Sonnet | medium | Runs major incidents (P1 outages): declares one parent ticket and links every report, hands the fix to the right specialist, puts a human in charge, posts status updates every 30 minutes to tickets and Slack/Teams, and publishes a blameless post-incident review. Coordinates only; changes go to senior IT |
 
@@ -191,7 +190,7 @@ before trusting it with real work, especially long multi-step ones.
 Set `VIT_IDENTITY_PROVIDER` in `.env`, then run `npm run install-config`:
 - `microsoft` (default): Entra ID for accounts and groups, Intune for devices, Outlook for email.
 - `okta`: Okta for accounts, groups and sign-in, Google Workspace for email (Gmail), Google sign-out and
-  phones/tablets. The Endpoint Engineer reads Jamf Pro and/or Intune (read-only) for device configuration.
+  phones/tablets. The Infrastructure Engineer reads Jamf Pro and/or Intune (read-only) for device configuration.
 
 The agents use the same `identity_*` tools either way, so nothing else changes. Both run in simulation until
 their keys are set. Groups are mapped in `config/m365-group-mapping.json` or `config/okta-group-mapping.json`.

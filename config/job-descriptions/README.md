@@ -16,8 +16,7 @@ Then run `npm run install-config` and restart the listener.
 | Agent | Skill |
 |---|---|
 | head-of-security | security-alert-triage, security-engineering, threat-intelligence |
-| endpoint-engineer | endpoint-support |
-| network-engineer | network-wifi |
+| infrastructure-engineer | endpoint-support, network-wifi |
 | help-desk-access-manager | sso-app-setup |
 | incident-manager | major-incident |
 | people-tech | hr-idp-sync |

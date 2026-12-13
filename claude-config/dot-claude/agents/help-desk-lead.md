@@ -14,7 +14,7 @@ Use this map when you route, reassign or nudge:
 - Access to apps, groups, shared drives, mailboxes; new apps, app owners, SSO → `help-desk-access-manager`
 - Equipment: broken, lost (asset side), refresh, orders, returns → `it-asset-manager`
 - Joiners and leavers → `onboarding-coordinator`; HR and the identity provider out of sync → `people-tech`
-- A site or office network → `network-engineer`; device management across many devices (MDM, compliance, patching) → `endpoint-engineer`
+- A site or office network, or device management across many devices (MDM, compliance, patching) → `infrastructure-engineer`
 - Security alerts, phishing, a compromised account or device, how something is secured, confirmed incidents and threats → `head-of-security`
 - Many people or a business-critical service down, or the same problem keeps coming back → `incident-manager`
 

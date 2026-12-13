@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const T = 'help-desk-triage', TECH = 'help-desk-tech', LEAD = 'help-desk-lead', ACCESS = 'help-desk-access-manager';
-const NET = 'network-engineer', EP = 'endpoint-engineer', ASSET = 'it-asset-manager';
+const NET = 'infrastructure-engineer', EP = 'infrastructure-engineer', ASSET = 'it-asset-manager';
 const step = (summary, assignee, kind = 'handoff') => ({ summary, assignee, kind });
 
 // Each beat: by (who does it), status / assignee (the ticket moves), say (to the person), note (internal),
@@ -47,7 +47,7 @@ export const DEMOS = {
     text: 'Team, please check every laptop that has not checked in to Intune or Jamf for 30 days or more, find out who has it, and send me a summary with what you plan to do about each one by Friday.',
     beats: [
       { by: LEAD, status: 'triaged', assignee: LEAD, note: 'A task from senior IT, so it comes straight to the Help Desk Lead.' },
-      { by: LEAD, status: 'in_progress', add: [step('Find laptops with no check-in for 30 days', EP), step('Find out who has them', ASSET)], say: 'On it. The Endpoint Engineer is finding the laptops and the Asset Manager is checking who has them.' },
+      { by: LEAD, status: 'in_progress', add: [step('Find laptops with no check-in for 30 days', EP), step('Find out who has them', ASSET)], say: 'On it. The Infrastructure Engineer is finding the laptops and the Asset Manager is checking who has them.' },
       { by: EP, done: [0], note: 'Example result: 2 laptops have not checked in for 30 days.' },
       { by: ASSET, done: [1], note: 'Example result: one is a spare in the cupboard, one is with someone on leave.' },
       { by: LEAD, status: 'waiting_on_user', say: 'Example summary: 2 laptops. One is a spare, which we\'ll switch on and update. One is with someone on leave, and we\'ll check it when they\'re back. Is that OK?' },

@@ -1,5 +1,5 @@
 {
-  "_help": "Feeds the Endpoint Engineer reads for its weekly update digest. Add or remove any RSS/Atom feed. 'sofa' is the MacAdmins SOFA feed of Apple OS releases and security fixes. Microsoft 365 Message Center is added automatically when Microsoft is live.",
+  "_help": "Feeds the Infrastructure Engineer reads for its weekly update digest. Add or remove any RSS/Atom feed. 'sofa' is the MacAdmins SOFA feed of Apple OS releases and security fixes. Microsoft 365 Message Center is added automatically when Microsoft is live.",
   "days": 7,
   "per_feed": 8,
   "feeds": [

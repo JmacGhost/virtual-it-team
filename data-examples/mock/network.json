@@ -1,5 +1,5 @@
 {
-  "_help": "Simulated offices for the Network Engineer. offline_hours > 0 marks a device as down for that long.",
+  "_help": "Simulated offices for the Infrastructure Engineer. offline_hours > 0 marks a device as down for that long.",
   "sites": [
     { "id": "unifi-london", "vendor": "UniFi", "name": "London office",
       "devices": [

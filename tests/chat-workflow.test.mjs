@@ -18,14 +18,14 @@ test('test chat demo: the workflow panel shows stages, handoffs, a linked projec
   assert.equal(w.ticket.id, ticket.id);
   assert.deepEqual(w.stages.map((s) => s.state), ['done', 'now', 'todo', 'todo', 'todo']);
 
-  await sd.updateTicket(ticket.id, { status: 'in_progress', assignee: 'network-engineer' });
-  const h = await sd.createTicket({ summary: 'Handoff: plan the network', description: 'x', requester: 'help-desk-triage', assignee: 'network-engineer', parent: ticket.id, type: 'subtask', meta: { handoff: { from: 'help-desk-triage' } } });
+  await sd.updateTicket(ticket.id, { status: 'in_progress', assignee: 'infrastructure-engineer' });
+  const h = await sd.createTicket({ summary: 'Handoff: plan the network', description: 'x', requester: 'help-desk-triage', assignee: 'infrastructure-engineer', parent: ticket.id, type: 'subtask', meta: { handoff: { from: 'help-desk-triage' } } });
   await sd.updateTicket(h.id, { status: 'resolved' });
-  const p = await sd.createTicket({ summary: 'Manchester network project', description: `Site: Manchester\n\nFrom ${ticket.id} (requester Maya).`, requester: 'network-engineer', assignee: 'network-engineer', type: 'project' });
-  await sd.createTicket({ summary: '1. Survey', description: 'x', requester: 'network-engineer', parent: p.id, type: 'subtask' });
-  const c = await sd.createTicket({ summary: 'Change request: approve the plan', description: 'x', requester: 'network-engineer', assignee: 'senior-it', type: 'change' });
+  const p = await sd.createTicket({ summary: 'Manchester network project', description: `Site: Manchester\n\nFrom ${ticket.id} (requester Maya).`, requester: 'infrastructure-engineer', assignee: 'infrastructure-engineer', type: 'project' });
+  await sd.createTicket({ summary: '1. Survey', description: 'x', requester: 'infrastructure-engineer', parent: p.id, type: 'subtask' });
+  const c = await sd.createTicket({ summary: 'Change request: approve the plan', description: 'x', requester: 'infrastructure-engineer', assignee: 'senior-it', type: 'change' });
   await sd.updateTicket(c.id, { approval_needed: true, meta: { itil: 'change', change: { related_ticket: p.id } } }); // as servicedesk_change_request does
-  await sd.createTicket({ summary: 'Unrelated project', description: 'From HD-9999', requester: 'network-engineer', type: 'project' });
+  await sd.createTicket({ summary: 'Unrelated project', description: 'From HD-9999', requester: 'infrastructure-engineer', type: 'project' });
 
   w = await gw.workflowFor('maya@contoso.com');
   assert.deepEqual(w.steps.map((s) => s.kind), ['handoff', 'project', 'change']);
@@ -57,8 +57,8 @@ test('test chat: senior IT gives the team a task, and approves or rejects change
   assert.equal((await sd.getTicket(u.ticket.id)).meta.senior_it_task, undefined);
 
   const mk = async (summary) => {
-    const c = await sd.createTicket({ summary, description: 'x', requester: 'network-engineer', assignee: 'senior-it', type: 'change' });
-    await sd.updateTicket(c.id, { approval_needed: true, meta: { itil: 'change', change: { related_ticket: t.id, requested_by: 'network-engineer', risk: 'low' } } });
+    const c = await sd.createTicket({ summary, description: 'x', requester: 'infrastructure-engineer', assignee: 'senior-it', type: 'change' });
+    await sd.updateTicket(c.id, { approval_needed: true, meta: { itil: 'change', change: { related_ticket: t.id, requested_by: 'infrastructure-engineer', risk: 'low' } } });
     return c.id;
   };
   const a = await mk('Change request: one'), b = await mk('Change request: two');

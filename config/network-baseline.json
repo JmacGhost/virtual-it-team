@@ -1,5 +1,5 @@
 {
-  "_help": "What 'healthy' means for the Network Engineer's review. min_versions: model or 'panos' -> lowest acceptable firmware.",
+  "_help": "What 'healthy' means for the Infrastructure Engineer's review. min_versions: model or 'panos' -> lowest acceptable firmware.",
   "offline_after_hours": 1,
   "max_clients_per_ap": 40,
   "guest_ssid_pattern": "guest|visitor",

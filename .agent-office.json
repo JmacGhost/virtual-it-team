@@ -29,12 +29,8 @@
       "name": "People Tech"
     },
     {
-      "id": "endpoint-engineer",
-      "name": "Endpoint Engineer"
-    },
-    {
-      "id": "network-engineer",
-      "name": "Network Engineer"
+      "id": "infrastructure-engineer",
+      "name": "Infrastructure Engineer"
     },
     {
       "id": "head-of-security",

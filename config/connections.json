@@ -186,7 +186,7 @@
         "help-desk-tech",
         "help-desk-access-manager",
         "onboarding-coordinator",
-        "endpoint-engineer",
+        "infrastructure-engineer",
         "head-of-security",
         "people-tech"
       ],
@@ -278,7 +278,7 @@
         },
         {
           "id": "intune",
-          "name": "Microsoft Intune (devices, for the Endpoint Engineer)",
+          "name": "Microsoft Intune (devices, for the Infrastructure Engineer)",
           "kind": "token",
           "when": {
             "VIT_IDENTITY_PROVIDER": "microsoft"
@@ -513,9 +513,9 @@
     },
     {
       "id": "endpoint",
-      "name": "Endpoint Engineer (MDM platform manager)",
+      "name": "Infrastructure Engineer (MDM platform manager)",
       "agents": [
-        "endpoint-engineer"
+        "infrastructure-engineer"
       ],
       "summary": "Owns the MDM platforms: Intune and Jamf Pro, device compliance, OS and security updates. Read-only. Intune is set up under Identity provider.",
       "connections": [
@@ -568,9 +568,9 @@
     },
     {
       "id": "network",
-      "name": "Network Engineer (sites, offices, Wi-Fi)",
+      "name": "Infrastructure Engineer (sites, offices, Wi-Fi)",
       "agents": [
-        "network-engineer"
+        "infrastructure-engineer"
       ],
       "summary": "Every site's network and Wi-Fi, new-site projects and the weekly health check. Read-only.",
       "connections": [
