@@ -1600,6 +1600,26 @@ connect();
     setInterval(loadAsk, 3000);
     who.addEventListener('change', () => { lastAsk = ''; loadAsk(); });
 
+    // ---------- voice dictation: the browser's own speech recognition (no server, no key) ----------
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('#chatMic');
+    if (SR && mic) {
+      const rec = new SR();
+      rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || 'en-US';
+      let base = '', on = false;
+      const stop = () => { if (on) rec.stop(); };
+      rec.onstart = () => { on = true; mic.classList.add('on'); mic.textContent = '⏺'; };
+      rec.onend = () => { on = false; mic.classList.remove('on'); mic.textContent = '🎤'; };
+      rec.onerror = (e) => { if (e.error === 'not-allowed') mic.title = 'Microphone blocked: allow it in the browser to dictate'; };
+      rec.onresult = (e) => {
+        let said = '';
+        for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript;
+        text.value = (base ? base + ' ' : '') + said.trim();
+      };
+      mic.hidden = false;
+      mic.onclick = () => { if (on) return stop(); base = text.value.trim(); try { rec.start(); } catch { /* already starting */ } text.focus(); };
+      $('#chatForm').addEventListener('submit', stop);
+    }
+
     $('#chatForm').onsubmit = async (e) => {
       e.preventDefault();
       const t = text.value.trim();
