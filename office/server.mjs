@@ -242,6 +242,8 @@ async function handleSettings(req, res, url) {
       'claude-signin': () => settings.claudeSignIn(j, by),
       'claude-signin-status': () => settings.claudeSignInStatus(),
       'claude-signout': () => settings.claudeSignOut(by),
+      'mcp-status': () => settings.mcpServersStatus(j.servers, { force: !!j.force }),
+      'mcp-signin': () => settings.mcpSignIn(j.server, by),
       key: () => settings.setKey(j.key, j.value, by),
       'device-code': () => settings.deviceCode(j, by),
       'key-add': () => settings.addKey(j, by),

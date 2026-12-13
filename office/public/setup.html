@@ -429,14 +429,40 @@ function docsDraw() {
   $('docsCards').innerHTML = cat.map((c) => `<div class="choice" style="display:block;cursor:default"><div style="display:flex;gap:10px;align-items:center"><b style="flex:1">${escH(c.vendor)}</b>${c.added ? '<span class="set">added</span>' : `<button class="btn" data-docs-add="${c.id}">Add</button>`}</div>
     <span>${escH(c.about)}</span>
     ${c.added && c.needs.length ? `<div style="margin-top:8px">${c.needs.map((k) => `<label for="dk-${k}">${k}</label><input type="password" id="dk-${k}" data-docs-key="${k}" autocomplete="off">`).join('')}<button class="btn" style="margin-top:8px" data-docs-keys="${c.id}">Save keys</button></div>` : ''}
-    ${c.added && c.oauth ? '<span style="display:block;margin-top:6px">Sign in once: start <code>claude</code> on this computer and run <code>/mcp</code>.</span>' : ''}</div>`).join('');
+    ${c.added && c.oauth ? `<div style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" data-docs-signin="${escH(c.name)}">Sign in</button><a class="btn" data-docs-link="${escH(c.name)}" target="_blank" rel="noopener" style="display:none">Open the sign-in page</a><span class="hint" data-docs-state="${escH(c.name)}" style="margin:0">Checking whether this computer is signed in…</span></div>` : ''}</div>`).join('');
+  docsStates();
   const added = cat.filter((c) => c.added);
   $('docsWhere').style.display = added.length ? '' : 'none';
   const pick = added.some((c) => c.app === S.docs.app) ? S.docs.app : added[0]?.app;
   $('docsApp').innerHTML = added.map((c) => `<option value="${c.app}">${escH(c.vendor)}</option>`).join('');
   if (pick) $('docsApp').value = pick;
 }
+// sign-in servers (Confluence, Notion, Google): Claude Code keeps the login; the office asks how it is doing and starts the browser sign-in
+function paintDocsState(st) {
+  const el = document.querySelector(`[data-docs-state="${CSS.escape(st.name)}"]`), b = document.querySelector(`[data-docs-signin="${CSS.escape(st.name)}"]`), a = document.querySelector(`[data-docs-link="${CSS.escape(st.name)}"]`);
+  if (!el) return;
+  const text = st.running ? 'Finish signing in in the browser window that just opened. This page updates by itself.' : st.error ? `The sign-in didn't finish: ${st.error}` : st.state === 'ok' ? 'Signed in on this computer.' : st.state === 'signin' ? 'Not signed in yet.' : st.detail || '';
+  el.className = 'hint ' + (st.running ? '' : st.state === 'ok' ? 'ok' : st.state === 'unknown' ? '' : 'bad'); el.textContent = text;
+  if (b) { b.textContent = st.state === 'ok' ? 'Sign in again' : 'Sign in'; b.disabled = !!st.running || st.installed === false; }
+  if (a) { a.style.display = st.running && st.url ? '' : 'none'; if (st.url) a.href = st.url; }
+}
+const docsTimers = {};
+async function docsStates(servers, force) {
+  const names = servers || [...document.querySelectorAll('[data-docs-state]')].map((x) => x.dataset.docsState);
+  if (!names.length) return {};
+  try { const j = await post('mcp-status', { servers: names, force }); for (const st of Object.values(j.servers || {})) paintDocsState(st); return j.servers || {}; } catch { return {}; }
+}
+function watchDocs(name) {
+  clearInterval(docsTimers[name]);
+  const until = Date.now() + 5 * 60e3;
+  docsTimers[name] = setInterval(async () => {
+    const st = (await docsStates([name], true))[name];
+    if (st && (!st.running || Date.now() > until)) clearInterval(docsTimers[name]);
+  }, 2500);
+}
 $('docsCards').addEventListener('click', async (e) => {
+  const si = e.target.closest('[data-docs-signin]');
+  if (si) { si.disabled = true; try { paintDocsState(await post('mcp-signin', { server: si.dataset.docsSignin })); watchDocs(si.dataset.docsSignin); } catch (err) { say('docsAddOut', 'bad', err.message); si.disabled = false; } return; }
   const add = e.target.closest('[data-docs-add]'), keysBtn = e.target.closest('[data-docs-keys]');
   if (!add && !keysBtn) return;
   e.target.disabled = true;
