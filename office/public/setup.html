@@ -21,6 +21,7 @@
   section { display:none; background:var(--card); border-radius:12px; padding:26px 28px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
   section.on { display:block; }
   h2 { margin:0 0 4px; font-size:21px; }
+  h3.sub { margin:20px 0 6px; font-size:15px; }
   p.lead { margin:0 0 18px; color:var(--muted); }
   label { display:block; font-weight:600; font-size:13px; margin:14px 0 5px; }
   input[type=text], input[type=password], input[type=email], select { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:7px; font:inherit; }
@@ -47,12 +48,6 @@
   .set { font-size:12px; color:var(--ok); font-weight:600; margin-left:6px; }
   .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
   .done-list li { margin:6px 0; }
-  .qgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:12px; }
-  .qtile { border:1px solid var(--line); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:8px; }
-  .qtile .top { display:flex; align-items:center; gap:10px; }
-  .qtile img, .qtile .ini { width:28px; height:28px; border-radius:6px; display:grid; place-items:center; background:#eef2f9; font-weight:700; }
-  .qtile p { margin:0; font-size:12.5px; color:var(--muted); }
-  .qtile .keys label { margin:8px 0 4px; }
   @media (max-width:760px) { .wrap { grid-template-columns:1fr; } nav { display:none; } }
 </style>
 </head>
@@ -218,10 +213,21 @@
     </section>
 
     <section data-step="docs" data-title="Documentation" data-optional="1">
-      <h2>6. Connect your IT documentation</h2>
-      <p class="lead">Add the server for wherever your IT docs live, so the Helpdesk can search them. These are the same quick adds as Settings &gt; API keys &amp; MCP servers, where you can add more later.</p>
-      <div class="qgrid" id="docsGrid"></div>
-      <p class="hint" style="margin-top:14px">Confluence, Notion and Google sign in through the browser: after setup, start <code>claude</code> on this computer and run <code>/mcp</code> once. Then choose each server's tools under Settings &gt; Tools.</p>
+      <h2>6. Where IT documentation goes</h2>
+      <p class="lead">Add the MCP server for the app your company keeps its docs in, the same quick add as in Settings &gt; API keys &amp; MCP servers. The agents then search it for past issues and write each new fix into your IT folder.</p>
+      <div class="choices" id="docsCards"></div>
+      <div class="out" id="docsAddOut"></div>
+
+      <div id="docsWhere" style="display:none">
+        <h3 class="sub">IT folder</h3>
+        <div class="grid2">
+          <div><label for="docsApp">Write new docs to</label><select id="docsApp"></select></div>
+          <div><label for="docsFolder">IT folder name or path</label><input type="text" id="docsFolder" placeholder="IT Documentation (or IT/Infrastructure)"></div>
+        </div>
+        <label for="docsParent">Where the IT folder goes (optional)</label>
+        <input type="text" id="docsParent" placeholder="Confluence space key or page link, Notion page link, Drive folder or SharePoint site link">
+        <p class="hint">The agents make the folder the first time they write a fix. Confluence and Notion come with search, read, create and update page tools (nothing is deleted). The Google Drive and SharePoint servers are read-only: the agents search them, and new fixes stay in the team's own knowledge base.</p>
+      </div>
       <div class="out" id="docsOut"></div>
       <div class="row"><button class="btn" data-back>Back</button><button class="btn" data-skip>Skip</button><span class="spacer"></span><button class="btn primary" id="docsNext">Save and continue</button></div>
     </section>
@@ -312,7 +318,7 @@ function signInText(s) {
   if (s.loggedIn) return ['ok', `Signed in to Claude${s.account ? ' as ' + s.account : ''}${s.org ? ' (' + s.org + ')' : ''}. Press Save and continue.`];
   if (s.running) return ['wait', 'Finish signing in in the browser window that just opened. This page updates by itself.'];
   if (s.error) return ['bad', `The sign-in didn't finish: ${s.error}`];
-  return ['', 'Not signed in yet. Press Sign in with Claude: a browser window opens where you sign in (single sign-on works there too).'];
+  return ['', 'Not signed in yet. Press Sign in with Claude: a browser window opens where you sign in (with your company\'s single sign-on if you tick the box).'];
 }
 let signInTimer = null;
 function paintSignIn(s) {
@@ -342,7 +348,7 @@ $('aiSignOut').onclick = async () => {
   catch (err) { say('aiOut', 'bad', err.message); }
 };
 $('aiSignIn').onclick = async () => {
-  try { paintSignIn(await post('claude-signin', { sso: false, email: $('aiEmail').value.trim() })); watchSignIn(); }
+  try { paintSignIn(await post('claude-signin', { email: $('aiEmail').value.trim() })); watchSignIn(); }
   catch (err) { say('aiOut', 'bad', err.message); }
 };
 $('aiNext').onclick = (e) => saveStep('ai', async () => {
@@ -415,26 +421,66 @@ $('chatNext').onclick = (e) => saveStep('chat', async () => {
   } else if ($('tHook').value.trim()) await post('chat', { teamsWebhook: $('tHook').value.trim() });
 }, e.target);
 
-// 6. Documentation: quick add the docs servers, then paste the keys the ones with keys need
-const escH = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function drawDocs() {
-  $('docsGrid').innerHTML = (S.docs || []).map((q) => `<div class="qtile"><div class="top">${q.site ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(q.site)}&sz=64" alt="">` : `<span class="ini">${escH(q.vendor[0])}</span>`}<b>${escH(q.vendor)}</b></div>
-    <p>${escH(q.about.split('. ')[0])}.</p>
-    ${q.added ? `<span class="set">Added</span>${q.keys.length ? `<div class="keys">${q.keys.map((k) => `<label>${escH(k.key)} <span class="set">${k.set ? 'saved' : ''}</span></label><input type="password" autocomplete="off" data-dockey="${escH(k.key)}" placeholder="${k.set ? 'Leave empty to keep the saved one' : 'Paste it here'}">`).join('')}</div>` : q.oauth ? '<p>Sign in once with /mcp after setup.</p>' : ''}`
-      : `<button class="btn" data-docadd="${escH(q.id)}">Add</button>`}</div>`).join('');
+// 6. Documentation: quick-add the docs app's MCP server, then the IT folder
+const escH = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+function docsDraw() {
+  const cat = S.docs.catalogue;
+  $('docsCards').innerHTML = cat.map((c) => `<div class="choice" style="display:block;cursor:default"><div style="display:flex;gap:10px;align-items:center"><b style="flex:1">${escH(c.vendor)}</b>${c.added ? '<span class="set">added</span>' : `<button class="btn" data-docs-add="${c.id}">Add</button>`}</div>
+    <span>${escH(c.about)}</span>
+    ${c.added && c.needs.length ? `<div style="margin-top:8px">${c.needs.map((k) => `<label for="dk-${k}">${k}</label><input type="password" id="dk-${k}" data-docs-key="${k}" autocomplete="off">`).join('')}<button class="btn" style="margin-top:8px" data-docs-keys="${c.id}">Save keys</button></div>` : ''}
+    ${c.added && c.oauth ? `<div style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" data-docs-signin="${escH(c.name)}">Sign in</button><a class="btn" data-docs-link="${escH(c.name)}" target="_blank" rel="noopener" style="display:none">Open the sign-in page</a><span class="hint" data-docs-state="${escH(c.name)}" style="margin:0">Checking whether this computer is signed in…</span></div>` : ''}</div>`).join('');
+  docsStates();
+  const added = cat.filter((c) => c.added);
+  $('docsWhere').style.display = added.length ? '' : 'none';
+  const pick = added.some((c) => c.app === S.docs.app) ? S.docs.app : added[0]?.app;
+  $('docsApp').innerHTML = added.map((c) => `<option value="${c.app}">${escH(c.vendor)}</option>`).join('');
+  if (pick) $('docsApp').value = pick;
 }
-$('docsGrid').addEventListener('click', async (e) => {
-  const b = e.target.closest('button[data-docadd]'); if (!b) return;
-  b.disabled = true;
-  try { await post('server-quick', { id: b.dataset.docadd }); await load(); drawDocs(); say('docsOut', 'ok', 'Added. It reaches the Helpdesk agents after the restart at the end.'); }
-  catch (err) { b.disabled = false; say('docsOut', 'bad', err.message); }
+// sign-in servers (Confluence, Notion, Google): Claude Code keeps the login; the office asks how it is doing and starts the browser sign-in
+function paintDocsState(st) {
+  const el = document.querySelector(`[data-docs-state="${CSS.escape(st.name)}"]`), b = document.querySelector(`[data-docs-signin="${CSS.escape(st.name)}"]`), a = document.querySelector(`[data-docs-link="${CSS.escape(st.name)}"]`);
+  if (!el) return;
+  const text = st.running ? 'Finish signing in in the browser window that just opened. This page updates by itself.' : st.error ? `The sign-in didn't finish: ${st.error}` : st.state === 'ok' ? 'Signed in on this computer.' : st.state === 'signin' ? 'Not signed in yet.' : st.detail || '';
+  el.className = 'hint ' + (st.running ? '' : st.state === 'ok' ? 'ok' : st.state === 'unknown' ? '' : 'bad'); el.textContent = text;
+  if (b) { b.textContent = st.state === 'ok' ? 'Sign in again' : 'Sign in'; b.disabled = !!st.running || st.installed === false; }
+  if (a) { a.style.display = st.running && st.url ? '' : 'none'; if (st.url) a.href = st.url; }
+}
+const docsTimers = {};
+async function docsStates(servers, force) {
+  const names = servers || [...document.querySelectorAll('[data-docs-state]')].map((x) => x.dataset.docsState);
+  if (!names.length) return {};
+  try { const j = await post('mcp-status', { servers: names, force }); for (const st of Object.values(j.servers || {})) paintDocsState(st); return j.servers || {}; } catch { return {}; }
+}
+function watchDocs(name) {
+  clearInterval(docsTimers[name]);
+  const until = Date.now() + 5 * 60e3;
+  docsTimers[name] = setInterval(async () => {
+    const st = (await docsStates([name], true))[name];
+    if (st && (!st.running || Date.now() > until)) clearInterval(docsTimers[name]);
+  }, 2500);
+}
+$('docsCards').addEventListener('click', async (e) => {
+  const si = e.target.closest('[data-docs-signin]');
+  if (si) { si.disabled = true; try { paintDocsState(await post('mcp-signin', { server: si.dataset.docsSignin })); watchDocs(si.dataset.docsSignin); } catch (err) { say('docsAddOut', 'bad', err.message); si.disabled = false; } return; }
+  const add = e.target.closest('[data-docs-add]'), keysBtn = e.target.closest('[data-docs-keys]');
+  if (!add && !keysBtn) return;
+  e.target.disabled = true;
+  try {
+    if (add) { say('docsAddOut', 'wait', 'Adding…'); const r = await post('server-quick', { id: add.dataset.docsAdd }); say('docsAddOut', 'ok', r.note || 'Added.'); }
+    else { for (const i of keysBtn.parentElement.querySelectorAll('[data-docs-key]')) if (i.value.trim()) await post('key', { key: i.dataset.docsKey, value: i.value.trim() }); say('docsAddOut', 'ok', 'Keys saved.'); }
+    await load(); docsDraw();
+  } catch (err) { say('docsAddOut', 'bad', err.message); e.target.disabled = false; }
 });
 $('docsNext').onclick = async (e) => {
   const btn = e.target; btn.disabled = true;
   try {
-    for (const i of document.querySelectorAll('[data-dockey]')) if (i.value.trim()) await post('key', { key: i.dataset.dockey, value: i.value.trim() });
-    await load(); drawDocs();
-    if ((S.docs || []).some((q) => q.added)) okSteps.add('docs');
+    if (!S.docs.catalogue.some((c) => c.added)) { next(); return; }
+    say('docsOut', 'wait', 'Saving…');
+    await post('rule', { key: 'DOCS_APP', value: $('docsApp').value });
+    await post('rule', { key: 'DOCS_IT_FOLDER', value: $('docsFolder').value.trim().replace(/^\/+|\/+$/g, '') || 'IT Documentation' });
+    await post('rule', { key: 'DOCS_PARENT', value: $('docsParent').value.trim() });
+    okSteps.add('docs'); await load();
+    say('docsOut', 'ok', 'Saved.');
     next();
   } catch (err) { say('docsOut', 'bad', err.message); }
   finally { btn.disabled = false; }
@@ -450,7 +496,7 @@ function summary() {
     line(okSteps.has('idp'), okSteps.has('idp') ? `${name('idpPick')} connected` : 'IdP: simulated'),
     line(okSteps.has('desk'), okSteps.has('desk') ? ($('deskPick').value === 'none' ? 'Built-in ticket desk' : `${name('deskPick')} connected`) : 'Ticketing: built-in desk only'),
     line(okSteps.has('chat'), okSteps.has('chat') ? `${name('chatPick')} connected` : 'Chat: test chat in the office only'),
-    line((S.docs || []).some((q) => q.added), (S.docs || []).some((q) => q.added) ? `Docs: ${(S.docs || []).filter((q) => q.added).map((q) => q.vendor).join(', ')}` : 'Docs: none added yet'),
+    line(okSteps.has('docs') && S.docs.app !== 'none', S.docs.app !== 'none' ? `Fixes documented in ${S.docs.app}: ${S.docs.folder || 'IT Documentation'}` : 'Documentation: team knowledge base only'),
   ].join('');
 }
 async function finish(open) {
@@ -487,6 +533,8 @@ async function load() {
   $('msTenant').value = S.microsoft.tenant; $('msClient').value = S.microsoft.client;
   $('jSite').value = S.jira.site; $('jEmail').value = S.jira.email; $('jCopy').checked = S.jira.copy;
   $('sChan').value = S.slack.channels;
+  $('docsFolder').value = S.docs.folder; $('docsParent').value = S.docs.parent; docsDraw();
+  if (S.docs.app !== 'none') okSteps.add('docs');
   $('oktaOrg').value = S.okta.org; $('gFile').value = S.google.file; $('gAdmin').value = S.google.admin; $('fdDomain').value = S.freshdesk.domain;
   // dropdowns start from the last pick, else from what is already set up
   const c = S.choices;
@@ -494,7 +542,6 @@ async function load() {
   $('deskPick').value = c.desk || (S.jira.keys ? 'jira' : S.freshdesk.keys ? 'freshdesk' : 'jira');
   $('chatPick').value = c.chat || (S.teams.keys && !S.slack.keys ? 'teams' : 'slack');
   Object.values(PICK).forEach((id) => syncPick($(id)));
-  drawDocs(); if ((S.docs || []).some((q) => q.added)) okSteps.add('docs');
   if (S.company.senior) okSteps.add('company');
   show(0);
 })();

@@ -38,7 +38,7 @@ function syncCustomRoles() {
   for (const id of customIds) if (!now.has(id)) { agents.delete(id); customIds.delete(id); }
   for (const [id, r] of now) {
     customIds.add(id);
-    const label = r.title || id.replace(/help-desk/g, 'helpdesk').replace(/-/g, ' ').replace(/\b./g, (c) => c.toUpperCase());
+    const label = r.title || id.replace(/-/g, ' ').replace(/\b./g, (c) => c.toUpperCase());
     agents.set(id, { emoji: '🧩', status: 'idle', activity: [], ...agents.get(id), id, name: label, department: 'helpdesk', role: r.description });
   }
 }
@@ -242,10 +242,8 @@ async function handleSettings(req, res, url) {
       'claude-signin': () => settings.claudeSignIn(j, by),
       'claude-signin-status': () => settings.claudeSignInStatus(),
       'claude-signout': () => settings.claudeSignOut(by),
-      'mcp-auth': () => settings.mcpAuth(),
-      'mcp-signin': () => settings.mcpSignIn(String(j.name || ''), by),
-      'mcp-signin-paste': () => settings.mcpSignInPaste(String(j.name || ''), j.address),
-      'mcp-signin-status': () => settings.mcpSignInStatus(String(j.name || '')),
+      'mcp-status': () => settings.mcpServersStatus(j.servers, { force: !!j.force }),
+      'mcp-signin': () => settings.mcpSignIn(j.server, by),
       key: () => settings.setKey(j.key, j.value, by),
       'device-code': () => settings.deviceCode(j, by),
       'key-add': () => settings.addKey(j, by),

@@ -39,16 +39,13 @@
     renderRail();
   }
 
-  const nice = (id) => String(id).replace(/help-desk/gi, 'helpdesk').replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
+  const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
   const TITLES = { setup: 'Setup', apps: 'Apps and owners', chat: 'Chat', restart: 'Update & restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', accounts: 'Accounts', keys: 'API keys & MCP servers' };
-  const doneSteps = () => { try { return JSON.parse(localStorage.getItem('vitSetupDone') || '{}'); } catch { return {}; } };
   document.addEventListener('click', (e) => {
     const o = e.target.closest('[data-open]');
-    if (o) { history.replaceState(null, '', '#' + o.dataset.open); show(o.dataset.open); return; }
-    const b = e.target.closest('.donebtn'); if (!b) return;
-    const d = doneSteps(); d[b.dataset.step] = !d[b.dataset.step]; localStorage.setItem('vitSetupDone', JSON.stringify(d)); renderRail();
+    if (o) { history.replaceState(null, '', '#' + o.dataset.open); show(o.dataset.open); }
   });
   function renderRail() {
     const vendor = S.servers.filter((s) => !s.builtIn), on = vendor.filter((s) => s.enabled);
@@ -65,29 +62,6 @@
     $('meta-keys').textContent = '';
     $('mcpMeta').innerHTML = `${on.length} of ${vendor.length} on${missing.length ? `<br>${missing.length} missing a key` : ''}`;
     $('keysMeta').innerHTML = `${list.length - unset} set<br>${unset} not set`;
-    // setup checklist: each step goes green once it is set up properly (Roles and Team rules are optional)
-    const r = (k) => (S.rules.find((x) => x.key === k) || {}).value || '';
-    const aiKeySet = a.provider === 'claude' ? a.claudeSignedIn : !a.problem;
-    const keysOk = aiKeySet && list.filter((k) => k.group === 'server').every((k) => k.set);
-    const ok = {
-      ai: !aiBad, keys: keysOk,
-      guards: !!r('VIT_COMPANY_DOMAIN') && r('VIT_COMPANY_DOMAIN') !== 'yourcompany.com' && !!r('SENIOR_IT_EMAIL'),
-      mcp: vendor.length > 0 && !missing.length,
-      access: vendor.length > 0 && vendor.every((s) => Object.keys(s.access || {}).length > 0),
-      chat: S.chat && (S.chat.slack.connected || S.chat.teams.connected || S.chat.webhooks.connected) ? true : null, roles: null, rules: null,
-      signin: !!S.sso?.active,
-      restart: !restartWhy.size,
-    };
-    // a step is ticked only when you mark it complete (Restart still ticks itself once nothing is waiting);
-    // the automatic check just warns when a step marked complete still looks unfinished
-    const marked = doneSteps();
-    for (const [t, auto] of Object.entries(ok)) {
-      const v = t === 'restart' ? auto : marked[t] ? true : auto === null ? null : false;
-      const el = $('step-' + t); if (!el) continue;
-      el.textContent = v ? '✓' : String([...document.querySelectorAll('nav.rail button .num')].findIndex((n) => n.id === 'step-' + t) + 1);
-      el.className = 'num' + (v ? ' ok' : v === null ? ' opt' : '');
-      el.parentElement.title = v ? 'Set up' : v === null ? 'Optional' : 'Not set up yet';
-    }
     // the Setup tab: steps 1 to 9 in order, each with its state, a way to open it and to mark it complete
     const STEPS = [['ai', 'Pick the AI the agents use and sign it in.'], ['keys', 'Add the MCP servers you use and fill in their keys.'],
       ['guards', 'Company domain, senior IT and what agents may do on their own.'], ['mcp', 'Switch on the tools each server gives the team.'],
@@ -382,70 +356,14 @@
     const qGroups = qOrder.map((g) => [g, (S.quick || []).filter((q) => (q.group || 'Other') === g).sort((a, b) => a.vendor.localeCompare(b.vendor))]).filter(([, l]) => l.length);
     $('keyQuick').innerHTML = (S.quick || []).length ? `<div class="panel"><h3>Quick add an MCP server</h3>${qGroups.map(([g, l]) => `<h4 class="qhead">${esc(g)}</h4><div class="qgrid">${l.map(qTile).join('')}</div>`).join('')}
       <div class="body"><p class="note">After adding one, paste its keys below, then choose its tools under Tools. Agents get no tools until you do.</p></div></div>` : '';
-    drawAdded(); loadMcpAuth();
+    // servers already added: they stay on this page with their state (signed in, needs sign-in, needs keys) and a Sign in button
+    const stateTag = (a) => a.needs.length ? tag('warn', `Needs keys: ${a.needs.join(', ')}`) : a.oauth ? `<span class="tag" data-mcpstate="${esc(a.name)}">Checking…</span>` : tag('ok', 'Keys set');
+    $('keyAdded').innerHTML = (S.added || []).length ? `<div class="panel"><h3>Added MCP servers <span class="sub" style="font-weight:400">${S.added.length} added</span></h3>
+      ${table(S.added.map((a) => `<tr><td><b>${esc(a.vendor)}</b><br><small class="sub">${esc(a.name)} · ${esc(a.group)}${a.tools ? ` · ${a.tools} tool${a.tools === 1 ? '' : 's'} on its list` : ''}</small></td><td>${stateTag(a)}<div class="sub" data-mcpdetail="${esc(a.name)}" style="font-size:12.5px"></div></td><td style="white-space:nowrap;text-align:right">${a.oauth ? `<button class="btn primary" data-mcpsignin="${esc(a.name)}">Sign in</button> <a class="btn" data-mcplink="${esc(a.name)}" target="_blank" rel="noopener" hidden>Open the sign-in page</a> ` : ''}<button class="btn" data-open="mcp">Tools</button></td></tr>`).join(''))}
+      <div class="body"><p class="note">A server that signs in through the browser keeps its login in Claude Code on this computer. Sign in here once, then choose its tools under Tools.</p></div></div>` : '';
+    mcpStatuses();
     $('keyGroups').innerHTML = panels.join('') || '<div class="panel"><div class="body"><p class="note">No keys yet. Quick add a server above, or add your own under Tools, and the keys it needs show up here. The AI\'s sign-in is on the AI engine page.</p></div></div>';
   }
-
-  // ── MCP servers you added: each with its status, and Sign in for the ones that sign in through the browser.
-  // Their sign-in is kept by Claude Code (the agents run in it), so the office asks Claude Code for the status.
-  let mcpAuth = null, mcpAuthBusy = false;
-  const quiet = async (action, body = {}) => {
-    const r = await fetch(`/api/settings/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
-    if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
-    return j;
-  };
-  const isOauth = (s) => /oauth/i.test(s.auth || '') && /^https?:/.test(s.where || '');
-  async function loadMcpAuth(force) {
-    if (mcpAuthBusy || (mcpAuth && !force)) return;
-    if (!(S.servers || []).some((s) => !s.builtIn && s.enabled && isOauth(s))) return;
-    mcpAuthBusy = true;
-    try { mcpAuth = await quiet('mcp-auth'); } catch (err) { mcpAuth = { servers: {}, error: err.message }; }
-    mcpAuthBusy = false;
-    drawAdded();
-  }
-  function drawAdded() {
-    const el = $('keyAdded'); if (!el) return;
-    const mine = (S.servers || []).filter((s) => !s.builtIn);
-    if (!mine.length) { el.innerHTML = ''; return; }
-    const status = (s) => {
-      if (!s.enabled) return tag('', 'Switched off');
-      const missing = (s.keys || []).filter((k) => !k.set).map((k) => k.key);
-      if (missing.length) return tag('warn', 'Needs keys') + ` <span class="note">${esc(missing.join(', '))}</span>`;
-      if (!isOauth(s)) return tag('ok', 'Ready');
-      const st = mcpAuth?.servers?.[s.name];
-      if (!mcpAuth) return '<span class="note">Checking sign-in…</span>';
-      if (st === 'connected') return tag('ok', 'Signed in');
-      if (st === 'needs-auth') return tag('warn', 'Needs sign-in');
-      return tag('warn', st ? `Not connected (${esc(st)})` : 'Unknown') + (mcpAuth.error ? ` <span class="note">${esc(mcpAuth.error)}</span>` : '');
-    };
-    const act = (s) => (s.enabled && isOauth(s) ? `<button class="btn${mcpAuth?.servers?.[s.name] === 'connected' ? '' : ' primary'}" data-mcpsignin="${esc(s.name)}">${mcpAuth?.servers?.[s.name] === 'connected' ? 'Sign in again' : 'Sign in'}</button>` : '');
-    el.innerHTML = `<div class="panel"><h3>MCP servers you added<span class="grow"></span><button class="btn" id="mcpAuthRefresh">Check again</button></h3>
-      <div class="wrap"><table><thead><tr><th>Server</th><th>Status</th><th><span class="sr">Sign in</span></th></tr></thead><tbody>${mine.map((s) => `<tr><td><b>${esc(s.vendor)}</b><div class="note">${esc(s.name)}</div></td><td>${status(s)}</td><td>${act(s)}</td></tr>
-        <tr id="mcpsi-${esc(s.name)}" hidden><td colspan="3"><div class="note" data-mcpsimsg></div><div style="display:flex;gap:8px;margin-top:6px"><input type="text" placeholder="If the browser ends on a page that can't be reached, paste that page's address here" data-mcpsipaste style="flex:1"><button class="btn" data-mcpsisend="${esc(s.name)}">Send</button></div></td></tr>`).join('')}</tbody></table></div>
-      <div class="body"><p class="note">Servers that sign in through the browser (Confluence, Notion, Google…) keep that sign-in in Claude Code on this computer, where the agents run. After signing in, pick each server's tools under Tools.</p></div></div>`;
-  }
-  async function mcpSignInFlow(name) {
-    const row = $(`mcpsi-${name}`); row.hidden = false;
-    const msg = row.querySelector('[data-mcpsimsg]');
-    const show = (st) => { msg.innerHTML = `${esc(st.detail || '')}${st.url ? ` <a href="${esc(st.url)}" target="_blank" rel="noopener">Open the sign-in page</a>` : ''}`; };
-    try {
-      let st = await quiet('mcp-signin', { name }); show(st);
-      const t0 = Date.now();
-      while (!['done', 'failed', 'idle'].includes(st.state) && Date.now() - t0 < 10 * 60e3) {
-        await new Promise((r) => setTimeout(r, 2000));
-        st = await quiet('mcp-signin-status', { name }); show(st);
-      }
-      if (st.state === 'done') { toast(`${name}: signed in.`); row.hidden = true; await loadMcpAuth(true); }
-      else if (st.state === 'failed') toast(`${name}: ${st.detail}`, true);
-    } catch (err) { msg.textContent = err.message; }
-  }
-  document.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-mcpsignin]'); if (b) { b.disabled = true; await mcpSignInFlow(b.dataset.mcpsignin); b.disabled = false; return; }
-    const snd = e.target.closest('[data-mcpsisend]');
-    if (snd) { const row = snd.closest('tr'); const input = row.querySelector('[data-mcpsipaste]'); try { await quiet('mcp-signin-paste', { name: snd.dataset.mcpsisend, address: input.value }); input.value = ''; } catch (err) { toast(err.message, true); } return; }
-    if (e.target.id === 'mcpAuthRefresh') { mcpAuth = null; drawAdded(); loadMcpAuth(true); }
-  });
 
   // ── Sign-in: provider cards (like an identity provider page), one editor at a time, and groups → roles
   const ROLE_NAME = { 'senior-it': 'Senior IT: office and Settings', it: 'IT: the office', user: 'User: Ask IT portal', none: 'No access' };
@@ -652,7 +570,7 @@
     catch (e) { $('aiLoginState').textContent = e.message; }
   });
   $('aiSignIn').addEventListener('click', async () => {
-    try { paintSignIn(await signInAsk('claude-signin', { sso: false, email: $('aiEmail').value.trim() })); watchSignIn(); }
+    try { paintSignIn(await signInAsk('claude-signin', { email: $('aiEmail').value.trim() })); watchSignIn(); }
     catch (e) { $('aiLoginState').textContent = e.message; }
   });
   $('aiBase').addEventListener('change', loadAiModels);
@@ -673,6 +591,40 @@
     }
     b.disabled = true;
     if (!(await post('server-quick', { id: b.dataset.quick }))) b.disabled = false;
+  });
+  // sign-in servers: ask Claude Code how each one is doing, and start its browser sign-in
+  const MCP_TAG = { ok: 'ok', signin: 'warn', approve: 'warn', failed: 'warn', missing: 'warn', unknown: '' };
+  function paintMcp(st) {
+    const t = document.querySelector(`[data-mcpstate="${CSS.escape(st.name)}"]`), d = document.querySelector(`[data-mcpdetail="${CSS.escape(st.name)}"]`);
+    const b = document.querySelector(`[data-mcpsignin="${CSS.escape(st.name)}"]`), a = document.querySelector(`[data-mcplink="${CSS.escape(st.name)}"]`);
+    if (t) { t.className = `tag ${st.running ? '' : MCP_TAG[st.state] || ''}`; t.textContent = st.running ? 'Signing in…' : st.state === 'ok' ? 'Signed in' : st.state === 'signin' ? 'Needs sign-in' : st.state === 'approve' ? 'Needs approval' : st.state === 'missing' ? 'Not installed yet' : st.state === 'failed' ? 'Not reachable' : 'Unknown'; }
+    if (d) d.textContent = st.running ? 'Finish signing in in the browser window that just opened. This page updates by itself.' : st.error ? `The sign-in didn't finish: ${st.error}` : st.detail || '';
+    if (b) { b.textContent = st.state === 'ok' ? 'Sign in again' : 'Sign in'; b.disabled = !!st.running || st.installed === false; }
+    if (a) { a.hidden = !(st.running && st.url); if (st.url) a.href = st.url; }
+  }
+  async function mcpStatuses(servers, force) {
+    if (!(S.added || []).some((a) => a.oauth)) return {};
+    try {
+      const r = await fetch('/api/settings/mcp-status', { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify({ servers, force }) });
+      const j = await r.json(); for (const st of Object.values(j.servers || {})) paintMcp(st); return j.servers || {};
+    } catch { return {}; }
+  }
+  const mcpTimers = {};
+  function watchMcp(name) {
+    clearInterval(mcpTimers[name]);
+    const until = Date.now() + 5 * 60e3;
+    mcpTimers[name] = setInterval(async () => {
+      const st = (await mcpStatuses([name], true))[name];
+      if (!st) return;
+      if (!st.running || Date.now() > until) { clearInterval(mcpTimers[name]); if (st.state === 'ok') load(false); }
+    }, 2500);
+  }
+  $('keyAdded').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-mcpsignin]'); if (!b) return;
+    b.disabled = true;
+    const r = await post('mcp-signin', { server: b.dataset.mcpsignin });
+    if (!r) { b.disabled = false; return; }
+    paintMcp(r); watchMcp(b.dataset.mcpsignin);
   });
   $('keyGroups').addEventListener('click', async (e) => {
     const rm = e.target.closest('button[data-keyremove]');

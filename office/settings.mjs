@@ -15,7 +15,6 @@ import crypto from 'node:crypto';
 import { readEnv, updateEnv, addServer, loadConnections, listTools, pickReadOnly } from '../scripts/connect.mjs';
 import { agentAccess, setAccess, toolsForLevel, LEVELS, grants as levelGrants } from '../scripts/access-levels.mjs';
 import * as toolApps from '../scripts/tool-apps.mjs';
-import { createMcpSignin } from './mcp-signin.mjs';
 import { PROVIDERS, providerConfig, parseAgent, listModels, testConnection } from '../scripts/agent-runner.mjs';
 import { PROVIDERS as SSO, FIELD_LABELS, ROLES as SSO_ROLES, secretKey, cleanProvider, cleanRoleMap, hashPassword } from './auth.mjs';
 
@@ -36,6 +35,10 @@ export const RULES = [
   { key: 'VIT_JIRA_COPY_PROJECT', label: 'Jira project key (IT if empty)', type: 'text', group: 'Jira' },
   { key: 'VIT_COMPANY_DOMAIN', label: 'Company email domain', type: 'text', group: 'Company' },
   { key: 'VIT_NAME_PREFIX', label: 'Name prefix for apps and groups', type: 'text', group: 'Company' },
+  { key: 'DOCS_APP', label: 'Docs app the agents search for past fixes and write new IT docs into', type: 'select', options: ['none', 'notion', 'confluence', 'google-drive', 'sharepoint'], group: 'Documentation' },
+  { key: 'DOCS_PARENT', label: 'Where the IT folder goes (Confluence space key or page link, Notion page link, Drive folder or SharePoint site link)', type: 'text', group: 'Documentation' },
+  { key: 'DOCS_IT_FOLDER', label: 'IT folder name or path (IT Documentation if empty; e.g. IT/Infrastructure)', type: 'text', group: 'Documentation' },
+  { key: 'DOCS_FOLDER_LAYOUT', label: 'Inside the IT folder', type: 'select', options: ['by-category', 'flat'], group: 'Documentation' },
   { key: 'SECURITY_NOTIFY_MIN_SEVERITY', label: 'Lowest security alert severity that notifies', type: 'select', options: ['low', 'medium', 'high', 'critical'], group: 'Security' },
   { key: 'VIT_LISTEN_MAX_PARALLEL', label: 'Agents working at the same time', type: 'number', min: 1, group: 'Schedule' },
   { key: 'VIT_JOB_TIMEOUT_MIN', label: 'Stop an agent’s job after (minutes, 0 = no limit)', type: 'number', group: 'Schedule' },
@@ -84,6 +87,8 @@ const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and acc
 const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', 'atlassian-assets': 'atlassian.com', confluence: 'atlassian.com', notion: 'notion.so', github: 'github.com', salesforce: 'salesforce.com', netsuite: 'netsuite.com', splunk: 'splunk.com', datadog: 'datadoghq.com', unifi: 'ui.com', meraki: 'meraki.cisco.com', mist: 'mist.com', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
   crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com', 'microsoft-365': 'microsoft365.com',
   'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
+// quick adds that hold documents, and the docs app each one is (DOCS_APP)
+const DOCS_QUICK = { confluence: 'confluence', notion: 'notion', 'google-apps': 'google-drive', 'microsoft-365': 'sharepoint' };
 export const QUICK_SERVERS = {
   microsoft: { builtIn: 'microsoft', vendor: 'Microsoft Entra',
     about: 'The built-in Entra server: find users and groups and list members, for the Access Manager (and the Helpdesk Lead to look). Group changes only happen after senior IT approves each one. In Entra > App registrations, make an app with a client secret and the Graph application permissions User.Read.All, GroupMember.ReadWrite.All and Group.Create, with admin consent. Keys: tenant ID, client ID and secret.' },
@@ -120,11 +125,13 @@ export const QUICK_SERVERS = {
     about: 'Atlassian\'s official Rovo MCP server, given only its 13 read-only Assets tools (objects, schemas, object types, AQL search), for IT Assets and People & Onboarding. Nothing to paste: sign in once with an Atlassian account that can see Assets (start claude and run /mcp).',
     url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['assets', 'people'], allow: ['getAssetsObject', 'getAssetsObjectsById', 'getAssetsObjectSchema', 'getAssetsObjectType', 'getAssetsServiceObjectsById', 'listAssetsObjectSchemas', 'listAssetsObjectTypeAttributes', 'queryAssetsObjects', 'queryAssetsObjectSchemaAttributes', 'queryAssetsObjectsUsingAql', 'queryAssetsObjectTypes', 'queryAssetsReferenceTypes', 'searchAssetsObjects'] },
   confluence: { name: 'confluence', vendor: 'Confluence', docs: 'https://developer.atlassian.com/cloud/rovo-mcp/guides/getting-started/',
-    about: 'Atlassian\'s official Rovo MCP server for Confluence, so the Helpdesk can read your IT docs and runbooks. Nothing to paste: sign in once with an Atlassian account (start claude and run /mcp). It also has write tools: choose read-only tools (get and search) under Tools.',
-    url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['helpdesk'] },
+    about: 'Atlassian\'s official Rovo MCP server for Confluence. Every agent searches your IT folder there for past fixes and writes each new fix into it (search, read, create and update pages only; nothing is deleted or moved). Nothing to paste: sign in once with an Atlassian account (start claude and run /mcp). Then pick Confluence and the IT folder under Guard rails > Documentation.',
+    url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['helpdesk', 'identity', 'people', 'assets', 'endpoint', 'network', 'security'],
+    allow: ['getAccessibleAtlassianResources', 'atlassianUserInfo', 'listConfluenceSpaces', 'getConfluenceSpace', 'getConfluenceContent', 'listConfluenceContent', 'searchConfluence', 'createConfluenceContent', 'updateConfluenceContent'] }, // Atlassian MCP v2 tool names
   notion: { name: 'notion', vendor: 'Notion', docs: 'https://developers.notion.com/guides/mcp/get-started-with-mcp',
-    about: 'Notion\'s own hosted MCP server, so the Helpdesk can read your IT docs and runbooks in Notion. Nothing to paste: sign in once with a Notion account (start claude and run /mcp). It also has write tools: choose read-only tools (search and fetch) under Tools.',
-    url: 'https://mcp.notion.com/mcp', oauth: true, roles: ['helpdesk'] },
+    about: 'Notion\'s own hosted MCP server. Every agent searches your IT folder there for past fixes and writes each new fix into it (search, fetch, create and update pages only; nothing is deleted or moved). Nothing to paste: sign in once with a Notion account and give it the page your IT folder goes under (start claude and run /mcp). Then pick Notion and the IT folder under Guard rails > Documentation.',
+    url: 'https://mcp.notion.com/mcp', oauth: true, roles: ['helpdesk', 'identity', 'people', 'assets', 'endpoint', 'network', 'security'],
+    allow: ['notion-search', 'notion-fetch', 'notion-create-pages', 'notion-update-page'] },
   github: { name: 'github', vendor: 'GitHub', docs: 'https://github.com/github/github-mcp-server',
     about: 'GitHub\'s official hosted MCP server, read-only, for the Endpoint Engineer and Security: your IT scripts, config repos, issues, pull requests and security alerts. In GitHub > Settings > Developer settings, make a fine-grained personal access token with read-only access to the repos IT uses. Key: that token.',
     url: 'https://api.githubcopilot.com/mcp/readonly', roles: ['endpoint', 'security'], keys: [{ key: 'GITHUB_MCP_TOKEN' }] },
@@ -202,11 +209,18 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
   // "Sign in with Claude": runs claude auth login on this computer, which opens the browser at Claude's sign-in page
   // (your company's single sign-on with sso). The office only watches it: the login is stored by Claude Code itself.
   let signIn = { running: false, url: '', error: '', started: 0, child: null };
-  const mcpIn = createMcpSignin({ root });
-  // added servers that sign in through the browser (OAuth): their sign-in is kept by Claude Code
-  const oauthServers = () => Object.fromEntries(Object.entries(readJson(files.extras).servers || {})
-    .filter(([, s]) => s.enabled !== false && s.url && /oauth/i.test(s.auth || ''))
-    .map(([n, s]) => [n, { type: 'http', url: s.url, ...(s.headers && Object.keys(s.headers).length ? { headers: s.headers } : {}) }]));
+  // Sign-in MCP servers (Confluence, Notion, Google…): Claude Code keeps their login, the office only asks it how they are
+  // (claude mcp get) and can start the browser sign-in (claude mcp login). One state per server, plus a short status cache.
+  const mcpLogin = {}, mcpStatus = {};
+  const claudeBin = () => process.env.CLAUDE_BIN || 'claude';
+  const MCP_STATES = [[/needs auth|not authenticated|authenticat/i, 'signin', 'Needs sign-in'], [/pending approval/i, 'approve', 'Needs approval in Claude Code'],
+    [/connected/i, 'ok', 'Signed in and connected'], [/failed/i, 'failed', 'Not reachable'], [/not checked/i, 'unknown', 'Not checked yet']];
+  const parseMcpStatus = (text) => {
+    const line = (String(text).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').match(/^\s*Status:\s*(.+)$/m) || [])[1] || '';
+    const issue = (String(text).match(/^\s*Issue:\s*(.+)$/m) || [])[1] || '';
+    const hit = MCP_STATES.find(([re]) => re.test(line)) || [null, 'unknown', line.replace(/^[^\w]+/, '') || 'Unknown'];
+    return { state: hit[1], detail: hit[2] + (issue && hit[1] !== 'ok' ? `: ${issue.slice(0, 160)}` : '') };
+  };
   const authStatus = () => {
     const r = spawnSync(process.env.CLAUDE_BIN || 'claude', ['auth', 'status'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 10000 });
     if (r.error) return { installed: false, loggedIn: false };
@@ -382,6 +396,13 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const lines = Object.fromEntries(agents.map((a) => [a.name, [a.tools, ...(fromLevels[a.name] || [])].filter(Boolean).join(', ')]));
       const BUILT_IN_NAMES = { ms365: 'Microsoft 365', servicedesk: 'Service desk (built in)', integrations: 'HR, Firstbase and identity (built in)', network: 'Network checks (built in)', security: 'Security checks (built in)' };
       const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable, { lines }).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: BUILT_IN_NAMES[x.name] || extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled })).filter((x) => x.name !== 'ms365' || !/^(off|false|no)$/i.test(String(e.VIT_MS365_SERVER || '').trim())); // Microsoft 365 left out (VIT_MS365_SERVER=off): don't list it
+      // added servers on the Keys page (they leave the quick-add tiles once added): keys still missing, and whether they sign in through the browser
+      const addedServers = Object.entries(extras).filter(([name, s]) => s.added && (s.enabled || s.url)).map(([name, s]) => ({
+        name, vendor: s.vendor || name, docs: s.docs || '', oauth: !!s.url && /oauth|sso/i.test(s.auth || ''), url: s.url || '',
+        group: QUICK_GROUPS[name] || QUICK_GROUPS[Object.keys(QUICK_SERVERS).find((id) => (QUICK_SERVERS[id].servers || []).some((x) => x[0] === name))] || 'Other',
+        needs: [...new Set([...Object.values(s.env || {}), ...Object.values(s.headers || {}), s.url || '', s.oauth?.clientId || ''].flatMap((v) => [...String(v).matchAll(/\$\{([A-Z0-9_]+)/g)].map((m) => m[1])))].filter((k) => !e[k]),
+        tools: (s.allow === '*' ? 1 : (s.allow || []).length) || Object.values(s.tools || {}).reduce((n, l) => n + (l === '*' ? 1 : (l || []).length), 0),
+      }));
       const toolAppsView = { groups: Object.entries(ta.groups).map(([id, g]) => ({ id, name: g.name || id, agents: g.agents || [] })), servers: appServers };
       // a quick add stays on the list until it is added AND its keys are filled in (added but left empty = "finish setup")
       const added = (id, q) => (q.builtIn ? !!extras[q.builtIn]?.enabled : q.builtInKeys ? Object.entries(BUILT_IN_KEYS[q.builtInKeys].on).every(([k, v]) => e[k] === v) : q.servers ? !!extras[q.servers[0][0]] : !!extras[id]);
@@ -390,7 +411,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const needs = (q) => (q.builtIn ? envKeys(extras[q.builtIn]) : q.builtInKeys ? BUILT_IN_KEYS[q.builtInKeys].keys : (q.keys || []).map((k) => k.key)).filter((k) => !e[k]);
       const quick = Object.entries(QUICK_SERVERS).filter(([id, q]) => !added(id, q) || needs(q).length)
         .map(([id, q]) => ({ id, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', group: QUICK_GROUPS[id] || 'Other', pending: added(id, q), needs: added(id, q) ? needs(q) : [] }));
-      return { quick, toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
+      return { quick, added: addedServers, toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
         devices: Object.values(readJson(p('data/devices.json')).devices || {}).map((d) => ({ name: d.name, user: d.user, platform: d.platform, last_seen: d.last_seen, version: d.helper_version })), teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
     },
 
@@ -500,7 +521,12 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
         for (const [name, vendor, url] of q.servers) last = this.addServer({ name, vendor, url, oauth: true, keys: q.keys, oauthClient: q.oauthClient, docs: q.docs, roles: q.roles.filter((r) => roles.includes(r)) }, by);
         return { ...last, detail: `added ${q.vendor}`, note: 'Sign in once: start claude and run /mcp. Then choose their tools under Tools.' };
       }
-      return this.addServer({ ...q, roles: q.roles.filter((r) => roles.includes(r)) }, by, q.env); // fixed settings come only from here, never from the page
+      const added = this.addServer({ ...q, roles: q.roles.filter((r) => roles.includes(r)) }, by, q.env); // fixed settings come only from here, never from the page
+      if (QUICK_GROUPS[id] === 'Documentation') { // a docs app: it becomes where fixes are written, unless another one already is
+        if ((env().DOCS_APP || 'none') === 'none') writeEnv({ DOCS_APP: id });
+        return { ...added, note: `Sign in once: start claude and run /mcp. Then choose where the IT folder goes under Guard rails > Documentation.` };
+      }
+      return added;
     },
 
     // undo a quick add that won't be used: built-in ones are switched back off, added servers are removed
@@ -524,23 +550,23 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     async serverTools(name) {
       const s = readJson(files.extras).servers?.[name];
       if (!s) throw new Error(`No MCP server called ${name}`);
-      let found;
+      let found, builtIn = false;
       try { found = await listTools(s, env(), { cwd: root }); }
       catch (e) {
-        // a browser sign-in server: the office has no token of its own, so ask Claude Code, which holds the sign-in
-        if (oauthServers()[name]) {
-          const pr = await mcpIn.probe(oauthServers());
-          if (pr.error) throw new Error(`Couldn't ask Claude Code for ${name}'s tools: ${pr.error}`);
-          if (pr.servers[name] !== 'connected' || !pr.tools[name]?.length) throw new Error(`${name} isn't signed in yet. Go to API keys & MCP servers and press Sign in next to it, then come back here.`);
-          found = pr.tools[name].map((t) => ({ name: t, description: '' }));
-        } else throw new Error(`${name} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key${s.auth && /oauth|sso/i.test(s.auth) ? '; it also needs a browser sign-in first' : ''}.`);
+        // a hosted server that signs in through the browser keeps its login in Claude Code, so the office can't ask it itself.
+        // Its quick add came with its tool list (reads and writes): show that, plus anything already chosen, so tools can be picked now.
+        const quick = Object.values(QUICK_SERVERS).find((q) => q.name === name || (q.servers || []).some((x) => x[0] === name));
+        const known = [...new Set([...(quick?.allow || []), ...(Array.isArray(s.allow) ? s.allow : []), ...LEVELS.flatMap((l) => (Array.isArray(s.tools?.[l]) ? s.tools[l] : []))])];
+        if (!(s.url && known.length)) throw new Error(`${name} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key${s.auth && /oauth|sso/i.test(s.auth) ? '; it also needs a browser sign-in first' : ''}.`);
+        found = known.map((n) => ({ name: n, description: 'From its built-in tool list (the office can\'t ask this server itself; the agents use Claude Code\'s sign-in).' }));
+        builtIn = true;
       }
-      try { toolApps.saveCatalog(root, name, found, s.url || [s.command, ...(s.args || [])].join(' ')); } catch { /* sizes are a nice-to-have */ }
+      if (!builtIn) try { toolApps.saveCatalog(root, name, found, s.url || [s.command, ...(s.args || [])].join(' ')); } catch { /* sizes are a nice-to-have */ }
       const now = s.access ? (s.tools || {}) : { viewer: s.allow || [] };
       const chosen = LEVELS.some((l) => now[l] === '*' || (now[l] || []).length);
       const safe = pickReadOnly(found);
       const level = (t) => (chosen ? LEVELS.find((l) => now[l] === '*' || (now[l] || []).includes(t.name)) || 'none' : safe.includes(t.name) ? 'viewer' : 'none');
-      return { ok: true, name, suggested: !chosen, tools: found.map((t) => ({ name: t.name, description: String(t.description || '').slice(0, 200), level: level(t), reads: safe.includes(t.name) })) };
+      return { ok: true, name, suggested: !chosen, builtIn, tools: found.map((t) => ({ name: t.name, description: String(t.description || '').slice(0, 200), level: level(t), reads: safe.includes(t.name) })) };
     },
     // tools: { toolName: 'viewer' | 'editor' | 'lead' | 'none' }, the lowest level that gets the tool
     setServerTools(name, tools, by) {
@@ -596,7 +622,17 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (!def) throw new Error(`No MCP server called ${server}`);
       let found;
       try { found = await listTools(def, env(), { cwd: root, timeoutMs: 90000 }); }
-      catch (e) { throw new Error(`${server} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key.`); }
+      catch (e) {
+        // a hosted server that signs in through the browser: the login lives in Claude Code, so the office can't ask it. Its quick add
+        // came with a list of its tools; show those so they can be chosen now, and look again once it is signed in.
+        const allow = Array.isArray(def.allow) ? def.allow : [];
+        if (def.url && allow.length && /oauth|sso|auth/i.test(`${def.auth || ''} ${e.message}`)) {
+          const tools = toolApps.saveCatalog(root, server, allow.map((name) => ({ name, description: 'From its built-in tool list; the office could not reach the server itself.' })), 'built-in list');
+          if (toolApps.loadToolApps(root).servers[server]) return done(by, 'access', `listed ${tools.length} tools on ${server} from its built-in list`);
+          return { ok: true, detail: `${server} signs in through the browser, so the office can't ask it directly: showing its ${tools.length} built-in tools. Sign in under API keys & MCP servers to check them live.` };
+        }
+        throw new Error(`${server} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key.`);
+      }
       const tools = toolApps.saveCatalog(root, server, found, def.url || [def.command, ...(def.args || [])].join(' '));
       // only a server already split into apps needs the agents reinstalled; for the rest this is just a look
       if (toolApps.loadToolApps(root).servers[server]) return done(by, 'access', `listed ${tools.length} tools on ${server}`);
@@ -686,24 +722,70 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (s.loggedIn) throw new Error('Claude Code is still signed in. Try again, or run claude auth logout in a terminal.');
       return { ...s, signedOut: true };
     },
-    // browser sign-in for added OAuth servers (Confluence, Notion, Google...), kept by Claude Code like /mcp does
-    async mcpAuth() {
-      const list = oauthServers();
-      if (!Object.keys(list).length) return { servers: {} };
-      const pr = await mcpIn.probe(list);
-      return pr.error ? { servers: {}, error: pr.error } : { servers: Object.fromEntries(Object.keys(list).map((n) => [n, pr.servers[n] || 'unknown'])) };
-    },
-    mcpSignIn(name, by = 'settings') {
-      if (!oauthServers()[name]) throw new Error(`${name} isn't an added server that signs in through the browser`);
-      try { fs.mkdirSync(path.dirname(files.audit), { recursive: true }); fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'mcp', detail: `browser sign-in started for ${name}` }) + '\n'); } catch {}
-      return mcpIn.start(name);
-    },
-    mcpSignInPaste(name, address) { return mcpIn.paste(name, address); },
-    mcpSignInStatus(name) { return mcpIn.status(name); },
     claudeSignInStatus() {
       const s = authStatus();
       if (s.loggedIn && signIn.child) { try { signIn.child.kill(); } catch {} }
       return { running: signIn.running && !s.loggedIn, url: signIn.url, error: s.loggedIn ? '' : signIn.error, ...s };
+    },
+
+    // How a sign-in MCP server is doing, as Claude Code sees it (claude mcp get): signed in, needs sign-in, pending approval…
+    // Cached for a minute; force looks again. Only servers added in Settings (or by hand) are asked about.
+    async mcpSignInStatus(name, { force = false } = {}) {
+      name = String(name || '');
+      const def = readJson(files.extras).servers?.[name];
+      if (!def || !def.added) throw new Error(`No added MCP server called ${name}`);
+      const l = mcpLogin[name] || {};
+      const running = !!l.running && Date.now() - l.started < 5 * 60e3;
+      const c = mcpStatus[name];
+      let st = c && !force && Date.now() - c.at < 60e3 ? c : null;
+      if (!st) {
+        st = await new Promise((resolve) => {
+          let out = '';
+          let p;
+          try { p = spawn(claudeBin(), ['mcp', 'get', name], { cwd: root, env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 40000 }); }
+          catch (err) { return resolve({ state: 'unknown', detail: err.message }); }
+          p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
+          p.on('error', (err) => resolve(/ENOENT/.test(err.message) ? { state: 'unknown', detail: 'Claude Code isn\'t installed on this computer.', installed: false } : { state: 'unknown', detail: err.message }));
+          p.on('close', () => resolve(/No MCP server named/i.test(out) ? { state: 'missing', detail: 'Not installed in Claude Code yet: run npm run install-config (or restart the office).' } : parseMcpStatus(out)));
+        });
+        st = { ...st, at: Date.now() };
+        mcpStatus[name] = st;
+      }
+      return { name, state: st.state, detail: st.detail, installed: st.installed !== false, running, url: running ? l.url || '' : '', error: running ? '' : l.error || '' };
+    },
+    async mcpServersStatus(names, opts) {
+      const all = this.view().added.filter((a) => a.oauth).map((a) => a.name);
+      const list = Array.isArray(names) && names.length ? names.filter((n) => all.includes(n)) : all;
+      const out = {};
+      await Promise.all(list.map(async (n) => { try { out[n] = await this.mcpSignInStatus(n, opts); } catch (e) { out[n] = { name: n, state: 'unknown', detail: e.message }; } }));
+      return { servers: out };
+    },
+    // Starts the browser sign-in for a hosted MCP server on this computer (claude mcp login). Claude Code opens the browser
+    // and keeps the login; the office watches, and gives back the link in case the browser didn't open.
+    mcpSignIn(name, by = 'settings') {
+      name = String(name || '');
+      const def = readJson(files.extras).servers?.[name];
+      if (!def || !def.added) throw new Error(`No added MCP server called ${name}`);
+      if (!def.url) throw new Error(`${name} runs on this computer and has no browser sign-in: fill in its keys instead.`);
+      const l = mcpLogin[name];
+      if (l?.running && Date.now() - l.started < 5 * 60e3) return this.mcpSignInStatus(name);
+      const state = { running: true, url: '', error: '', started: Date.now(), child: null };
+      mcpLogin[name] = state;
+      let c;
+      try { c = spawn(claudeBin(), ['mcp', 'login', name], { cwd: root, env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 5 * 60e3 }); }
+      catch (err) { state.running = false; throw new Error(`Couldn't start Claude Code: ${err.message}`); }
+      state.child = c;
+      let out = '';
+      const seen = (d) => { out = (out + d).slice(-4000); const m = out.match(/https:\/\/[^\s"'<>]+/); if (m && !/localhost|127\.0\.0\.1/.test(m[0])) state.url = m[0]; };
+      c.stdout.on('data', seen); c.stderr.on('data', seen);
+      c.on('error', (err) => { state.running = false; state.error = /ENOENT/.test(err.message) ? 'Claude Code isn\'t installed on this computer.' : err.message; });
+      c.on('close', (status) => {
+        state.running = false; state.child = null; delete mcpStatus[name];
+        if (status && !state.error) state.error = out.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').split('\n').map((x) => x.trim()).filter(Boolean).slice(-2).join(' ').slice(0, 200) || 'The sign-in was closed before it finished.';
+        if (!status) this.refreshToolCatalog(name).catch(() => {}); // signed in: see whether its tools can be listed live now
+      });
+      try { fs.mkdirSync(path.dirname(files.audit), { recursive: true }); fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'mcp', detail: `${name}: browser sign-in started on this computer` }) + '\n'); } catch {}
+      return this.mcpSignInStatus(name, { force: true }).then((s) => ({ ...s, started: true }));
     },
 
     // Checks the key and model(s) without saving anything. Claude runs through Claude Code: its API key is checked
@@ -916,12 +998,11 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
         okta: { keys: has('OKTA_ORG_URL', 'OKTA_API_TOKEN'), org: e.OKTA_ORG_URL || '', live: e.OKTA_MODE === 'live' },
         google: { file: e.GOOGLE_SERVICE_ACCOUNT_FILE || '', admin: e.GOOGLE_ADMIN_EMAIL || '', live: e.GOOGLE_MODE === 'live' },
         freshdesk: { on: !!extras.freshdesk?.enabled, keys: has('FRESHDESK_API_KEY', 'FRESHDESK_DOMAIN'), domain: e.FRESHDESK_DOMAIN || '' },
+        // the docs apps' quick adds (the same ones as Settings > API keys & MCP servers), and the IT folder
+        docs: { app: e.DOCS_APP || 'none', parent: e.DOCS_PARENT || '', folder: e.DOCS_IT_FOLDER || '',
+          catalogue: Object.entries(DOCS_QUICK).map(([id, app]) => { const q = QUICK_SERVERS[id]; return { id, app, name: q.servers ? q.servers[0][0] : q.name || id, vendor: q.vendor, about: q.about, oauth: !!(q.oauth || q.servers),
+            added: !!extras[q.servers ? q.servers[0][0] : q.name || id], needs: (q.keys || []).map((k) => k.key).filter((k) => !e[k]) }; }) },
         choices: readJson(p('data/setup.json')).choices || {},
-        // documentation servers the wizard offers as quick adds, the same ones as Settings > API keys & MCP servers
-        docs: ['confluence', 'notion', 'google-apps', 'microsoft-365'].filter((id) => QUICK_SERVERS[id]).map((id) => {
-          const q = QUICK_SERVERS[id], name = q.servers ? q.servers[0][0] : id;
-          return { id, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', added: !!extras[name], oauth: !!(q.oauth || q.servers), keys: (q.keys || []).map((k) => ({ key: k.key, set: !!e[k.key] })) };
-        }),
       };
     },
     // answers in plain words; never returns a key
@@ -985,19 +1066,20 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     // the wizard's plain (non-secret) values and its picks; secrets go through setKey / setChat
     setupSave({ values = {}, choices } = {}, by) {
       const ALLOWED = { OKTA_ORG_URL: /^https:\/\/[a-z0-9.-]+$/i, OKTA_MODE: /^(live|simulated)$/, GOOGLE_MODE: /^(live|simulated)$/, GOOGLE_SERVICE_ACCOUNT_FILE: /^[\w./ -]{1,200}$/, GOOGLE_ADMIN_EMAIL: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
-        FRESHDESK_DOMAIN: /^[a-z0-9.-]+\.freshdesk\.com$/i, MS_TENANT_ID: /^[\w.-]{1,100}$/, MS_CLIENT_ID: /^[\w-]{1,100}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, ATLASSIAN_EMAIL: /^([^@\s]+@[^@\s]+\.[^@\s]+)?$/ };
+        FRESHDESK_DOMAIN: /^[a-z0-9.-]+\.freshdesk\.com$/i, MS_TENANT_ID: /^[\w.-]{1,100}$/, MS_CLIENT_ID: /^[\w-]{1,100}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, ATLASSIAN_EMAIL: /^([^@\s]+@[^@\s]+\.[^@\s]+)?$/,
+        DOCS_PUBLISH_URL: /^https:\/\/\S{3,300}$/ };
       const up = {};
       for (const [k, v] of Object.entries(values)) {
         if (!ALLOWED[k]) throw new Error(`${k} can't be set here`);
         const val = String(v ?? '').trim().replace(/\/+$/, '');
-        if (val && !ALLOWED[k].test(val)) throw new Error({ OKTA_ORG_URL: 'The Okta address looks like https://yourcompany.okta.com', FRESHDESK_DOMAIN: 'The Freshdesk domain looks like yourcompany.freshdesk.com', ATLASSIAN_SITE: 'The Jira site looks like yourcompany.atlassian.net' }[k] || `Check ${k}`);
+        if (val && !ALLOWED[k].test(val)) throw new Error({ OKTA_ORG_URL: 'The Okta address looks like https://yourcompany.okta.com', FRESHDESK_DOMAIN: 'The Freshdesk domain looks like yourcompany.freshdesk.com', DOCS_PUBLISH_URL: 'The docs URL starts with https://', ATLASSIAN_SITE: 'The Jira site looks like yourcompany.atlassian.net' }[k] || `Check ${k}`);
         if (val) up[k] = val;
       }
       if (Object.keys(up).length) writeEnv(up);
       if (choices) {
         const s0 = readJson(p('data/setup.json'));
         fs.mkdirSync(p('data'), { recursive: true });
-        fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...s0, choices: { ...(s0.choices || {}), ...Object.fromEntries(Object.entries(choices).filter(([k, v]) => ['idp', 'desk', 'chat'].includes(k) && /^[a-z]{1,20}$/.test(v))) } }, null, 2) + '\n');
+        fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...s0, choices: { ...(s0.choices || {}), ...Object.fromEntries(Object.entries(choices).filter(([k, v]) => ['idp', 'desk', 'chat', 'docs'].includes(k) && /^[a-z-]{1,20}$/.test(v))) } }, null, 2) + '\n');
       }
       return done(by, 'setup', `setup: ${Object.keys(up).join(', ') || 'choices saved'}`, { installAgents: false, restart: !!Object.keys(up).length });
     },
