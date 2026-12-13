@@ -13,7 +13,7 @@ Everything is read-only for the agents unless the line says otherwise. Keys only
 |---|---|---|
 | Source of Truth | `main` | Company settings; AI for the agents: Claude, ChatGPT (OpenAI), Gemini or Azure OpenAI; Service desk: Jira (built in); HR source of truth; Chat, Slack, Teams and webhooks (Ask IT channel) |
 | Identity provider (pick Microsoft or Okta + Google) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `security-engineer`, `people-tech` | Which identity provider you use; Microsoft 365 / Entra ID / Outlook (users, groups, email); Microsoft 365 MCP server (read-only, built in); Microsoft Intune (devices, for the Endpoint Engineer); Okta (users, groups, sign-in); Google Workspace admin (email, sign-outs, phones); SSO app setup (Access Manager) |
-| Helpdesk (Triage, Lead, Tech, Access Manager, Incident Manager) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `incident-manager` | Fix documentation (where new fixes are published) |
+| Help Desk (Triage, Lead, Tech, Access Manager, Incident Manager) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `incident-manager` | Fix documentation (where new fixes are published) |
 | People & Onboarding (Onboarding Coordinator, People Tech) | `onboarding-coordinator`, `people-tech` | Onboarding emails; HR to identity provider sync (People Tech) |
 | IT Assets (IT Asset Manager) | `it-asset-manager` | Firstbase API (built in); Asset register |
 | Endpoint Engineer (MDM platform manager) | `endpoint-engineer` | Jamf Pro (built in); Update feeds |
@@ -101,7 +101,7 @@ Where to get it:
 
 ## Identity provider (pick Microsoft or Okta + Google)
 
-Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `security-engineer`, `people-tech`. One place for your identity provider. Pick Microsoft 365 or Okta + Google Workspace, then add that side's keys and MCP servers. Helpdesk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs) all use what you set here.
+Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `security-engineer`, `people-tech`. One place for your identity provider. Pick Microsoft 365 or Okta + Google Workspace, then add that side's keys and MCP servers. Help Desk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs) all use what you set here.
 
 ### Which identity provider you use
 
@@ -136,7 +136,7 @@ Where to get it:
 
 ### Microsoft 365 MCP server (read-only, built in)
 
-*setting · needed · only with Microsoft 365*. Lets the Helpdesk read users, groups, mail and Teams in Microsoft 365 directly. Started with --read-only, so it cannot change anything.
+*setting · needed · only with Microsoft 365*. Lets the Help Desk read users, groups, mail and Teams in Microsoft 365 directly. Started with --read-only, so it cannot change anything.
 
 Where to get it:
 1. Nothing to paste: it's switched on when you pick Microsoft.
@@ -196,7 +196,7 @@ Where to get it:
 2. Every new SSO app first goes to senior IT as a change request.
 
 
-## Helpdesk (Triage, Lead, Tech, Access Manager, Incident Manager)
+## Help Desk (Triage, Lead, Tech, Access Manager, Incident Manager)
 
 Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `incident-manager`. Works the service desk, users' accounts and devices, access requests, SSO app setup and major incidents. Its identity provider, email and SSO connections are under Identity provider.
 
@@ -223,7 +223,7 @@ Agents: `onboarding-coordinator`, `people-tech`. Runs joiners and leavers, and k
 
 ### Onboarding emails
 
-*setting · needed*. Welcome, laptop choice and leaver emails. They go out through the Microsoft 365 or Google mailbox set up under Helpdesk.
+*setting · needed*. Welcome, laptop choice and leaver emails. They go out through the Microsoft 365 or Google mailbox set up under Help Desk.
 
 Where to get it:
 1. Edit the wording in config/email-templates/.
