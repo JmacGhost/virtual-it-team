@@ -69,9 +69,7 @@ Agents own the outcome, not just the step. Inside the rules above, act without w
 | help-desk-access-manager | Help Desk: app and group access, approved by the app's owner or the person's manager; owns the naming rules (`<co>-<app>`, `<co>-app-<app>-users/admins`, `<co>-dept-<team>`, `VIT_NAME_PREFIX`); adds new apps with a named owner: senior IT approves app and owner, the owner tests it, senior IT approves the release, then the owner approves access (`app_register`) | Live |
 | endpoint-engineer | IT Operations: pure endpoint support (Intune + Jamf Pro, plus Fleet, Iru and Addigy when added), read-only weekly review and vendor update digest, project checklists for a person | Live |
 | network-engineer | IT Operations: sites, offices and Wi-Fi (UniFi, Meraki, Mist, Palo Alto, vendor MCP servers), read-only, project tickets with check-and-pass subtasks | Live |
-| security-analyst | Security: alert triage (true/false positive), incident checklists, rule tuning; read-only | Live |
-| security-engineer | Security: weekly posture review and vulnerability projects for corporate IT; read-only | Live |
-| head-of-security | Security: weekly threat briefing, escalated incidents, Slack/Teams notifications; read-only | Live |
+| head-of-security | Security, the whole team in one role: alert triage (true/false positive), incident checklists and rule tuning; weekly posture review and vulnerability projects for corporate IT; weekly threat briefing, escalated incidents, Slack/Teams notifications; read-only | Live |
 | help-desk-lead | Help Desk: owns the queue, P1s, sensitive issues and IT requests from chat; moves stuck tickets on and closes ones with no reply; final checks in joiner and leaver workflows | Live |
 | help-desk-tech | Help Desk: hands-on fixes with the person (how-tos, devices, apps, remote sessions), the person's side of security work, group steps for joiners | Live |
 | onboarding-coordinator | People & Onboarding: joiners and leavers from the HR record to COMPLETE, one ticket with ordered subtasks handed to the right agents | Live |

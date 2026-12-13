@@ -28,6 +28,7 @@ import { createJiraBackend } from '../mcp/servicedesk/backends/jira.mjs';
 import { createWorkflowEngine } from '../mcp/servicedesk/workflow.mjs';
 import { reviewDue } from '../mcp/servicedesk/supervision.mjs';
 import { findTicketWork } from '../mcp/servicedesk/conversation.mjs';
+import { current } from '../mcp/servicedesk/agents.mjs';
 import { createGateway } from '../chat/gateway.mjs';
 import { createJiraCopy } from '../mcp/jsm/copy.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
@@ -138,6 +139,7 @@ function recordUsage(ticket, agent, j) {
   try { fs.writeFileSync(`${usageFile}.tmp`, JSON.stringify(all, null, 2)); fs.renameSync(`${usageFile}.tmp`, usageFile); } catch (e) { log(`couldn't record AI use: ${e.message}`); }
 }
 function runClaude(label, agent, prompt, effort, ticket = null) {
+  agent = current(agent); // a ticket or saved job may still name a role that was folded into another
   const [bin, cmd] = agentCommand(agent, prompt, ['mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(agent), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'], { effort });
   const maxUsd = limit('VIT_JOB_MAX_USD', 0);
   if (maxUsd && !runnerOn()) cmd.push('--max-budget-usd', String(maxUsd));
@@ -444,7 +446,7 @@ async function check() {
     enqueue({ ticket: 'network', job: ['network review', 'network-engineer', 'Do your network review now, following your instructions. Finish with a short report.', 'low'] });
     n++;
   }
-  // 7. security: the Head of Security's weekly threat briefing, the Security Engineer's weekly posture review
+  // 7. security: the Head of Security's weekly threat briefing and posture review
   const SEC_DIGEST_H = Number(env.VIT_SECURITY_BRIEFING_EVERY_HOURS || 168);
   if (SEC_DIGEST_H > 0 && Date.now() - (state.lastSecurityBriefing || 0) > SEC_DIGEST_H * 3600e3 && !queued('sec-briefing')) {
     state.lastSecurityBriefing = Date.now();
@@ -455,8 +457,8 @@ async function check() {
   const SEC_POSTURE_H = Number(env.VIT_SECURITY_REVIEW_EVERY_HOURS || 168);
   if (SEC_POSTURE_H > 0 && Date.now() - (state.lastSecurityReview || 0) > SEC_POSTURE_H * 3600e3 && !queued('sec-posture')) {
     state.lastSecurityReview = Date.now();
-    office('security-engineer', 'briefing', 'Reviewing security posture');
-    enqueue({ ticket: 'sec-posture', job: ['security posture review', 'security-engineer', 'Do your weekly security posture review now, following your instructions. Finish with a short report.', 'low'] });
+    office('head-of-security', 'briefing', 'Reviewing security posture');
+    enqueue({ ticket: 'sec-posture', job: ['security posture review', 'head-of-security', 'Do your weekly security posture review now, following your instructions. Finish with a short report.', 'low'] });
     n++;
   }
   // 8. ITIL problem management: the Incident Manager looks for incidents that keep coming back

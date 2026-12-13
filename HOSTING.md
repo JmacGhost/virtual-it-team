@@ -130,6 +130,12 @@ then `sudo systemctl restart caddy`.
 - No SSH from the internet: use Session Manager, or limit port 22 to your IP.
 - Keep the VM patched: `sudo unattended-upgrades` is on by default on Ubuntu.
 
+## Updating
+
+Settings > **Update & restart** shows this server's version and the latest on GitHub (`VIT_UPDATE_REPO`, default `JmacGhost/virtual-it-team`: its latest release, or `package.json` on `VIT_UPDATE_BRANCH`, default `main`, when there are no releases). **Update** installs it in place and restarts the team. It never touches `.env`, `data/` or `.claude/`; only adds new files to `config/` and `kb/`; keeps `CLAUDE.md` and roles you changed in Settings; and copies every file it replaces to `data/update-backups/` first.
+
+Docker: the update lives in the running container, so it survives restarts but not a rebuild or `docker compose down`. Pull the new code on the host (`git pull`) before you next rebuild.
+
 ## Backups
 
 Everything that matters is in three places: `data/` (tickets, people, assets, chat), `config/` and

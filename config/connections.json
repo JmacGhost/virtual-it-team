@@ -187,8 +187,7 @@
         "help-desk-access-manager",
         "onboarding-coordinator",
         "endpoint-engineer",
-        "security-analyst",
-        "security-engineer",
+        "head-of-security",
         "people-tech"
       ],
       "summary": "One place for your identity provider. Pick Microsoft 365 or Okta + Google Workspace, then add that side's keys and MCP servers. Help Desk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs) all use what you set here.",
@@ -707,13 +706,11 @@
     },
     {
       "id": "security",
-      "name": "Security (Analyst, Engineer, Head of Security)",
+      "name": "Security (Head of Security)",
       "agents": [
-        "security-analyst",
-        "security-engineer",
         "head-of-security"
       ],
-      "summary": "Alerts become tickets, the Analyst investigates, the Engineer reviews posture, the Head of Security watches the threat landscape. Read-only on every security tool.",
+      "summary": "Alerts become tickets; the Head of Security investigates them, reviews posture weekly and watches the threat landscape. Read-only on every security tool.",
       "connections": [
         {
           "id": "alert-intake",
@@ -758,7 +755,7 @@
           "id": "schedules",
           "name": "Weekly briefing and posture review",
           "kind": "setting",
-          "for": "How often the Head of Security briefs and the Engineer reviews.",
+          "for": "How often the Head of Security briefs and reviews posture.",
           "vars": [
             {
               "key": "VIT_SECURITY_BRIEFING_EVERY_HOURS",

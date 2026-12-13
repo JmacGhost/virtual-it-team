@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { current } from '../mcp/servicedesk/agents.mjs';
 
 export const LEVELS = ['viewer', 'editor', 'lead'];
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,8 +15,11 @@ const extrasPath = path.join(root, 'config/extra-mcp-servers.json');
 
 /** agent -> level for one server */
 export function agentAccess(s) {
-  if (s.access) return { ...s.access };
-  return Object.fromEntries((s.agents || []).map((a) => [a, 'viewer']));
+  const raw = s.access ? Object.entries(s.access) : (s.agents || []).map((a) => [a, 'viewer']);
+  // a retired role's level goes to the agent that took over its work (the higher level wins)
+  const out = {};
+  for (const [a, l] of raw) { const to = current(a); if (!(to in out) || LEVELS.indexOf(l) > LEVELS.indexOf(out[to])) out[to] = l; }
+  return out;
 }
 
 /** tool names (without the mcp__server__ prefix) an agent at this level gets; ['*'] = every tool */

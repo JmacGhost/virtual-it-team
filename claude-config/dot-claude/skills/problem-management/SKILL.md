@@ -15,7 +15,7 @@ description: ITIL problem management. Find recurring incidents, open a problem r
 summary `[PROBLEM] <symptom>, <n> incidents in <days> days`, and the incident ids in the description. Internal note on each incident: `Linked to problem <id>`.
 
 ## Investigate
-- Hand the technical digging to the specialist who owns that area (network-engineer, endpoint-engineer, security-analyst...) with the Agent tool. Ask for evidence, not guesses.
+- Hand the technical digging to the specialist who owns that area (network-engineer, endpoint-engineer, head-of-security...) with the Agent tool. Ask for evidence, not guesses.
 - Write the root cause as an internal note: what failed, why, since when. If unknown, say so and what would prove it.
 
 ## Known error

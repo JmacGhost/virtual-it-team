@@ -11,6 +11,7 @@ import { createAuth, allowed, hashPassword } from './auth.mjs';
 import { qrSvg } from './qr.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 import { handleDevice } from './remote.mjs';
+import { createUpdater } from './update.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
 import { appsView } from '../mcp/integrations/apps.mjs';
 
@@ -176,6 +177,7 @@ async function proxyChat(req, res, url) {
 const auth = createAuth({ root });
 const localDesk = (process.env.SERVICEDESK_BACKEND || 'local') === 'local' ? createLocalBackend({ dataDir: path.dirname(TICKETS), kbDir: path.join(root, 'kb') }) : null;
 const settings = createSettings({ root, auth, sd: localDesk });
+const updater = createUpdater({ root });
 // what is waiting for a restart: kept until this process restarts, so reloading the page doesn't lose it
 const restartWhy = new Set();
 // Docker / systemd start us again when we exit; on a plain machine (npm run office + npm run listen) we start ourselves again
@@ -249,6 +251,15 @@ async function handleSettings(req, res, url) {
       'setup-test': () => settings.setupTest(j.what),
       'setup-done': () => settings.setupDone(by),
       'setup-save': () => settings.setupSave(j, by),
+      'update-check': () => updater.check(),
+      update: async () => {
+        const busy = busyAgents();
+        if (busy.length && !j.force) return { ok: false, busy, detail: `Not updating: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish, or press Update anyway.` };
+        const r = await updater.apply();
+        if (!r.ok) return r;
+        if (fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on') { setTimeout(() => process.exit(0), 1500); return { ...r, restarting: true, detail: r.detail + ' Restarting the team: the office comes back in about 30 seconds.' }; }
+        return { ...r, detail: r.detail + ' Restart it now: stop and start npm run office and npm run listen.' };
+      },
       restart: () => {
         const busy = busyAgents();
         if (busy.length && !j.force) return { ok: false, busy, detail: `Not restarting: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish, or press Restart anyway: their work stops, and the Help Desk Lead picks up open tickets.` };

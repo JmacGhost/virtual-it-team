@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { current } from '../mcp/servicedesk/agents.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cfgPath = (root) => path.join(root, 'config/tool-apps.json');
@@ -90,7 +91,8 @@ export function groupIntoApps(tools) {
 export function loadToolApps(root = ROOT) {
   const f = cfgPath(root);
   const j = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {};
-  return { ...j, groups: j.groups || {}, servers: j.servers || {} };
+  const groups = Object.fromEntries(Object.entries(j.groups || {}).map(([k, g]) => [k, Array.isArray(g.agents) ? { ...g, agents: [...new Set(g.agents.map(current))] } : g]));
+  return { ...j, groups, servers: j.servers || {} };
 }
 export function saveToolApps(root, cfg) {
   fs.writeFileSync(cfgPath(root), JSON.stringify(cfg, null, 2) + '\n');

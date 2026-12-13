@@ -12,13 +12,13 @@ Everything is read-only for the agents unless the line says otherwise. Keys only
 | Role | Agents | Connections |
 |---|---|---|
 | Source of Truth | `main` | Company settings; AI for the agents: Claude, ChatGPT (OpenAI), Gemini or Azure OpenAI; Service desk: Jira (built in); HR source of truth; Chat, Slack, Teams and webhooks (Ask IT channel) |
-| Identity provider (pick Microsoft or Okta + Google) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `security-analyst`, `security-engineer`, `people-tech` | Which identity provider you use; Microsoft 365 / Entra ID / Outlook (users, groups, email); Microsoft 365 MCP server (read-only, built in); Microsoft Intune (devices, for the Endpoint Engineer); Okta (users, groups, sign-in); Google Workspace admin (email, sign-outs, phones); SSO app setup (Access Manager) |
+| Identity provider (pick Microsoft or Okta + Google) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `head-of-security`, `people-tech` | Which identity provider you use; Microsoft 365 / Entra ID / Outlook (users, groups, email); Microsoft 365 MCP server (read-only, built in); Microsoft Intune (devices, for the Endpoint Engineer); Okta (users, groups, sign-in); Google Workspace admin (email, sign-outs, phones); SSO app setup (Access Manager) |
 | Help Desk (Triage, Lead, Tech, Access Manager, Incident Manager) | `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `incident-manager` | Fix documentation (where new fixes are published) |
 | People & Onboarding (Onboarding Coordinator, People Tech) | `onboarding-coordinator`, `people-tech` | Onboarding emails; HR to identity provider sync (People Tech) |
 | IT Assets (IT Asset Manager) | `it-asset-manager` | Firstbase API (built in); Asset register |
 | Endpoint Engineer (MDM platform manager) | `endpoint-engineer` | Jamf Pro (built in); Update feeds |
 | Network Engineer (sites, offices, Wi-Fi) | `network-engineer` | UniFi; Cisco Meraki; Juniper Mist; Palo Alto firewalls; Weekly network review |
-| Security (Analyst, Engineer, Head of Security) | `security-analyst`, `security-engineer`, `head-of-security` | Alert webhooks in (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender); Alerts out to Slack / Teams; Weekly briefing and posture review |
+| Security (Head of Security) | `head-of-security` | Alert webhooks in (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender); Alerts out to Slack / Teams; Weekly briefing and posture review |
 
 ## Source of Truth
 
@@ -101,7 +101,7 @@ Where to get it:
 
 ## Identity provider (pick Microsoft or Okta + Google)
 
-Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `security-analyst`, `security-engineer`, `people-tech`. One place for your identity provider. Pick Microsoft 365 or Okta + Google Workspace, then add that side's keys and MCP servers. Help Desk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs) all use what you set here.
+Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-access-manager`, `onboarding-coordinator`, `endpoint-engineer`, `head-of-security`, `people-tech`. One place for your identity provider. Pick Microsoft 365 or Okta + Google Workspace, then add that side's keys and MCP servers. Help Desk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs) all use what you set here.
 
 ### Which identity provider you use
 
@@ -374,9 +374,9 @@ Where to get it:
 1. Standards in config/network-baseline.json.
 
 
-## Security (Analyst, Engineer, Head of Security)
+## Security (Head of Security)
 
-Agents: `security-analyst`, `security-engineer`, `head-of-security`. Alerts become tickets, the Analyst investigates, the Engineer reviews posture, the Head of Security watches the threat landscape. Read-only on every security tool.
+Agents: `head-of-security`. Alerts become tickets; the Head of Security investigates them, reviews posture weekly and watches the threat landscape. Read-only on every security tool.
 
 ### Alert webhooks in (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender)
 
@@ -404,7 +404,7 @@ Where to get it:
 
 ### Weekly briefing and posture review
 
-*setting · needed*. How often the Head of Security briefs and the Engineer reviews.
+*setting · needed*. How often the Head of Security briefs and reviews posture.
 
 | In `.env` | What to paste |
 |---|---|

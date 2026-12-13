@@ -63,14 +63,14 @@ test('apps: servers whose tools start with a thing are grouped by that word', ()
 
 test('apps: on a server you added, apps only narrow what the Access level gives', () => {
   const dir = sandbox();
-  const cfg = { groups: { sec: { name: 'Security', agents: ['security-analyst'] } }, servers: { vendor: { grants: { sec: ['alerts'] } } } };
+  const cfg = { groups: { sec: { name: 'Security', agents: ['head-of-security'] } }, servers: { vendor: { grants: { sec: ['alerts'] } } } };
   // a viewer level gives list_alerts and list_devices; the alerts app keeps list_alerts only, and never adds close_alert
-  const { line } = A.applyToTools('Read, mcp__vendor__list_alerts, mcp__vendor__list_devices', 'security-analyst', cfg, { root: dir });
+  const { line } = A.applyToTools('Read, mcp__vendor__list_alerts, mcp__vendor__list_devices', 'head-of-security', cfg, { root: dir });
   assert.equal(line, 'Read, mcp__vendor__list_alerts');
-  assert.equal(A.applyToTools('Read, mcp__vendor__*', 'security-analyst', cfg, { root: dir }).line, 'Read, mcp__vendor__list_alerts, mcp__vendor__close_alert');
-  assert.equal(A.applyToTools('Read', 'security-analyst', cfg, { root: dir }).line, 'Read', 'no level, no tools');
+  assert.equal(A.applyToTools('Read, mcp__vendor__*', 'head-of-security', cfg, { root: dir }).line, 'Read, mcp__vendor__list_alerts, mcp__vendor__close_alert');
+  assert.equal(A.applyToTools('Read', 'head-of-security', cfg, { root: dir }).line, 'Read', 'no level, no tools');
   // a tool the server gained after its tools were listed isn't in any app yet, so the agent keeps it
-  assert.equal(A.applyToTools('Read, mcp__vendor__list_alerts, mcp__vendor__brand_new', 'security-analyst', cfg, { root: dir }).line, 'Read, mcp__vendor__list_alerts, mcp__vendor__brand_new');
+  assert.equal(A.applyToTools('Read, mcp__vendor__list_alerts, mcp__vendor__brand_new', 'head-of-security', cfg, { root: dir }).line, 'Read, mcp__vendor__list_alerts, mcp__vendor__brand_new');
 });
 
 test('apps: groups and ticks can be changed, and a removed group takes its ticks with it', () => {
@@ -106,7 +106,7 @@ test('apps: Settings saves groups and ticks, and refuses a server whose tools ar
   fs.cpSync(path.join(root, 'claude-config'), path.join(dir, 'claude-config'), { recursive: true });
   for (const f of ['config/extra-mcp-servers.json', 'config/connections.json', '.env.example']) fs.cpSync(path.join(root, f), path.join(dir, f));
   const s = createSettings({ root: dir, install: () => ({ ok: true, output: '' }) });
-  s.saveToolGroup({ name: 'Security lookups', agents: ['security-analyst'] }, 'test');
+  s.saveToolGroup({ name: 'Security lookups', agents: ['head-of-security'] }, 'test');
   s.setToolAppsManaged({ server: 'vendor', on: true }, 'test');
   s.setToolGrant({ server: 'vendor', group: 'security-lookups', app: 'alerts', on: true }, 'test');
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'config/tool-apps.json'), 'utf8'));

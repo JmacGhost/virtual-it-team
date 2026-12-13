@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { agentAccess, toolsForLevel } from './access-levels.mjs';
 import { loadToolApps, applyToTools, ADDABLE } from './tool-apps.mjs';
+import { RETIRED } from '../mcp/servicedesk/agents.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
@@ -17,6 +18,8 @@ fs.mkdirSync('.claude', { recursive: true });
 // a custom role removed in Settings must not linger in the installed copy
 const srcAgents = new Set(fs.readdirSync('claude-config/dot-claude/agents'));
 if (fs.existsSync('.claude/agents')) for (const f of fs.readdirSync('.claude/agents')) if (!srcAgents.has(f) && /^custom:\s*true\s*$/m.test(fs.readFileSync(`.claude/agents/${f}`, 'utf8'))) fs.rmSync(`.claude/agents/${f}`);
+// roles folded into another agent must not linger in the installed copy either
+for (const a of Object.keys(RETIRED)) fs.rmSync(`.claude/agents/${a}.md`, { force: true });
 fs.cpSync('claude-config/dot-claude', '.claude', { recursive: true });
 // custom roles (added in Settings > Roles): Triage and the Help Desk Lead learn where to send their work
 const custom = [...srcAgents].map((f) => fs.readFileSync(`claude-config/dot-claude/agents/${f}`, 'utf8')).filter((t) => /^custom:\s*true\s*$/m.test(t.split('\n---')[0]))
