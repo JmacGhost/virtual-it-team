@@ -72,7 +72,6 @@
       </div>
       <div id="aiLoginBox" style="display:none">
         <p class="hint" id="aiLoginState">Checking whether this computer is signed in to Claude…</p>
-        <label class="check"><input type="checkbox" id="aiSso"> My company signs in to Claude with single sign-on (SSO)</label>
         <label for="aiEmail">Work email (optional, fills in the sign-in page)</label><input type="email" id="aiEmail" autocomplete="email" placeholder="you@company.com">
         <div class="row"><button class="btn primary" id="aiSignIn">Sign in with Claude</button><button class="btn" id="aiSignOut" style="display:none;margin-left:8px">Sign out</button><a id="aiSignInLink" target="_blank" rel="noopener" style="display:none">Open the sign-in page</a></div>
       </div>
@@ -313,7 +312,7 @@ function signInText(s) {
   if (s.loggedIn) return ['ok', `Signed in to Claude${s.account ? ' as ' + s.account : ''}${s.org ? ' (' + s.org + ')' : ''}. Press Save and continue.`];
   if (s.running) return ['wait', 'Finish signing in in the browser window that just opened. This page updates by itself.'];
   if (s.error) return ['bad', `The sign-in didn't finish: ${s.error}`];
-  return ['', 'Not signed in yet. Press Sign in with Claude: a browser window opens where you sign in (with your company\'s single sign-on if you tick the box).'];
+  return ['', 'Not signed in yet. Press Sign in with Claude: a browser window opens where you sign in (single sign-on works there too).'];
 }
 let signInTimer = null;
 function paintSignIn(s) {
@@ -343,7 +342,7 @@ $('aiSignOut').onclick = async () => {
   catch (err) { say('aiOut', 'bad', err.message); }
 };
 $('aiSignIn').onclick = async () => {
-  try { paintSignIn(await post('claude-signin', { sso: $('aiSso').checked, email: $('aiEmail').value.trim() })); watchSignIn(); }
+  try { paintSignIn(await post('claude-signin', { sso: false, email: $('aiEmail').value.trim() })); watchSignIn(); }
   catch (err) { say('aiOut', 'bad', err.message); }
 };
 $('aiNext').onclick = (e) => saveStep('ai', async () => {

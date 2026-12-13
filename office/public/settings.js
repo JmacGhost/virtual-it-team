@@ -652,7 +652,7 @@
     catch (e) { $('aiLoginState').textContent = e.message; }
   });
   $('aiSignIn').addEventListener('click', async () => {
-    try { paintSignIn(await signInAsk('claude-signin', { sso: $('aiSso').checked, email: $('aiEmail').value.trim() })); watchSignIn(); }
+    try { paintSignIn(await signInAsk('claude-signin', { sso: false, email: $('aiEmail').value.trim() })); watchSignIn(); }
     catch (e) { $('aiLoginState').textContent = e.message; }
   });
   $('aiBase').addEventListener('change', loadAiModels);
