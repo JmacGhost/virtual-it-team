@@ -1261,7 +1261,7 @@ function renderBoard() {
 function select(id) {
   selected = id;
   const v = agents.get(id);
-  if (v?.root) {
+  if (v?.root && !walk.on) { // while walking the camera stays with you
     const p = v.root.position;
     tween = { from: controls.target.clone(), to: new THREE.Vector3(p.x, 0.8, p.z), camFrom: camera.position.clone(), camTo: new THREE.Vector3(p.x + 4, 6, p.z + 8), t: 0 };
   }
@@ -1458,6 +1458,109 @@ async function build(s) {
   setTimeout(() => $('#loading').remove(), 700);
 }
 
+// ---------- walk mode: walk the office as the boss and read the agents' screens ----------
+// 🚶 Walk or B starts it. Up/W and Down/S walk, Left/A and Right/D turn, Esc (or B) stops. The camera follows
+// behind you; walk up to an agent's desk and their screen shows what they're working on.
+const walk = { on: false, view: null, keys: new Set(), near: null, saved: null };
+const READ_RANGE = 2.4, TURN_SPEED = 2.6, BOSS_SPEED = 3.4;
+async function startWalk() {
+  if (walk.on || !S0) return;
+  walk.on = true;
+  controls.autoRotate = false;
+  tween = null;
+  if (!walk.view) {
+    const gltf = await load('models/characters/character-male-e.glb');
+    const model = SkeletonUtils.clone(gltf.scene);
+    const bb = new THREE.Box3().setFromObject(model);
+    model.scale.setScalar(CHAR_H / (bb.max.y - bb.min.y));
+    shadows(model);
+    const root = new THREE.Group();
+    root.add(model);
+    const mixer = new THREE.AnimationMixer(model);
+    const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)]));
+    label('<div class="name">👔 You</div>', 'tag', root, CHAR_H + 0.25);
+    walk.view = { root, model, mixer, clips, current: null };
+    if (!walk.on) return; // stopped while loading
+  }
+  walk.saved = { cam: camera.position.clone(), target: controls.target.clone() };
+  const v = walk.view;
+  v.root.position.set(controls.target.x, 0.06, Math.min(Math.max(controls.target.z, Z_BACK + 1), Z_FRONT - 1));
+  v.root.rotation.y = Math.PI; // facing into the office
+  scene.add(v.root);
+  play(v, 'idle');
+  controls.enabled = false;
+  $('#btn-walk').classList.add('on');
+  $('#btn-walk').textContent = '✋ Stop walking';
+  $('#hint').textContent = 'Walking: ↑↓ or W S to walk · ← → or A D to turn · walk up to an agent to read their screen · Esc to stop';
+}
+function stopWalk() {
+  if (!walk.on) return;
+  walk.on = false;
+  walk.keys.clear();
+  showScreen(null);
+  if (walk.view) scene.remove(walk.view.root);
+  if (walk.saved) { camera.position.copy(walk.saved.cam); controls.target.copy(walk.saved.target); }
+  controls.enabled = true;
+  $('#btn-walk').classList.remove('on');
+  $('#btn-walk').textContent = '🚶 Walk';
+  $('#hint').textContent = 'Drag to look around · Scroll to zoom · Click an agent';
+}
+function screenHtml(view) {
+  const a = STATE?.agents.find((x) => x.id === view.data.id) || view.data;
+  const items = (a.activity || []).slice(-3).reverse();
+  return `<span class="st" style="color:${STATUS_COLOR[a.status] || STATUS_COLOR.idle}">${esc(a.status || 'idle')}</span><b>${esc(a.emoji)} ${esc(a.name)}</b>` +
+    `<ul>${items.map((x) => `<li>${hhmm(x.at)} ${esc(x.text)}</li>`).join('') || '<li>Nothing on screen yet.</li>'}</ul>`;
+}
+function showScreen(view) {
+  if (walk.near && walk.near !== view) walk.near.screenEl.style.display = 'none';
+  walk.near = view;
+  if (!view) return;
+  view.screenEl ||= label('', 'screencard', view.screen || view.root, view.screen ? 0.45 : CHAR_H + 0.9);
+  view.screenEl.innerHTML = screenHtml(view);
+  view.screenEl.style.display = '';
+}
+function walkStep(dt) {
+  const v = walk.view;
+  if (!walk.on || !v?.root.parent) return;
+  const k = walk.keys, fwd = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+  const turn = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
+  v.root.rotation.y += turn * TURN_SPEED * dt;
+  const p = v.root.position, yaw = v.root.rotation.y;
+  if (fwd) {
+    p.x += Math.sin(yaw) * fwd * BOSS_SPEED * dt;
+    p.z += Math.cos(yaw) * fwd * BOSS_SPEED * dt;
+    p.x = Math.max(-SIDE_X - 1, Math.min(SIDE_X + 1, p.x)); // stay inside the building
+    p.z = Math.max(Z_BACK + 0.6, Math.min(Z_FRONT - 0.6, p.z));
+  }
+  play(v, fwd ? 'walk' : 'idle');
+  v.mixer.update(dt);
+  // camera follows from behind and above
+  const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  camera.position.lerp(new THREE.Vector3(p.x + back.x * 5.5, 3.6, p.z + back.z * 5.5), Math.min(1, dt * 5));
+  controls.target.set(p.x, 1, p.z);
+  camera.lookAt(controls.target);
+  // the nearest agent in reach shows their screen
+  let best = null, bestD = READ_RANGE;
+  for (const a of agents.values()) {
+    if (!a.root) continue;
+    const d = Math.hypot(a.root.position.x - p.x, a.root.position.z - p.z);
+    if (d < bestD) { best = a; bestD = d; }
+  }
+  showScreen(best);
+}
+const typing = (e) => e.target.closest?.('input, textarea, select, [contenteditable="true"]');
+addEventListener('keydown', (e) => {
+  if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (key === 'b') { walk.on ? stopWalk() : startWalk(); return; }
+  if (!walk.on) return;
+  if (key === 'escape') { stopWalk(); return; }
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) { walk.keys.add(key); e.preventDefault(); }
+});
+addEventListener('keyup', (e) => walk.keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => walk.keys.clear());
+$('#btn-walk').onclick = (e) => { e.currentTarget.blur(); walk.on ? stopWalk() : startWalk(); };
+
 let tween = null;
 const clock = new THREE.Clock();
 function tick() {
@@ -1466,6 +1569,7 @@ function tick() {
   for (const v of starters) wanderStep(v, nowMs);
   for (const v of employees) employeeStep(v, nowMs);
   if (revolver) revolver.rotation.y += dt * 0.55;
+  walkStep(dt);
   for (const v of [...agents.values(), ...starters, ...employees]) {
     if (!v.mixer) continue;
     if (v.path.length) {
@@ -1505,7 +1609,7 @@ function tick() {
     camera.position.lerpVectors(tween.camFrom, tween.camTo, k);
     if (tween.t >= 1) tween = null;
   }
-  controls.update();
+  if (!walk.on) controls.update();
   renderer.render(scene, camera);
   labels.render(scene, camera);
   requestAnimationFrame(tick);

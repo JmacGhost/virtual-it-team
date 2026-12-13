@@ -90,3 +90,8 @@ body.live #chatDemos,body.live #btn-demo,body.live #btn-demo-off{display:none!im
 #feedPanel{bottom:62px}
 #usersBtn{left:12px;bottom:12px;width:270px;box-sizing:border-box;padding:10px 12px;z-index:4;color:inherit;text-decoration:none;font-weight:600;text-align:center}
 #usersBtn:hover{border-color:rgba(255,255,255,.25)}
+
+/* walk mode: the boss's screen-reading card over an agent's desk */
+.screencard{pointer-events:none;width:230px;white-space:normal;text-align:left;font-size:11.5px;background:rgba(10,18,30,.94);color:#cfe8ff;border:1px solid #4cc3ff;border-radius:8px;padding:7px 9px;box-shadow:0 6px 18px rgba(0,0,0,.35);font-family:ui-monospace,Menlo,Consolas,monospace}
+.screencard b{color:#fff}.screencard .st{float:right;font-weight:700}.screencard ul{margin:5px 0 0;padding-left:14px;color:#9fb6cc}
+#btn-walk.on{background:rgba(76,195,255,.25);border-color:#4cc3ff}
