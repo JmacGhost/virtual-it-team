@@ -100,9 +100,9 @@ test('people get a link that opens or no link at all, never a file name', () => 
 test('docs app: the IT folder senior IT picked decides where pages go, and a Notion/Confluence page link becomes the ticket link', async () => {
   const { docsDestination, docsConfig } = await import('../mcp/servicedesk/doc-publish.mjs');
   const cfg = docsConfig({ DOCS_APP: 'confluence', DOCS_PARENT: 'IT', DOCS_IT_FOLDER: '/IT/Infrastructure/' });
-  assert.deepEqual(docsDestination(cfg, 'network-wifi'), { app: 'confluence', parent: 'IT', folder: 'IT/Infrastructure', path: 'IT/Infrastructure/Network Wifi', mcp_server: 'confluence', search_with: 'confluence' });
+  assert.deepEqual(docsDestination(cfg, 'network-wifi'), { app: 'confluence', parent: 'IT', folder: 'IT/Infrastructure', path: 'IT/Infrastructure/Network Wifi', mcp_server: 'docs' });
   assert.equal(docsDestination(docsConfig({ DOCS_APP: 'notion', DOCS_FOLDER_LAYOUT: 'flat' }), 'hardware').path, 'IT Documentation');
-  assert.equal(docsDestination(docsConfig({ DOCS_APP: 'sharepoint' })).mcp_server, null, 'SharePoint is searched, not written');
+  assert.equal(docsDestination(docsConfig({})).mcp_server, null, 'no docs app: nothing to write to');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-docs-'));
   const posted = [];
   const docs = createDocPublisher({ env: { DOCS_APP: 'notion', DOCS_PUBLISH_URL: 'https://hooks.example/kb' }, dataDir: d, kbDir: d, fetchImpl: async (u, o) => { posted.push(JSON.parse(o.body)); return { ok: true, json: async () => ({ url: 'https://other' }) }; }, sendEmail: async () => {} });

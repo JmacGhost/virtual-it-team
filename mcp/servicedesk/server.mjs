@@ -241,7 +241,7 @@ server.registerTool(
       ticket_id: z.string(),
       file_name: z.string().describe('kebab-case of the article title, e.g. outlook-says-working-offline'),
       markdown: z.string().optional().describe('The new article. Leave out for a known fix that already has an article.'),
-      published_url: z.string().optional().describe('Link to the page you already made in Notion or Confluence (see servicedesk_docs_destination). It becomes the ticket link.'),
+      published_url: z.string().optional().describe('Link docs_publish gave back for this article (Notion, Confluence, Google Drive or SharePoint). It becomes the ticket link.'),
       author: z.string().optional(),
     },
   },
@@ -271,8 +271,8 @@ server.registerTool(
   'servicedesk_docs_destination',
   {
     description:
-      'Where IT documentation lives in the company docs app (Notion, Confluence, Google Drive or SharePoint), as senior IT set it in Settings: ' +
-      'the app, the parent space/page/folder, the IT folder path for this category, the MCP server to search it with, and the one to write the page with (Notion and Confluence only).',
+      'Where IT documentation lives, as senior IT set it up: the docs app (Notion, Confluence, Google Drive, SharePoint or none), the parent, ' +
+      'and the IT folder path for this category. When mcp_server is "docs", search past fixes with docs_search and write new ones with docs_publish.',
     inputSchema: { category: z.string().optional().describe('Ticket category, for the sub-folder') },
   },
   wrap(async ({ category }) => docsDestination(docs.config, category))

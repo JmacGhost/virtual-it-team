@@ -202,11 +202,11 @@ Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-acces
 
 ### Fix documentation (where new fixes are published)
 
-*webhook · optional*. Every fix that isn't already a known fix is written up as a KB article. Pick the docs app and the IT folder: with Notion or Confluence added (Settings > API keys & MCP servers > Documentation) the agents make the page there themselves; Google Drive and SharePoint are searched, and new docs are filed through the URL below. A URL and/or email also work on their own. With none of these, articles stay in kb/ on this machine.
+*webhook · optional*. Every fix that isn't already a known fix is written up as a KB article. Pick the docs app and the IT folder (the setup wizard's Documentation step does it with a Test): the built-in docs server searches past fixes there and writes each new one into that folder, and nowhere else. A URL and/or email also work on their own. With none of these, articles stay in kb/ on this machine.
 
 | In `.env` | What to paste |
 |---|---|
-| `DOCS_APP` | Docs app the agents search and write IT documentation in: `none` = None: use the URL/email below, or keep articles in kb/, or `notion` = Notion (add the Notion MCP server in Settings), or `confluence` = Confluence (add the Confluence MCP server in Settings), or `google-drive` = Google Drive (searched; new docs filed through the URL below), or `sharepoint` = SharePoint (searched; new docs filed through the URL below) |
+| `DOCS_APP` | Docs app the agents search and write IT documentation in: `none` = None: use the URL/email below, or keep articles in kb/, or `notion` = Notion (DOCS_NOTION_TOKEN), or `confluence` = Confluence (ATLASSIAN_SITE, DOCS_ATLASSIAN_EMAIL, DOCS_ATLASSIAN_TOKEN), or `google-drive` = Google Drive, in a shared drive (DOCS_GOOGLE_SA_FILE), or `sharepoint` = SharePoint (DOCS_MS_TENANT_ID, DOCS_MS_CLIENT_ID, DOCS_MS_CLIENT_SECRET) |
 | `DOCS_PARENT` | Where the IT folder goes: Confluence space key or parent page link, Notion parent page link, Drive folder or SharePoint site link (optional) |
 | `DOCS_IT_FOLDER` | IT folder name or path to make there (e.g. IT Documentation, or IT/Infrastructure) (optional) |
 | `DOCS_FOLDER_LAYOUT` | Inside the IT folder: `by-category` = One sub-folder per ticket category (Network, Hardware, Access...), or `flat` = All articles directly in the IT folder |
@@ -216,8 +216,8 @@ Agents: `help-desk-triage`, `help-desk-lead`, `help-desk-tech`, `help-desk-acces
 | `DOCS_LINK_BASE` | Link to the folder or space where people read the docs (the ticket link becomes <this>/<article>.md unless the URL replies with its own link) (optional) |
 
 Where to get it:
-1. Notion/Confluence: the IT folder (and category sub-folders) is made the first time an article is written, under the parent you give. Change it later in Settings > Guard rails > Documentation.
-2. Google Drive/SharePoint: the URL payload includes app, parent and folder so your flow files it in the right place.
+1. Easiest: the office setup wizard (/setup), step Documentation: connect, test, then pick where the IT folder goes from a list.
+2. The IT folder (and category sub-folders) is made the first time an article is written. The docs server only writes inside it.
 3. URL: make a flow that starts with 'When an HTTP request is received' (Power Automate) or a 'Catch hook' (Zapier), add a step that creates the page or file from title and markdown, and reply with JSON {"url": "<link to the new page>"}.
 4. Email: any mailbox or distribution list your docs team watches, or a Confluence/SharePoint/Notion email-in address. It's sent through the identity provider's mailbox, so email must be live there (until then it's saved to data/outbox/).
 5. Payload sent to the URL: {title, file, markdown, ticket, source}.

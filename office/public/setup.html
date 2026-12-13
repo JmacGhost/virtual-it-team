@@ -21,6 +21,7 @@
   section { display:none; background:var(--card); border-radius:12px; padding:26px 28px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
   section.on { display:block; }
   h2 { margin:0 0 4px; font-size:21px; }
+  h3.sub { margin:20px 0 6px; font-size:15px; }
   p.lead { margin:0 0 18px; color:var(--muted); }
   label { display:block; font-weight:600; font-size:13px; margin:14px 0 5px; }
   input[type=text], input[type=password], input[type=email], select { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:7px; font:inherit; }
@@ -214,7 +215,7 @@
 
     <section data-step="docs" data-title="Documentation" data-optional="1">
       <h2>6. Where IT documentation goes</h2>
-      <p class="lead">Every fix the team makes is written up. Pick your docs app and the folder: the agents search it for past issues on every ticket, and write each new fix into it.</p>
+      <p class="lead">Every fix the team makes is written up. Connect your docs app, test it, then pick where the IT folder goes. The agents search that folder for past issues on every ticket, and write each new fix into it. They can't write anywhere else.</p>
       <label for="docsPick">Docs app</label>
       <select id="docsPick">
         <option value="notion">Notion</option>
@@ -224,46 +225,62 @@
         <option value="none">None: keep articles in the team's own knowledge base</option>
       </select>
 
+      <h3 class="sub" id="docsConnectHead">a. Connect</h3>
       <div data-for="docsPick" data-val="notion">
         <ol class="how">
-          <li>In Notion, make or pick the page your IT folder goes under (for example <b>Company wiki</b>), and copy its link (<b>Share &gt; Copy link</b>).</li>
-          <li>Paste it below and name the IT folder. The team makes the folder the first time it writes a fix.</li>
-          <li>After setup, sign in to Notion once: start <code>claude</code> on this computer and run <code>/mcp</code>. Give it access to that page.</li>
+          <li>Open <a href="https://www.notion.so/profile/integrations" target="_blank" rel="noopener">Notion integrations</a>, click <b>New integration</b>, pick your workspace, type <b>Internal</b>, name it <b>IT Team</b>, and save.</li>
+          <li>Under <b>Capabilities</b>, tick Read, Update and Insert content. Copy the <b>Internal Integration Secret</b> (starts ntn_).</li>
+          <li>In Notion, open the page the IT folder should go under (for example your company wiki), click <b>•••</b> &gt; <b>Connections</b> and add <b>IT Team</b>. The team can only see pages you add it to.</li>
         </ol>
+        <label for="dNotion">Internal Integration Secret <span class="set" id="dNotionSet"></span></label><input type="password" id="dNotion" autocomplete="off" placeholder="ntn_… (leave empty to keep the saved one)">
       </div>
       <div data-for="docsPick" data-val="confluence">
         <ol class="how">
-          <li>In Confluence, pick the space (its key is in the address, for example <b>IT</b> in /wiki/spaces/IT) or a page to put the IT folder under, and copy its key or link.</li>
-          <li>Paste it below and name the IT folder. The team makes the folder the first time it writes a fix.</li>
-          <li>After setup, sign in to Atlassian once: start <code>claude</code> on this computer and run <code>/mcp</code>.</li>
+          <li>Open <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noopener">Atlassian API tokens</a> while signed in as the account the team should write as (one that can add pages in your IT space), and click <b>Create API token</b>.</li>
+          <li>Name it <b>IT Team docs</b>, copy it, and paste it below with your site and that account's email.</li>
         </ol>
+        <div class="grid2">
+          <div><label for="dSite">Site</label><input type="text" id="dSite" placeholder="yourcompany.atlassian.net"></div>
+          <div><label for="dEmail">Atlassian email</label><input type="email" id="dEmail"></div>
+        </div>
+        <label for="dAtl">API token <span class="set" id="dAtlSet"></span></label><input type="password" id="dAtl" autocomplete="off" placeholder="Leave empty to keep the saved one">
       </div>
       <div data-for="docsPick" data-val="google-drive">
         <ol class="how">
-          <li>The agents search this Drive folder for past fixes (add Google Workspace apps in Settings &gt; API keys &amp; MCP servers).</li>
-          <li>Google Drive stays read-only for the agents, so new docs reach it through a flow: in Zapier, Make, n8n or Apps Script, take the posted JSON <code>{title, markdown, folder}</code>, create the file in that folder, and reply <code>{"url": "&lt;link&gt;"}</code>. Paste the flow's address below.</li>
+          <li>In <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Cloud</a>, turn on the <b>Google Drive API</b> for a project.</li>
+          <li>Under <a href="https://console.cloud.google.com/iam-admin/serviceaccounts" target="_blank" rel="noopener">IAM &gt; Service accounts</a>, create one named <b>it-team-docs</b>. Open it &gt; <b>Keys</b> &gt; <b>Add key</b> &gt; JSON, and open the file it downloads.</li>
+          <li>In Google Drive, open the <b>shared drive</b> for IT docs (service accounts can't write in someone's My Drive), click <b>Manage members</b>, and add the service account's email as <b>Content manager</b>. It can only reach what you share with it.</li>
         </ol>
-        <label for="docsUrl">Flow address <span class="set" id="docsUrlSet"></span></label><input type="text" id="docsUrl" placeholder="https://… (leave empty to keep the saved one)">
+        <label for="dGoogle">Service account key (paste the whole JSON file) <span class="set" id="dGoogleSet"></span></label><textarea id="dGoogle" rows="4" style="width:100%;font:12px monospace" placeholder='{"type": "service_account", … } (leave empty to keep the saved one)'></textarea>
       </div>
       <div data-for="docsPick" data-val="sharepoint">
         <ol class="how">
-          <li>The agents search this SharePoint site for past fixes (add Microsoft 365 apps in Settings &gt; API keys &amp; MCP servers).</li>
-          <li>SharePoint stays read-only for the agents, so new docs reach it through a flow: in Power Automate, start with <b>When an HTTP request is received</b>, create the file in the posted <code>folder</code>, and reply <code>{"url": "&lt;link&gt;"}</code>. Paste the flow's address below.</li>
+          <li>In <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Entra &gt; App registrations</a>, click <b>New registration</b>, name it <b>IT Team docs</b>, and register. Copy the <b>Directory (tenant) ID</b> and <b>Application (client) ID</b>.</li>
+          <li><b>API permissions</b> &gt; Add &gt; Microsoft Graph &gt; <b>Application permissions</b> &gt; <b>Sites.Selected</b>, then <b>Grant admin consent</b>. Then give it write on just your IT site (in Graph Explorer: POST /sites/{site-id}/permissions with roles ["write"] and this app). Or use Sites.ReadWrite.All: the team still only writes in the IT folder.</li>
+          <li><b>Certificates &amp; secrets</b> &gt; <b>New client secret</b>, and copy its <b>Value</b>.</li>
         </ol>
-        <label for="docsUrl2">Flow address <span class="set" id="docsUrl2Set"></span></label><input type="text" id="docsUrl2" placeholder="https://… (leave empty to keep the saved one)">
+        <div class="grid2">
+          <div><label for="dTenant">Tenant ID</label><input type="text" id="dTenant"></div>
+          <div><label for="dClient">Client ID</label><input type="text" id="dClient"></div>
+        </div>
+        <label for="dSecret">Client secret <span class="set" id="dSecretSet"></span></label><input type="password" id="dSecret" autocomplete="off" placeholder="Leave empty to keep the saved one">
       </div>
       <div data-for="docsPick" data-val="none"><p class="hint">New fixes stay in the team's own knowledge base. You can pick a docs app later in Settings &gt; Guard rails &gt; Documentation.</p></div>
+      <div class="row" id="docsConnectRow"><span class="spacer"></span><button class="btn" id="docsConnect">Connect and test</button></div>
+      <div class="out" id="docsConnOut"></div>
 
-      <div id="docsWhere">
-        <label for="docsParent">Where the IT folder goes <span class="set" id="docsParentSet"></span></label>
-        <input type="text" id="docsParent" placeholder="Notion page link, Confluence space key or page link, Drive folder or SharePoint site link">
+      <div id="docsWhere" style="display:none">
+        <h3 class="sub">b. Where the IT folder goes</h3>
+        <label for="docsParentPick" id="docsParentLabel">Put the IT folder in</label>
+        <select id="docsParentPick"></select>
+        <input type="text" id="docsParent" style="margin-top:8px;display:none" placeholder="Or paste a page or folder link">
         <div class="grid2">
           <div><label for="docsFolder">IT folder name or path</label><input type="text" id="docsFolder" placeholder="IT Documentation (or IT/Infrastructure)"></div>
           <div><label for="docsLayout">Inside the IT folder</label><select id="docsLayout"><option value="by-category">A sub-folder per ticket type (Network, Hardware, Access…)</option><option value="flat">All articles in the IT folder</option></select></div>
         </div>
       </div>
       <div class="out" id="docsOut"></div>
-      <div class="row"><button class="btn" data-back>Back</button><button class="btn" data-skip>Skip</button><span class="spacer"></span><button class="btn primary" id="docsNext">Save and continue</button></div>
+      <div class="row"><button class="btn" data-back>Back</button><button class="btn" data-skip>Skip</button><span class="spacer"></span><button class="btn" data-test="docs" id="docsTest" style="display:none">Test</button><button class="btn primary" id="docsNext">Save and continue</button></div>
     </section>
 
     <section data-step="finish" data-title="Start the team">
@@ -449,29 +466,60 @@ $('chatNext').onclick = (e) => saveStep('chat', async () => {
   } else if ($('tHook').value.trim()) await post('chat', { teamsWebhook: $('tHook').value.trim() });
 }, e.target);
 
-// 6. Documentation
-$('docsPick').addEventListener('change', (e) => { syncPick(e.target); $('docsWhere').style.display = e.target.value === 'none' ? 'none' : ''; okSteps.delete('docs'); $('docsOut').className = 'out'; });
+// 6. Documentation: connect and test, then pick where the IT folder goes
+const PARENT_LABEL = { notion: 'Notion page the IT folder goes under', confluence: 'Confluence space', 'google-drive': 'Shared drive folder the IT folder goes in', sharepoint: 'SharePoint site' };
+function docsPlaces(places) {
+  const app = $('docsPick').value, cur = S.docs.app === app ? S.docs.parent : '';
+  const opts = places.map((p) => `<option value="${p.value.replace(/"/g, '&quot;')}">${p.label.replace(/</g, '&lt;')}</option>`);
+  if (cur && !places.some((p) => p.value === cur)) opts.unshift(`<option value="${cur.replace(/"/g, '&quot;')}">${cur.replace(/</g, '&lt;')} (saved)</option>`);
+  $('docsParentPick').innerHTML = opts.join('') + '<option value="__other">Paste a link instead…</option>';
+  if (cur) $('docsParentPick').value = cur;
+  $('docsParentLabel').textContent = PARENT_LABEL[app] || 'Put the IT folder in';
+  $('docsParent').style.display = $('docsParentPick').value === '__other' ? '' : 'none';
+  $('docsWhere').style.display = '';
+}
+$('docsParentPick').addEventListener('change', (e) => { $('docsParent').style.display = e.target.value === '__other' ? '' : 'none'; });
+function docsShow() {
+  const app = $('docsPick').value, none = app === 'none';
+  syncPick($('docsPick'));
+  $('docsConnectHead').style.display = none ? 'none' : ''; $('docsConnectRow').style.display = none ? 'none' : '';
+  $('docsWhere').style.display = 'none'; $('docsTest').style.display = 'none'; $('docsConnOut').className = 'out'; $('docsOut').className = 'out';
+  okSteps.delete('docs');
+}
+$('docsPick').addEventListener('change', docsShow);
+$('docsConnect').onclick = async (e) => {
+  const btn = e.target; btn.disabled = true;
+  try {
+    say('docsConnOut', 'wait', 'Connecting…');
+    const app = $('docsPick').value;
+    const values = { notion: { DOCS_NOTION_TOKEN: $('dNotion').value }, confluence: { ATLASSIAN_SITE: $('dSite').value, DOCS_ATLASSIAN_EMAIL: $('dEmail').value, DOCS_ATLASSIAN_TOKEN: $('dAtl').value },
+      sharepoint: { DOCS_MS_TENANT_ID: $('dTenant').value, DOCS_MS_CLIENT_ID: $('dClient').value, DOCS_MS_CLIENT_SECRET: $('dSecret').value } }[app] || {};
+    const r = await post('docs-connect', { app, values, googleKey: app === 'google-drive' ? $('dGoogle').value.trim() : '' });
+    await load();
+    say('docsConnOut', r.ok ? (r.places.length ? 'ok' : 'bad') : 'bad', r.detail);
+    if (r.ok) docsPlaces(r.places);
+  } catch (err) { say('docsConnOut', 'bad', err.message); }
+  finally { btn.disabled = false; }
+};
 $('docsNext').onclick = async (e) => {
   const btn = e.target; btn.disabled = true;
   try {
-    say('docsOut', 'wait', 'Saving…');
     const app = $('docsPick').value;
     await post('setup-save', { choices: { docs: app } });
+    if (app === 'none') { await post('rule', { key: 'DOCS_APP', value: 'none' }); okSteps.add('docs'); await load(); say('docsOut', 'ok', 'Saved.'); next(); return; }
+    if ($('docsWhere').style.display === 'none') throw new Error('Press Connect and test first, then pick where the IT folder goes.');
+    const parent = $('docsParentPick').value === '__other' ? $('docsParent').value.trim() : $('docsParentPick').value;
+    if (!parent) throw new Error('Pick where the IT folder goes.');
+    say('docsOut', 'wait', 'Saving…');
     await post('rule', { key: 'DOCS_APP', value: app });
-    if (app !== 'none') {
-      const parent = $('docsParent').value.trim();
-      if (!parent) throw new Error('Add where the IT folder goes: a page or folder link, or a Confluence space key.');
-      await post('rule', { key: 'DOCS_PARENT', value: parent });
-      await post('rule', { key: 'DOCS_IT_FOLDER', value: $('docsFolder').value.trim().replace(/^\/+|\/+$/g, '') || 'IT Documentation' });
-      await post('rule', { key: 'DOCS_FOLDER_LAYOUT', value: $('docsLayout').value });
-      if ((app === 'notion' && !S.docs.notion) || (app === 'confluence' && !S.docs.confluence)) await post('server-quick', { id: app });
-      const url = (app === 'google-drive' ? $('docsUrl') : app === 'sharepoint' ? $('docsUrl2') : { value: '' }).value.trim();
-      if (url) await post('setup-save', { values: { DOCS_PUBLISH_URL: url } });
-    }
-    okSteps.add('docs'); await load();
-    const signIn = app === 'notion' ? 'Notion' : app === 'confluence' ? 'Atlassian' : '';
-    say('docsOut', 'ok', app === 'none' ? 'Saved.' : `Saved. New fixes go to ${$('docsFolder').value.trim() || 'IT Documentation'}.${signIn ? ` After setup, run /mcp in claude once to sign in to ${signIn}.` : ''}`);
-    next();
+    await post('rule', { key: 'DOCS_PARENT', value: parent });
+    await post('rule', { key: 'DOCS_IT_FOLDER', value: $('docsFolder').value.trim().replace(/^\/+|\/+$/g, '') || 'IT Documentation' });
+    await post('rule', { key: 'DOCS_FOLDER_LAYOUT', value: $('docsLayout').value });
+    await load();
+    $('docsTest').style.display = '';
+    const ok = await test('docs');
+    if (ok || btn.dataset.tried) { delete btn.dataset.tried; btn.textContent = 'Save and continue'; next(); }
+    else { btn.dataset.tried = '1'; btn.textContent = 'Continue anyway'; }
   } catch (err) { say('docsOut', 'bad', err.message); }
   finally { btn.disabled = false; }
 };
@@ -512,7 +560,7 @@ async function load() {
   mark('sBotSet', S.slack.keys); mark('sAppSet', S.slack.keys); mark('tHookSet', S.teams.keys);
   mark('oktaOrgSet', !!S.okta.org); mark('oktaTokenSet', S.okta.keys); mark('gFileSet', !!S.google.file);
   mark('fdDomainSet', !!S.freshdesk.domain); mark('fdKeySet', S.freshdesk.keys);
-  mark('docsParentSet', !!S.docs.parent); mark('docsUrlSet', S.docs.url); mark('docsUrl2Set', S.docs.url);
+  mark('dNotionSet', S.docs.keys.notion); mark('dAtlSet', S.docs.keys.confluence); mark('dGoogleSet', S.docs.keys['google-drive']); mark('dSecretSet', S.docs.keys.sharepoint);
   return true;
 }
 (async () => {
@@ -524,8 +572,10 @@ async function load() {
   $('msTenant').value = S.microsoft.tenant; $('msClient').value = S.microsoft.client;
   $('jSite').value = S.jira.site; $('jEmail').value = S.jira.email; $('jCopy').checked = S.jira.copy;
   $('sChan').value = S.slack.channels;
-  $('docsPick').value = S.docs.app === 'none' ? (c => c.docs || 'notion')(S.choices) : S.docs.app; $('docsParent').value = S.docs.parent; $('docsFolder').value = S.docs.folder; $('docsLayout').value = S.docs.layout;
-  syncPick($('docsPick')); $('docsWhere').style.display = $('docsPick').value === 'none' ? 'none' : ''; if (S.docs.app !== 'none' && S.docs.parent) okSteps.add('docs');
+  $('docsPick').value = S.docs.app !== 'none' ? S.docs.app : (S.choices.docs || 'notion');
+  $('docsFolder').value = S.docs.folder; $('docsLayout').value = S.docs.layout;
+  $('dSite').value = S.docs.site; $('dEmail').value = S.docs.email; $('dTenant').value = S.docs.tenant; $('dClient').value = S.docs.client;
+  docsShow(); if (S.docs.app !== 'none' && S.docs.parent) { docsPlaces([]); $('docsTest').style.display = ''; okSteps.add('docs'); }
   $('oktaOrg').value = S.okta.org; $('gFile').value = S.google.file; $('gAdmin').value = S.google.admin; $('fdDomain').value = S.freshdesk.domain;
   // dropdowns start from the last pick, else from what is already set up
   const c = S.choices;

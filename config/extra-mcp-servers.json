@@ -90,6 +90,57 @@
         ],
         "lead": []
       }
+    },
+    "docs": {
+      "vendor": "IT documentation (Notion, Confluence, Google Drive or SharePoint, built in)",
+      "docs": "SETUP-CONNECTIONS.md",
+      "enabled": true,
+      "command": "node",
+      "args": [
+        "mcp/docs/server.mjs"
+      ],
+      "env": {
+        "DOCS_APP": "${DOCS_APP:-none}",
+        "DOCS_PARENT": "${DOCS_PARENT:-}",
+        "DOCS_IT_FOLDER": "${DOCS_IT_FOLDER:-IT Documentation}",
+        "DOCS_FOLDER_LAYOUT": "${DOCS_FOLDER_LAYOUT:-by-category}",
+        "DOCS_NOTION_TOKEN": "${DOCS_NOTION_TOKEN:-}",
+        "ATLASSIAN_SITE": "${ATLASSIAN_SITE:-}",
+        "ATLASSIAN_EMAIL": "${ATLASSIAN_EMAIL:-}",
+        "DOCS_ATLASSIAN_EMAIL": "${DOCS_ATLASSIAN_EMAIL:-}",
+        "DOCS_ATLASSIAN_TOKEN": "${DOCS_ATLASSIAN_TOKEN:-}",
+        "DOCS_GOOGLE_SA_FILE": "${DOCS_GOOGLE_SA_FILE:-}",
+        "DOCS_MS_TENANT_ID": "${DOCS_MS_TENANT_ID:-}",
+        "DOCS_MS_CLIENT_ID": "${DOCS_MS_CLIENT_ID:-}",
+        "DOCS_MS_CLIENT_SECRET": "${DOCS_MS_CLIENT_SECRET:-}",
+        "MS_TENANT_ID": "${MS_TENANT_ID:-}",
+        "MS_CLIENT_ID": "${MS_CLIENT_ID:-}",
+        "MS_CLIENT_SECRET": "${MS_CLIENT_SECRET:-}"
+      },
+      "access": {
+        "help-desk-triage": "editor",
+        "help-desk-lead": "editor",
+        "help-desk-tech": "editor",
+        "help-desk-access-manager": "editor",
+        "onboarding-coordinator": "editor",
+        "it-asset-manager": "editor",
+        "people-tech": "editor",
+        "endpoint-engineer": "editor",
+        "network-engineer": "editor",
+        "head-of-security": "editor",
+        "incident-manager": "editor"
+      },
+      "tools": {
+        "viewer": [
+          "docs_status",
+          "docs_search",
+          "docs_read"
+        ],
+        "editor": [
+          "docs_publish"
+        ],
+        "lead": []
+      }
     }
   },
   "_access_help": "Access levels per agent (optional, replaces agents + allow for a server). 'access' maps each agent to viewer, editor or lead. 'tools' lists the tools each level adds: editor also gets the viewer tools, lead gets everything below it, and \"*\" means every tool of that server. Agents not in 'access' get nothing from that server. See and change levels with: npm run access. Tool names below are a starting point; check them with npm run connect -- --tools <name>."
