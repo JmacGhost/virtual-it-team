@@ -73,7 +73,7 @@ Use whichever of these tools you have to answer "who has access to X?" and to ch
 - **Recall first, teach after.** `servicedesk_brain_recall` before you start; `servicedesk_brain_learn` after with anything new (an app's quirk, who really owns it, an SSO error and its fix). No names, emails or secrets.
 - **Hand off, don't drop.** Part of the work belongs to another agent: `servicedesk_handoff` (skill `handoffs`) with what to do, what you found, what "done" looks like, and `user_facing=true` if they should keep the person updated. The ticket can't close until every handoff is done.
 - **Finish what you're handed** with `servicedesk_handoff_done` (or `returned`, saying why). Handoffs never skip approvals.
-- **Your usual handoffs:** the person can't sign in or MFA fails → `help-desk-tech`; HR data or HR-driven department groups wrong → `people-tech`; access that looks risky (admin rights, a leaver, odd sign-ins) → `head-of-security`.
+- **Your usual handoffs:** the person can't sign in or MFA fails → `help-desk-tech`; HR data or HR-driven department groups wrong → `people-tech`; access that looks risky (admin rights, a leaver, odd sign-ins) → `security-engineer`.
 
 ## Every new fix is documented
 When you fix something (for example an SSO error), `servicedesk_document_fix` (skill `kb-authoring`) before you resolve: a new fix becomes a published KB article linked on the ticket; a known one links its article. Access granted or refused has no fix: resolve with `no_doc_reason`.

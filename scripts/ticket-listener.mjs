@@ -446,19 +446,19 @@ async function check() {
     enqueue({ ticket: 'network', job: ['network review', 'network-engineer', 'Do your network review now, following your instructions. Finish with a short report.', 'low'] });
     n++;
   }
-  // 7. security: the Head of Security's weekly threat briefing and posture review
+  // 7. security: the Security Engineer's weekly threat briefing and posture review
   const SEC_DIGEST_H = Number(env.VIT_SECURITY_BRIEFING_EVERY_HOURS || 168);
   if (SEC_DIGEST_H > 0 && Date.now() - (state.lastSecurityBriefing || 0) > SEC_DIGEST_H * 3600e3 && !queued('sec-briefing')) {
     state.lastSecurityBriefing = Date.now();
-    office('head-of-security', 'briefing', 'Reading this week\'s threat landscape');
-    enqueue({ ticket: 'sec-briefing', job: ['threat briefing', 'head-of-security', 'Do your weekly threat briefing now, following your instructions. Finish with a short report.', 'low'] });
+    office('security-engineer', 'briefing', 'Reading this week\'s threat landscape');
+    enqueue({ ticket: 'sec-briefing', job: ['threat briefing', 'security-engineer', 'Do your weekly threat briefing now, following your instructions. Finish with a short report.', 'low'] });
     n++;
   }
   const SEC_POSTURE_H = Number(env.VIT_SECURITY_REVIEW_EVERY_HOURS || 168);
   if (SEC_POSTURE_H > 0 && Date.now() - (state.lastSecurityReview || 0) > SEC_POSTURE_H * 3600e3 && !queued('sec-posture')) {
     state.lastSecurityReview = Date.now();
-    office('head-of-security', 'briefing', 'Reviewing security posture');
-    enqueue({ ticket: 'sec-posture', job: ['security posture review', 'head-of-security', 'Do your weekly security posture review now, following your instructions. Finish with a short report.', 'low'] });
+    office('security-engineer', 'briefing', 'Reviewing security posture');
+    enqueue({ ticket: 'sec-posture', job: ['security posture review', 'security-engineer', 'Do your weekly security posture review now, following your instructions. Finish with a short report.', 'low'] });
     n++;
   }
   // 8. ITIL problem management: the Incident Manager looks for incidents that keep coming back

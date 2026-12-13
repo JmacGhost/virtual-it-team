@@ -93,8 +93,8 @@
       "color": "#ef4444",
       "agents": [
         {
-          "id": "head-of-security",
-          "name": "Head of Security",
+          "id": "security-engineer",
+          "name": "Security Engineer",
           "emoji": "🛡️"
         }
       ]

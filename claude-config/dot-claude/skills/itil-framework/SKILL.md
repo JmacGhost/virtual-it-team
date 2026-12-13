@@ -12,12 +12,12 @@ are being updated to Version 5 wording during 2026; we use the practice names be
 ## The lifecycle, and where our work sits
 | Stage | What it means here | Who |
 |---|---|---|
-| Discover | Spot needs and threats: threat briefings, trends, recurring problems | head-of-security, incident-manager |
-| Design | Plan a new site's Wi-Fi, security controls, an SSO app, the HR-to-IdP sync | network-engineer, head-of-security, help-desk-access-manager, people-tech |
+| Discover | Spot needs and threats: threat briefings, trends, recurring problems | security-engineer, incident-manager |
+| Design | Plan a new site's Wi-Fi, security controls, an SSO app, the HR-to-IdP sync | network-engineer, security-engineer, help-desk-access-manager, people-tech |
 | Acquire | Equipment and suppliers (Firstbase), licences | it-asset-manager |
 | Build | Configure in staging (SSO test user, MDM profiles) | help-desk-access-manager, endpoint-engineer |
 | Transition | Change enablement: every change goes to senior IT first, then deployment | everyone raises; **senior IT (a person) approves** |
-| Operate | Monitoring and weekly reviews of devices, network and security | endpoint-engineer, network-engineer, head-of-security |
+| Operate | Monitoring and weekly reviews of devices, network and security | endpoint-engineer, network-engineer, security-engineer |
 | Deliver | Service requests: joiners, leavers, access, equipment | onboarding-coordinator, help-desk-access-manager, it-asset-manager |
 | Support | Service desk, incidents, major incidents, problems | help-desk-triage, help-desk-lead, help-desk-tech, incident-manager |
 
@@ -45,12 +45,12 @@ Think and work holistically · Keep it simple and practical · Optimize and auto
 | Change enablement | everyone raises change requests; **senior IT is the change authority** |
 | Knowledge management | everyone: every fix documented (`kb-authoring`) |
 | Service level management | help-desk-lead (SLA targets in `ticket-triage`) |
-| Monitoring and event management | head-of-security, endpoint-engineer, network-engineer |
+| Monitoring and event management | security-engineer, endpoint-engineer, network-engineer |
 | IT asset management, Service configuration management | it-asset-manager (asset register), people-tech (people and identity records, HR-to-IdP sync) |
-| Supplier management | it-asset-manager (Firstbase), head-of-security (vendor risk) |
+| Supplier management | it-asset-manager (Firstbase), security-engineer (vendor risk) |
 | Deployment management | endpoint-engineer (updates and profiles, through change requests) |
 | Infrastructure and platform management, Availability, Capacity and performance | network-engineer, endpoint-engineer |
-| Information security management, Risk management | head-of-security, help-desk-access-manager (access control) |
+| Information security management, Risk management | security-engineer, help-desk-access-manager (access control) |
 | Relationship management | help-desk-lead (user comms) |
 | Continual improvement | incident-manager (post-incident reviews, problem trends), help-desk-lead |
 

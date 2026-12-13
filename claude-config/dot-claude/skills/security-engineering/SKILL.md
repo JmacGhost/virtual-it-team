@@ -15,10 +15,10 @@ description: Corporate IT security engineering - baseline controls for identity,
 7. **Recovery**: immutable/offline backups with tested restores.
 
 ## Writing checklist items
-Each item: what's wrong, why it matters in one line, the action, who owns it (endpoint-engineer, network-engineer, help-desk-access-manager, it-admin, head-of-security), and what "checked and passed" means (evidence). Group by risk, not by tool.
+Each item: what's wrong, why it matters in one line, the action, who owns it (endpoint-engineer, network-engineer, help-desk-access-manager, it-admin, security-engineer), and what "checked and passed" means (evidence). Group by risk, not by tool.
 
 ## Known-exploited vulnerabilities (CISA KEV)
-In our stack = always a project. Internet-facing or ransomware-linked = P1/P2 and tell the Head of Security. Otherwise patch before the CISA due date through the owning team.
+In our stack = always a project. Internet-facing or ransomware-linked = P1/P2 and tell the Security Engineer. Otherwise patch before the CISA due date through the owning team.
 
 ## Frameworks to reference when asked
 CIS Controls v8 (IG1 for most small companies), Cyber Essentials (UK), NIST CSF 2.0, ISO 27001 Annex A.
