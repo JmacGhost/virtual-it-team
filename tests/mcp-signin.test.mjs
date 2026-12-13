@@ -55,3 +55,25 @@ test('a browser sign-in MCP server shows its state, signs in from the office, an
     assert.throws(() => s.mcpSignIn('nope'), /No added MCP server/);
   } finally { process.env.CLAUDE_BIN = before; if (before === undefined) delete process.env.CLAUDE_BIN; }
 });
+
+test('Choose tools for a browser sign-in server lists its built-in reads and writes when the office can\'t reach it', async () => {
+  const { dir } = fixture();
+  const before = process.env.CLAUDE_BIN; process.env.CLAUDE_BIN = path.join(dir, 'claude');
+  try {
+    const { createSettings } = await import('../office/settings.mjs');
+    const s = createSettings({ root: dir, now: () => new Date('2026-12-13T12:00:00Z') });
+    s.addQuickServer('confluence', 'test');
+    const r = await s.serverTools('confluence');
+    assert.equal(r.builtIn, true);
+    const names = r.tools.map((t) => t.name);
+    assert.ok(names.includes('createConfluencePage') && names.includes('updateConfluencePage'), 'write tools can be chosen');
+    assert.ok(names.includes('searchConfluenceUsingCql'));
+    assert.equal(r.tools.find((t) => t.name === 'searchConfluenceUsingCql').reads, true);
+    assert.equal(r.tools.find((t) => t.name === 'createConfluencePage').reads, false);
+    // whatever was saved read-only earlier stays visible next to the full list
+    s.setServerTools('confluence', { searchConfluenceUsingCql: 'viewer' }, 'test');
+    const r2 = await s.serverTools('confluence');
+    assert.equal(r2.tools.find((t) => t.name === 'createConfluencePage').level, 'none');
+    assert.equal(r2.tools.find((t) => t.name === 'searchConfluenceUsingCql').level, 'viewer');
+  } finally { process.env.CLAUDE_BIN = before; if (before === undefined) delete process.env.CLAUDE_BIN; }
+});

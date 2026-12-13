@@ -550,15 +550,23 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     async serverTools(name) {
       const s = readJson(files.extras).servers?.[name];
       if (!s) throw new Error(`No MCP server called ${name}`);
-      let found;
+      let found, builtIn = false;
       try { found = await listTools(s, env(), { cwd: root }); }
-      catch (e) { throw new Error(`${name} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key${s.auth && /oauth|sso/i.test(s.auth) ? '; it also needs a browser sign-in first' : ''}.`); }
-      try { toolApps.saveCatalog(root, name, found, s.url || [s.command, ...(s.args || [])].join(' ')); } catch { /* sizes are a nice-to-have */ }
+      catch (e) {
+        // a hosted server that signs in through the browser keeps its login in Claude Code, so the office can't ask it itself.
+        // Its quick add came with its tool list (reads and writes): show that, plus anything already chosen, so tools can be picked now.
+        const quick = Object.values(QUICK_SERVERS).find((q) => q.name === name || (q.servers || []).some((x) => x[0] === name));
+        const known = [...new Set([...(quick?.allow || []), ...(Array.isArray(s.allow) ? s.allow : []), ...LEVELS.flatMap((l) => (Array.isArray(s.tools?.[l]) ? s.tools[l] : []))])];
+        if (!(s.url && known.length)) throw new Error(`${name} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key${s.auth && /oauth|sso/i.test(s.auth) ? '; it also needs a browser sign-in first' : ''}.`);
+        found = known.map((n) => ({ name: n, description: 'From its built-in tool list (the office can\'t ask this server itself; the agents use Claude Code\'s sign-in).' }));
+        builtIn = true;
+      }
+      if (!builtIn) try { toolApps.saveCatalog(root, name, found, s.url || [s.command, ...(s.args || [])].join(' ')); } catch { /* sizes are a nice-to-have */ }
       const now = s.access ? (s.tools || {}) : { viewer: s.allow || [] };
       const chosen = LEVELS.some((l) => now[l] === '*' || (now[l] || []).length);
       const safe = pickReadOnly(found);
       const level = (t) => (chosen ? LEVELS.find((l) => now[l] === '*' || (now[l] || []).includes(t.name)) || 'none' : safe.includes(t.name) ? 'viewer' : 'none');
-      return { ok: true, name, suggested: !chosen, tools: found.map((t) => ({ name: t.name, description: String(t.description || '').slice(0, 200), level: level(t), reads: safe.includes(t.name) })) };
+      return { ok: true, name, suggested: !chosen, builtIn, tools: found.map((t) => ({ name: t.name, description: String(t.description || '').slice(0, 200), level: level(t), reads: safe.includes(t.name) })) };
     },
     // tools: { toolName: 'viewer' | 'editor' | 'lead' | 'none' }, the lowest level that gets the tool
     setServerTools(name, tools, by) {
