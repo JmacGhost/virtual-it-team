@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import { readEnv, updateEnv, addServer, loadConnections, listTools, pickReadOnly } from '../scripts/connect.mjs';
 import { agentAccess, setAccess, toolsForLevel, LEVELS, grants as levelGrants } from '../scripts/access-levels.mjs';
 import * as toolApps from '../scripts/tool-apps.mjs';
+import { createMcpSignin } from './mcp-signin.mjs';
 import { PROVIDERS, providerConfig, parseAgent, listModels, testConnection } from '../scripts/agent-runner.mjs';
 import { PROVIDERS as SSO, FIELD_LABELS, ROLES as SSO_ROLES, secretKey, cleanProvider, cleanRoleMap, hashPassword } from './auth.mjs';
 
@@ -201,6 +202,11 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
   // "Sign in with Claude": runs claude auth login on this computer, which opens the browser at Claude's sign-in page
   // (your company's single sign-on with sso). The office only watches it: the login is stored by Claude Code itself.
   let signIn = { running: false, url: '', error: '', started: 0, child: null };
+  const mcpIn = createMcpSignin({ root });
+  // added servers that sign in through the browser (OAuth): their sign-in is kept by Claude Code
+  const oauthServers = () => Object.fromEntries(Object.entries(readJson(files.extras).servers || {})
+    .filter(([, s]) => s.enabled !== false && s.url && /oauth/i.test(s.auth || ''))
+    .map(([n, s]) => [n, { type: 'http', url: s.url, ...(s.headers && Object.keys(s.headers).length ? { headers: s.headers } : {}) }]));
   const authStatus = () => {
     const r = spawnSync(process.env.CLAUDE_BIN || 'claude', ['auth', 'status'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 10000 });
     if (r.error) return { installed: false, loggedIn: false };
@@ -520,7 +526,15 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (!s) throw new Error(`No MCP server called ${name}`);
       let found;
       try { found = await listTools(s, env(), { cwd: root }); }
-      catch (e) { throw new Error(`${name} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key${s.auth && /oauth|sso/i.test(s.auth) ? '; it also needs a browser sign-in first' : ''}.`); }
+      catch (e) {
+        // a browser sign-in server: the office has no token of its own, so ask Claude Code, which holds the sign-in
+        if (oauthServers()[name]) {
+          const pr = await mcpIn.probe(oauthServers());
+          if (pr.error) throw new Error(`Couldn't ask Claude Code for ${name}'s tools: ${pr.error}`);
+          if (pr.servers[name] !== 'connected' || !pr.tools[name]?.length) throw new Error(`${name} isn't signed in yet. Go to API keys & MCP servers and press Sign in next to it, then come back here.`);
+          found = pr.tools[name].map((t) => ({ name: t, description: '' }));
+        } else throw new Error(`${name} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key${s.auth && /oauth|sso/i.test(s.auth) ? '; it also needs a browser sign-in first' : ''}.`);
+      }
       try { toolApps.saveCatalog(root, name, found, s.url || [s.command, ...(s.args || [])].join(' ')); } catch { /* sizes are a nice-to-have */ }
       const now = s.access ? (s.tools || {}) : { viewer: s.allow || [] };
       const chosen = LEVELS.some((l) => now[l] === '*' || (now[l] || []).length);
@@ -672,6 +686,20 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (s.loggedIn) throw new Error('Claude Code is still signed in. Try again, or run claude auth logout in a terminal.');
       return { ...s, signedOut: true };
     },
+    // browser sign-in for added OAuth servers (Confluence, Notion, Google...), kept by Claude Code like /mcp does
+    async mcpAuth() {
+      const list = oauthServers();
+      if (!Object.keys(list).length) return { servers: {} };
+      const pr = await mcpIn.probe(list);
+      return pr.error ? { servers: {}, error: pr.error } : { servers: Object.fromEntries(Object.keys(list).map((n) => [n, pr.servers[n] || 'unknown'])) };
+    },
+    mcpSignIn(name, by = 'settings') {
+      if (!oauthServers()[name]) throw new Error(`${name} isn't an added server that signs in through the browser`);
+      try { fs.mkdirSync(path.dirname(files.audit), { recursive: true }); fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'mcp', detail: `browser sign-in started for ${name}` }) + '\n'); } catch {}
+      return mcpIn.start(name);
+    },
+    mcpSignInPaste(name, address) { return mcpIn.paste(name, address); },
+    mcpSignInStatus(name) { return mcpIn.status(name); },
     claudeSignInStatus() {
       const s = authStatus();
       if (s.loggedIn && signIn.child) { try { signIn.child.kill(); } catch {} }

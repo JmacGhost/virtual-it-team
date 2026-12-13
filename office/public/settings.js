@@ -382,8 +382,70 @@
     const qGroups = qOrder.map((g) => [g, (S.quick || []).filter((q) => (q.group || 'Other') === g).sort((a, b) => a.vendor.localeCompare(b.vendor))]).filter(([, l]) => l.length);
     $('keyQuick').innerHTML = (S.quick || []).length ? `<div class="panel"><h3>Quick add an MCP server</h3>${qGroups.map(([g, l]) => `<h4 class="qhead">${esc(g)}</h4><div class="qgrid">${l.map(qTile).join('')}</div>`).join('')}
       <div class="body"><p class="note">After adding one, paste its keys below, then choose its tools under Tools. Agents get no tools until you do.</p></div></div>` : '';
+    drawAdded(); loadMcpAuth();
     $('keyGroups').innerHTML = panels.join('') || '<div class="panel"><div class="body"><p class="note">No keys yet. Quick add a server above, or add your own under Tools, and the keys it needs show up here. The AI\'s sign-in is on the AI engine page.</p></div></div>';
   }
+
+  // ── MCP servers you added: each with its status, and Sign in for the ones that sign in through the browser.
+  // Their sign-in is kept by Claude Code (the agents run in it), so the office asks Claude Code for the status.
+  let mcpAuth = null, mcpAuthBusy = false;
+  const quiet = async (action, body = {}) => {
+    const r = await fetch(`/api/settings/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+    if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+  const isOauth = (s) => /oauth/i.test(s.auth || '') && /^https?:/.test(s.where || '');
+  async function loadMcpAuth(force) {
+    if (mcpAuthBusy || (mcpAuth && !force)) return;
+    if (!(S.servers || []).some((s) => !s.builtIn && s.enabled && isOauth(s))) return;
+    mcpAuthBusy = true;
+    try { mcpAuth = await quiet('mcp-auth'); } catch (err) { mcpAuth = { servers: {}, error: err.message }; }
+    mcpAuthBusy = false;
+    drawAdded();
+  }
+  function drawAdded() {
+    const el = $('keyAdded'); if (!el) return;
+    const mine = (S.servers || []).filter((s) => !s.builtIn);
+    if (!mine.length) { el.innerHTML = ''; return; }
+    const status = (s) => {
+      if (!s.enabled) return tag('', 'Switched off');
+      const missing = (s.keys || []).filter((k) => !k.set).map((k) => k.key);
+      if (missing.length) return tag('warn', 'Needs keys') + ` <span class="note">${esc(missing.join(', '))}</span>`;
+      if (!isOauth(s)) return tag('ok', 'Ready');
+      const st = mcpAuth?.servers?.[s.name];
+      if (!mcpAuth) return '<span class="note">Checking sign-in…</span>';
+      if (st === 'connected') return tag('ok', 'Signed in');
+      if (st === 'needs-auth') return tag('warn', 'Needs sign-in');
+      return tag('warn', st ? `Not connected (${esc(st)})` : 'Unknown') + (mcpAuth.error ? ` <span class="note">${esc(mcpAuth.error)}</span>` : '');
+    };
+    const act = (s) => (s.enabled && isOauth(s) ? `<button class="btn${mcpAuth?.servers?.[s.name] === 'connected' ? '' : ' primary'}" data-mcpsignin="${esc(s.name)}">${mcpAuth?.servers?.[s.name] === 'connected' ? 'Sign in again' : 'Sign in'}</button>` : '');
+    el.innerHTML = `<div class="panel"><h3>MCP servers you added<span class="grow"></span><button class="btn" id="mcpAuthRefresh">Check again</button></h3>
+      <div class="wrap"><table><thead><tr><th>Server</th><th>Status</th><th><span class="sr">Sign in</span></th></tr></thead><tbody>${mine.map((s) => `<tr><td><b>${esc(s.vendor)}</b><div class="note">${esc(s.name)}</div></td><td>${status(s)}</td><td>${act(s)}</td></tr>
+        <tr id="mcpsi-${esc(s.name)}" hidden><td colspan="3"><div class="note" data-mcpsimsg></div><div style="display:flex;gap:8px;margin-top:6px"><input type="text" placeholder="If the browser ends on a page that can't be reached, paste that page's address here" data-mcpsipaste style="flex:1"><button class="btn" data-mcpsisend="${esc(s.name)}">Send</button></div></td></tr>`).join('')}</tbody></table></div>
+      <div class="body"><p class="note">Servers that sign in through the browser (Confluence, Notion, Google…) keep that sign-in in Claude Code on this computer, where the agents run. After signing in, pick each server's tools under Tools.</p></div></div>`;
+  }
+  async function mcpSignInFlow(name) {
+    const row = $(`mcpsi-${name}`); row.hidden = false;
+    const msg = row.querySelector('[data-mcpsimsg]');
+    const show = (st) => { msg.innerHTML = `${esc(st.detail || '')}${st.url ? ` <a href="${esc(st.url)}" target="_blank" rel="noopener">Open the sign-in page</a>` : ''}`; };
+    try {
+      let st = await quiet('mcp-signin', { name }); show(st);
+      const t0 = Date.now();
+      while (!['done', 'failed', 'idle'].includes(st.state) && Date.now() - t0 < 10 * 60e3) {
+        await new Promise((r) => setTimeout(r, 2000));
+        st = await quiet('mcp-signin-status', { name }); show(st);
+      }
+      if (st.state === 'done') { toast(`${name}: signed in.`); row.hidden = true; await loadMcpAuth(true); }
+      else if (st.state === 'failed') toast(`${name}: ${st.detail}`, true);
+    } catch (err) { msg.textContent = err.message; }
+  }
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-mcpsignin]'); if (b) { b.disabled = true; await mcpSignInFlow(b.dataset.mcpsignin); b.disabled = false; return; }
+    const snd = e.target.closest('[data-mcpsisend]');
+    if (snd) { const row = snd.closest('tr'); const input = row.querySelector('[data-mcpsipaste]'); try { await quiet('mcp-signin-paste', { name: snd.dataset.mcpsisend, address: input.value }); input.value = ''; } catch (err) { toast(err.message, true); } return; }
+    if (e.target.id === 'mcpAuthRefresh') { mcpAuth = null; drawAdded(); loadMcpAuth(true); }
+  });
 
   // ── Sign-in: provider cards (like an identity provider page), one editor at a time, and groups → roles
   const ROLE_NAME = { 'senior-it': 'Senior IT: office and Settings', it: 'IT: the office', user: 'User: Ask IT portal', none: 'No access' };
