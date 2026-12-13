@@ -10,7 +10,7 @@ export async function decideChange(sd, id, { by, reject = null }) {
   const updated = await sd.updateTicket(id, reject
     ? { approval_needed: false, status: 'closed', meta: { change: { ...(t.meta?.change || {}), decision: 'rejected', decided_by: by, decided_at: at, reason: reject } } }
     : { approval_needed: false, status: 'in_progress', meta: { change: { ...(t.meta?.change || {}), decision: 'approved', decided_by: by, decided_at: at } } });
-  await sd.addComment(id, { body: reject ? `Rejected by ${by}: ${reject}` : `Approved by ${by}. Go ahead with the change as described, then resolve this ticket.`, visibility: 'internal', author: by });
+  await sd.addComment(id, { body: reject ? `Rejected by ${by}: ${reject}` : `Approved by ${by}. Go ahead with the change as described, then resolve this ticket with what you did and how you checked it (or close it if it turned out not to be needed).`, visibility: 'internal', author: by });
   const from = t.meta?.change?.related_ticket;
   if (from) await Promise.resolve().then(() => sd.addComment(from, { body: `Change request ${id} ${reject ? `was rejected by ${by}: ${reject}` : `was approved by ${by}`}.`, visibility: 'internal', author: by })).catch(() => {});
   return updated;

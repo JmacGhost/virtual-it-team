@@ -20,14 +20,14 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
    service desk, and the agents can also look up requests, alerts and on-call in Jira Service Management. It uses Atlassian's own
    MCP server and passes on only a safe list of tools: agents can't approve requests there.
    1. Atlassian Administration > Rovo > Rovo MCP server > Authentication: allow API tokens.
-   2. id.atlassian.com > Security > API tokens > **Create API token with scopes**, app **Rovo MCP**: `read:jsm:agent-interface`,
+   2. id.atlassian.com > Security > API tokens > **Create API token with scopes**, app **Atlassian MCP** (not Legacy; formerly Rovo MCP): `read:jsm:agent-interface`,
       `read:jira:agent-interface`, `search:jira:agent-interface`. Add `write:jsm:agent-interface` and `write:jira:agent-interface`
       only if agents may change requests.
    3. Put `ATLASSIAN_SITE`, `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN` in Settings > Keys and switch on **jsm** in Settings > Tools.
    **Copy tickets to Jira:** switch on **Copy new tickets to Jira Service Management** in Settings > Guard rails (the token then needs
    the two write scopes). Every new ticket is also created in Jira, the conversation is added with the name of whoever wrote each message, and the status follows.
    Jira needs a resolution called **Done** (Jira admin settings > Work items > Resolutions), or finished requests stay in its open lists.
-   Change requests, project steps, joiner/leaver work and the agents' internal notes
+   Change requests are copied too (approval still happens here, not in Jira). Project steps, joiner/leaver work and the agents' internal notes
    aren't copied.
    **Work on requests from Jira:** switch on **Work on new requests raised in Jira** in the same place. A new request becomes a ticket
    here and goes to triage. The team's public replies are sent to the person in Jira, under the name of the account that made the token, and what they

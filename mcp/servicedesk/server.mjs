@@ -132,8 +132,10 @@ server.registerTool(
       if (open.length) throw new Error(`${id} still has handoffs open: ${open.map((c) => `${c.id} (${c.assignee}: ${c.summary})`).join('; ')}. It closes when they are done.`);
     }
     // a change request is approved and closed by a senior IT person (npm run approve-change, or in the service desk), never by an agent
-    if (cur?.type === 'change' && (patch.approval_needed === false || ['resolved', 'closed'].includes(patch.status) || (patch.assignee && patch.assignee !== cur.assignee)))
-      throw new Error(`${id} is a change request waiting for senior IT. Only they can approve, reassign or close it. Leave it as it is and wait for their decision.`);
+    // once senior IT approved it, the agent who carries it out resolves it (or closes it if it turned out not to be needed)
+    const approved = cur?.meta?.change?.decision === 'approved';
+    if (cur?.type === 'change' && (patch.approval_needed === false || (['resolved', 'closed'].includes(patch.status) && !approved) || (patch.assignee && patch.assignee !== cur.assignee)))
+      throw new Error(`${id} is a change request waiting for senior IT. Only they can approve, reassign or close it before it is approved. Leave it as it is and wait for their decision.`);
     const t = await sd.updateTicket(id, patch);
     notifyOffice({ type: 'ticket', action: 'updated', ticket: t });
     return t;

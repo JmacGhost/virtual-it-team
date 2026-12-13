@@ -31,15 +31,17 @@ own MCP connections. **Help Desk first**, for end users, **Microsoft 365 first**
 ```bash
 cd virtual-it-team
 ./setup.sh        # installs packages, agents, skills, MCP servers, demo data, runs the tests
-npm run office    # open http://127.0.0.1:4317
+npm start         # starts the office and the team together; open http://127.0.0.1:4317
 ```
-In a second terminal, in the same folder:
-```bash
-set -a; . ./.env; set +a; claude
-```
-Approve the project MCP servers when asked. Everything runs in simulation until you add your
-connections to `.env` (see `SETUP-CONNECTIONS.md`). Easiest: `npm run connect` asks for each role's keys; the list of what each
-role connects to is in `CONNECTIONS-BY-ROLE.md`.
+The first time you open the office, the **setup wizard** (`/setup`) walks you through it, one step at a time:
+the AI engine, your company and who approves changes, then Microsoft Entra, Jira and Slack (each optional,
+each with a **Test** button). It ends with a restart, and you're live. Open it again any time from Settings.
+
+`npm start` reads `.env` and keeps both parts running: the Restart button in Settings restarts them with your
+new keys, and Ctrl+C stops everything. Everything runs in simulation until you add your connections
+(`SETUP-CONNECTIONS.md` has the details; the list of what each role connects to is in `CONNECTIONS-BY-ROLE.md`).
+
+To talk to the team from a terminal instead, in the same folder: `set -a; . ./.env; set +a; claude`
 
 Try: *"sam@contoso.com says Outlook keeps saying Working offline"*.
 

@@ -55,7 +55,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.95;
+renderer.toneMappingExposure = 1.02;
 host.appendChild(renderer.domElement);
 const labels = new CSS2DRenderer();
 labels.setSize(innerWidth, innerHeight);
@@ -65,11 +65,29 @@ host.appendChild(labels.domElement);
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-const DAY = { bg: new THREE.Color('#9fc4e6'), fog: new THREE.Color('#9fc4e6'), sun: 2.6, hemi: 0.55, env: 0.3, lamps: 0 };
-const NIGHT = { bg: new THREE.Color('#0d1626'), fog: new THREE.Color('#0d1626'), sun: 0.25, hemi: 0.25, env: 0.18, lamps: 7 };
+const DAY = { bg: new THREE.Color('#cfe4f5'), fog: new THREE.Color('#cfe4f5'), top: new THREE.Color('#3f8fe0'), sun: 2.9, hemi: 0.5, fill: 0.55, env: 0.42, lamps: 0 };
+const NIGHT = { bg: new THREE.Color('#16233d'), fog: new THREE.Color('#16233d'), top: new THREE.Color('#040816'), sun: 0.25, hemi: 0.25, fill: 0.12, env: 0.18, lamps: 7 };
 scene.background = DAY.bg.clone();
-scene.fog = new THREE.Fog(DAY.fog.clone(), 90, 200);
+scene.fog = new THREE.Fog(DAY.fog.clone(), 70, 175);
 scene.environmentIntensity = DAY.env;
+// a sky that fades from deep blue overhead to a pale horizon (the horizon colour is the fog colour, so the ground melts into it)
+const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { top: { value: DAY.top.clone() }, bottom: { value: DAY.bg.clone() } },
+  vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 p; void main() { float h = clamp(normalize(p).y * 1.7, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.65)), 1.0);\n#include <colorspace_fragment>\n}',
+}));
+sky.renderOrder = -1;
+scene.add(sky);
+// painted textures, so big surfaces aren't one flat colour
+function paint(size, draw) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+const speckle = (g, n, size, colors, r0, r1, alpha) => { for (let i = 0; i < n; i++) { g.globalAlpha = alpha * (0.4 + Math.random() * 0.6); g.fillStyle = colors[i % colors.length]; g.beginPath(); g.arc(Math.random() * size, Math.random() * size, r0 + Math.random() * (r1 - r0), 0, 7); g.fill(); } g.globalAlpha = 1; };
 
 const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 200);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -81,11 +99,16 @@ controls.autoRotateSpeed = 0.6;
 
 const hemi = new THREE.HemisphereLight('#ffffff', '#c9b79c', DAY.hemi);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff4e0', DAY.sun);
+// a cool fill from the far side, so shaded faces aren't flat grey
+const fill = new THREE.DirectionalLight('#bcd7ff', DAY.fill);
+fill.position.set(16, 12, -14);
+scene.add(fill);
+const sun = new THREE.DirectionalLight('#ffe9c4', DAY.sun);
 sun.position.set(-14, 22, 16);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-sun.shadow.bias = -0.0004;
+sun.shadow.bias = -0.0003;
+sun.shadow.radius = 3;
 sun.shadow.normalBias = 0.02;
 Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 46, bottom: -46, near: 1, far: 130 });
 scene.add(sun);
@@ -101,12 +124,27 @@ addEventListener('resize', () => {
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...extra });
 const M = {
   ground: mat('#d9cdb6'),
-  floor: mat('#dcdad5', { roughness: 0.38, metalness: 0.05 }),
+  // polished concrete: fine speckle, faint clouding and a saw-cut joint every tile
+  floor: mat('#ffffff', { roughness: 0.3, metalness: 0.05, map: paint(512, (g, n) => {
+    g.fillStyle = '#dddbd5'; g.fillRect(0, 0, n, n);
+    speckle(g, 60, n, ['#e6e4de', '#d3d1ca'], 30, 90, 0.25);
+    speckle(g, 2600, n, ['#c9c6be', '#ecebe6', '#bdbab2'], 0.5, 1.6, 0.5);
+    g.fillStyle = 'rgba(120,118,110,.55)'; g.fillRect(0, 0, n, 2); g.fillRect(0, 0, 2, n);
+  }) }),
   frame: mat('#6b7380', { roughness: 0.4, metalness: 0.5 }),
   white: mat('#f7f7f5', { roughness: 0.6 }),
   planter: mat('#3a3f48', { roughness: 0.7 }),
   light: new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fff1d6', emissiveIntensity: 0.6 }),
-  grass: mat('#7fb562'),
+  grass: mat('#ffffff', { roughness: 1, map: paint(512, (g, n) => {
+    g.fillStyle = '#6aa653'; g.fillRect(0, 0, n, n);
+    speckle(g, 40, n, ['#70ac58', '#659f50'], 40, 110, 0.16);
+    speckle(g, 6000, n, ['#5c9848', '#7bb562', '#64a04f', '#84bc6a'], 0.5, 1.6, 0.4);
+  }) }),
+  asphalt: mat('#ffffff', { roughness: 0.95, map: paint(256, (g, n) => {
+    g.fillStyle = '#474d57'; g.fillRect(0, 0, n, n);
+    speckle(g, 30, n, ['#515763', '#3f444d'], 15, 50, 0.3);
+    speckle(g, 2500, n, ['#5d636e', '#363a42', '#6b717c'], 0.5, 1.4, 0.6);
+  }) }),
   corridor: mat('#c9c2b4'),
   wood: mat('#d4b08a', { roughness: 0.7 }),
   wall: mat('#f4f1ea'),
@@ -228,7 +266,9 @@ function layout(departments, agentList) {
 async function buildBuilding(width) {
   const W = width + 2 * SIDE, D = Z_FRONT - Z_BACK, ZC = (Z_FRONT + Z_BACK) / 2, H = 2.7;
   // grounds
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(90, 64), M.grass);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(170, 64), M.grass);
+  M.grass.map.repeat.set(34, 34);
+  M.floor.map.repeat.set(W / 2.4, D / 2.4);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   ground.receiveShadow = true;
@@ -1232,9 +1272,19 @@ function renderPanels() {
   const a = STATE.agents.find((x) => x.id === selected);
   if (a) $('#detail').innerHTML = `<b>${esc(a.emoji)} ${esc(a.name)}</b><p>${esc(a.role)}</p><p>Status: <b style="color:${STATUS_COLOR[a.status]}">${esc(a.status)}</b></p>
     <div class="muted">Recent activity</div><ul>${a.activity.slice().reverse().map((x) => `<li>${hhmm(x.at)} ${esc(x.text)}</li>`).join('') || '<li>Nothing yet.</li>'}</ul>`;
+  aiTotal(STATE.tickets);
   if ($('#board').open) renderBoard();
 }
 const COLS = [['To do', ['new', 'triaged']], ['In progress', ['in_progress', 'waiting_on_user', 'escalated']], ['Done', ['resolved', 'closed']]];
+// AI tokens and cost used on tickets (all agent runs), per ticket and in total at the top of the page
+const kTok = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n);
+const aiUse = (t) => t.ai_usage ? `<div class="meta" title="${t.ai_usage.runs} AI run(s): ${t.ai_usage.input + t.ai_usage.output} new in/out, ${t.ai_usage.cache_read + t.ai_usage.cache_write} cached">AI used: ${kTok(t.ai_usage.tokens)} tokens · $${t.ai_usage.cost_usd.toFixed(2)} · ${t.ai_usage.runs} run${t.ai_usage.runs === 1 ? '' : 's'}</div>` : '';
+function aiTotal(tickets) {
+  const el = document.getElementById('ai-total'); if (!el) return;
+  const u = (tickets || []).map((t) => t.ai_usage).filter(Boolean), tok = u.reduce((n, x) => n + x.tokens, 0), usd = u.reduce((n, x) => n + x.cost_usd, 0);
+  el.textContent = u.length ? `🪙 ${kTok(tok)} tokens · $${usd.toFixed(2)}` : '🪙 0 tokens';
+  el.title = `AI used on ${u.length} ticket(s) so far, ${u.reduce((n, x) => n + x.runs, 0)} agent run(s). Cost is Claude's estimate at API prices.`;
+}
 function steps(t) {
   const subs = STATE.tickets.filter((x) => x.parent === t.id).sort((a, b) => a.step - b.step);
   if (!subs.length) return '';
@@ -1254,7 +1304,7 @@ function renderBoard() {
     const ts = main.filter((t) => sts.includes(t.status) && (showCleared || !isCleared(t)));
     return `<div class="col"><h4>${title} ${ts.length}</h4>${ts.map((t) => `<div class="card ${esc(t.priority)}"><b>${esc(t.id)}</b> ${esc(t.summary)}
       <div class="meta">${esc(t.priority)} · ${esc(t.category)} · ${esc(t.status.replace(/_/g, ' '))} · ${esc(t.assignee)}</div>
-      ${steps(t)}${t.approval_needed ? '<div class="flag">⚠ Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
+      ${steps(t)}${aiUse(t)}${t.approval_needed ? '<div class="flag">⚠ Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
   }).join('');
 }
 
@@ -1436,6 +1486,167 @@ function onState(s) {
   renderPanels();
 }
 
+// ---------- extra spaces: fill the empty ends of the back rows, and the grounds outside ----------
+const blinkers = []; // server-rack lights
+const clouds = [];
+async function buildExtras(width) {
+  const V = (x, z) => new THREE.Vector3(x, 0.06, z);
+  const themes = [techBar, serverRoom, library, phoneBooths];
+  let k = 0;
+  for (const row of [1, 0]) {
+    const list = [...rooms.values()].filter((r) => r.row === row);
+    const lo = Math.min(...list.map((r) => r.x - r.w / 2)), hi = Math.max(...list.map((r) => r.x + r.w / 2)), z = list[0].z;
+    for (const [a, b] of [[-width / 2, lo - GAP], [hi + GAP, width / 2]]) {
+      const w = b - a;
+      if (w < 4.6 || k >= themes.length) continue;
+      const theme = themes[k++];
+      const r = { id: `extra-${k}`, row, x: (a + b) / 2, z, w, d: ROOM_D, ...theme.zone };
+      rooms.set(r.id, r);
+      await buildRoom(r);
+      await theme(r, V);
+    }
+  }
+  // along the glass on each side lane: bookshelves and reading lamps on the left, lockers and vending machines on the right
+  const xw = width / 2 + SIDE - 0.35;
+  for (let z = ZB + 1.5, i = 0; z < Z_FRONT - 3; z += 2.6, i++) {
+    await place(['bookcaseOpen', 'pottedPlant', 'bookcaseClosedWide', 'lampRoundFloor'][i % 4], -xw, z, -Math.PI / 2);
+    if (i % 3 === 2) { await place('pottedPlant', xw, z, 0); continue; }
+    const g = new THREE.Group(); g.position.set(xw - 0.05, 0, z); scene.add(g);
+    if (i % 3 === 0) { // lockers
+      for (let j = 0; j < 4; j++) { box(0.45, 1.9, 0.48, mat(['#2563eb', '#0ea5e9', '#2563eb', '#0ea5e9'][j]), 0, 1.0, -0.72 + j * 0.48, g); box(0.02, 0.18, 0.04, M.frame, -0.24, 1.15, -0.72 + j * 0.48, g); }
+    } else { // vending machine with a lit front
+      box(0.7, 1.95, 0.95, mat('#b91c1c', { roughness: 0.4 }), 0, 1.03, 0, g);
+      const front = box(0.02, 1.2, 0.6, glow('#fde68a', 0.9), -0.36, 1.25, -0.1, g); front.castShadow = false;
+    }
+  }
+  await buildGrounds(width);
+  setInterval(() => { for (const b of blinkers) b.material.emissiveIntensity = Math.random() < 0.3 ? 0.2 : 2.2; }, 450);
+}
+// the side of a zone that faces the walkway, and the back wall (+1 or -1 along z)
+const inward = (r) => (r.row === 0 ? 1 : -1);
+
+// IT Tech Bar: the walk-up help counter, with laptops on the bench and a queue screen
+async function techBar(r, V) {
+  const f = inward(r), zBack = r.z - f * (r.d / 2), zc = zBack + f * 1.6, cw = Math.min(r.w - 2, 5.5);
+  box(cw, 0.95, 0.7, mat('#0f172a', { roughness: 0.5 }), r.x, 0.53, zc);
+  box(cw + 0.1, 0.06, 0.8, mat('#f8fafc', { roughness: 0.25 }), r.x, 1.03, zc);
+  box(cw - 0.2, 0.02, 0.03, glow('#38bdf8', 2.5), r.x, 0.09, zc + f * 0.33);
+  for (let i = 0; i < 3; i++) { const lp = await place('laptop', r.x - cw / 2 + 0.8 + i * ((cw - 1.6) / 2), zc, f > 0 ? 0 : Math.PI); lp.position.y = 1.06; }
+  for (const dx of [-1.2, 0, 1.2]) await place('stoolBar', r.x + dx, zc + f * 0.75);
+  // shelves of spare kit behind the counter, and a queue screen
+  for (const dx of [-1.4, 1.4]) await place('bookcaseOpenLow', r.x + dx, zBack + f * 0.45, f > 0 ? 0 : Math.PI);
+  const scr = box(1.6, 0.9, 0.06, mat('#0b1220'), r.x, 1.9, zBack + f * 0.12); const inner = box(1.5, 0.8, 0.02, glow('#1d4ed8', 1.2), r.x, 1.9, zBack + f * 0.16); inner.castShadow = scr.castShadow = false;
+  for (let i = 0; i < 3; i++) await place('cardboardBoxClosed', r.x + r.w / 2 - 0.7, zBack + f * (0.6 + i * 0.55), 0, 1.6);
+  await place('pottedPlant', r.x - r.w / 2 + 0.5, zBack + f * (r.d - 0.6));
+  neonLight('#7dd3fc', r.x, 2.1, zc, 4);
+  hotspots.push(
+    { pos: V(r.x - 0.6, zc + f * 1.3), look: V(r.x - 0.6, zc), anim: 'interact-right', say: '💻 Picking up a laptop at the Tech Bar' },
+    { pos: V(r.x + 0.9, zc + f * 1.3), look: V(r.x + 0.9, zc), anim: 'idle', say: '🔌 Swapping a charger' },
+  );
+}
+// Server room: glass box with racks of blinking lights and a cooling unit
+async function serverRoom(r, V) {
+  const f = inward(r), zBack = r.z - f * (r.d / 2);
+  const dark = mat('#111827', { roughness: 0.35, metalness: 0.6 }), cols = ['#22c55e', '#38bdf8', '#f59e0b', '#22c55e'];
+  const n = Math.max(2, Math.min(5, Math.floor((r.w - 1.6) / 1.0)));
+  for (const rowZ of [zBack + f * 1.3, zBack + f * 3.1]) {
+    for (let i = 0; i < n; i++) {
+      const x = r.x - ((n - 1) * 1.0) / 2 + i * 1.0;
+      box(0.8, 2.0, 0.9, dark, x, 1.06, rowZ);
+      for (let j = 0; j < 7; j++) {
+        const led = box(0.05, 0.03, 0.01, glow(cols[(i + j) % cols.length], 2.2), x - 0.25 + (j % 3) * 0.12, 0.4 + j * 0.24, rowZ + f * 0.46);
+        led.castShadow = false; blinkers.push(led);
+      }
+    }
+  }
+  box(0.9, 1.8, 0.7, mat('#cbd5e1', { roughness: 0.4 }), r.x + r.w / 2 - 0.7, 0.96, zBack + f * 0.6); // cooling unit
+  const floorTiles = box(r.w - 0.2, 0.012, r.d - 0.4, mat('#9ca3af', { roughness: 0.6 }), r.x, 0.075, r.z); floorTiles.castShadow = false;
+  neonLight('#60a5fa', r.x, 2.2, r.z, 5);
+  hotspots.push({ pos: V(r.x - 0.8, zBack + f * 2.2), look: V(r.x - 0.8, zBack + f * 1.3), anim: 'interact-right', say: '🖥️ Checking the servers' });
+}
+// Quiet library: bookcases, reading chairs and lamps
+async function library(r, V) {
+  const f = inward(r), zBack = r.z - f * (r.d / 2), n = Math.floor((r.w - 1) / 1.6);
+  for (let i = 0; i < n; i++) await place(i % 2 ? 'bookcaseOpen' : 'bookcaseClosedWide', r.x - ((n - 1) * 1.6) / 2 + i * 1.6, zBack + f * 0.4, f > 0 ? 0 : Math.PI);
+  await place('rugRounded', r.x, r.z + f * 0.6, 0, 2.6);
+  for (const dx of [-1.2, 1.2]) await place('loungeDesignChair', r.x + dx, r.z + f * 0.6, dx < 0 ? Math.PI / 2 : -Math.PI / 2);
+  await place('tableCoffee', r.x, r.z + f * 0.6);
+  for (const dx of [-1.9, 1.9]) await place('lampRoundFloor', r.x + dx, r.z - f * 0.3);
+  const bk = await place('books', r.x, r.z + f * 0.6); bk.position.y = 0.45;
+  hotspots.push({ pos: V(r.x - 1.2, r.z + f * 0.6), look: V(r.x, r.z + f * 0.6), anim: 'idle', say: '📚 Reading up in the library' });
+}
+// Phone booths: small glass pods for calls
+async function phoneBooths(r, V) {
+  const f = inward(r), zBack = r.z - f * (r.d / 2), n = Math.max(1, Math.min(4, Math.floor((r.w - 0.6) / 1.9)));
+  for (let i = 0; i < n; i++) {
+    const x = r.x - ((n - 1) * 1.9) / 2 + i * 1.9, z = zBack + f * 1.2;
+    box(1.6, 2.2, 0.05, mat('#334155'), x, 1.16, zBack + f * 0.3);
+    for (const sx of [-0.8, 0.8]) box(0.04, 2.2, 1.8, M.glass, x + sx, 1.16, z);
+    box(1.6, 0.06, 1.8, mat('#1e293b'), x, 2.29, z);
+    await place('chairCushion', x, z, f > 0 ? 0 : Math.PI);
+    pendant(x, z, '#fef9c3', 2.05);
+  }
+}
+// outside: a car park, trees and benches, so the grounds aren't bare
+async function buildGrounds(width) {
+  const W = width + 2 * SIDE, zf = Z_FRONT;
+  M.asphalt.map.repeat.set(10, 3);
+  const asphalt = box(W / 2 - 3, 0.02, 9, M.asphalt, -(W / 4 + 1.5), 0.015, zf + 6); asphalt.castShadow = false;
+  // the street out front: road, centre line, pavement and street lamps that come on at night
+  const RZ = zf + 14, RL = W + 60;
+  const road = box(RL, 0.02, 5.4, M.asphalt, 0, 0.012, RZ); road.castShadow = false;
+  for (const dz of [-3.0, 3.0]) { const kerb = box(RL, 0.07, 0.6, mat('#d6d3cb', { roughness: 0.9 }), 0, 0.035, RZ + dz); kerb.castShadow = false; }
+  for (let x = -RL / 2 + 1; x < RL / 2; x += 3.2) { const dash = box(1.5, 0.006, 0.12, mat('#f8fafc'), x, 0.026, RZ); dash.castShadow = false; }
+  for (const lx of [-W / 2 + 2, -W / 6, W / 6, W / 2 - 2]) {
+    const dark = mat('#1f2937', { roughness: 0.5, metalness: 0.5 });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.4, 10), dark); pole.position.set(lx, 1.7, RZ - 3.2); pole.castShadow = true; scene.add(pole);
+    box(0.06, 0.06, 1.0, dark, lx, 3.4, RZ - 2.75);
+    box(0.3, 0.06, 0.5, glow('#ffe2b0', 1.4), lx, 3.36, RZ - 2.3);
+    const l = new THREE.PointLight('#ffd9a0', 0, 16, 1.5); l.position.set(lx, 3.2, RZ - 2.3); scene.add(l); lamps.push(l);
+  }
+  // a few clouds drifting over
+  const cloudMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true, fog: false });
+  for (let i = 0; i < 9; i++) {
+    const c = new THREE.Group();
+    for (let j = 0; j < 5; j++) { const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(1.6 + Math.random() * 1.6, 1), cloudMat); puff.position.set((j - 2) * 2.1 + Math.random(), Math.random() * 0.8, Math.random() * 2 - 1); puff.scale.y = 0.55; c.add(puff); }
+    c.position.set(-80 + i * 20 + Math.random() * 8, 26 + Math.random() * 10, -60 + ((i * 37) % 100)); c.userData.speed = 0.5 + Math.random() * 0.6;
+    scene.add(c); clouds.push(c);
+  }
+  const bays = Math.floor((W / 2 - 4) / 2.6), carCols = ['#ef4444', '#3b82f6', '#f8fafc', '#111827', '#facc15', '#10b981'];
+  for (let i = 0; i < bays; i++) {
+    const x = -W / 2 + 1.6 + i * 2.6;
+    for (const zr of [zf + 3.6, zf + 8.4]) {
+      const line = box(0.08, 0.01, 2.6, mat('#f8fafc'), x - 1.3, 0.03, zr); line.castShadow = false;
+      if ((i * 7 + Math.round(zr)) % 3 === 0) continue; // some bays are free
+      const c = mat(carCols[(i + Math.round(zr)) % carCols.length], { roughness: 0.35, metalness: 0.4 });
+      box(1.5, 0.55, 2.4, c, x, 0.4, zr); box(1.3, 0.45, 1.3, c, x, 0.88, zr - 0.1);
+      box(1.25, 0.38, 1.32, mat('#93c5fd', { roughness: 0.1, metalness: 0.2 }), x, 0.88, zr - 0.1);
+      for (const [wx, wz] of [[-0.75, -0.8], [0.75, -0.8], [-0.75, 0.8], [0.75, 0.8]]) {
+        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.18, 14), mat('#111827')); wh.rotation.z = Math.PI / 2; wh.position.set(x + wx, 0.25, zr + wz); scene.add(wh);
+      }
+    }
+  }
+  // a little park on the other side: trees, benches, a path
+  const tree = (x, z, h = 1) => {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.1 * h, 8), mat('#7c4a2d')); trunk.position.set(x, 0.55 * h, z); trunk.castShadow = true; scene.add(trunk);
+    const leaf = mat(['#4d9e48', '#3f8f3a', '#5fae52'][Math.abs(Math.round(x * 3 + z)) % 3], { flatShading: true });
+    for (const [dx, dy, dz, r] of [[0, 1.55, 0, 0.9], [0.45, 2.05, 0.2, 0.6], [-0.4, 1.95, -0.25, 0.55], [0.05, 2.5, -0.05, 0.5]]) {
+      const top = new THREE.Mesh(new THREE.IcosahedronGeometry(r * h, 1), leaf); top.position.set(x + dx * h, dy * h, z + dz * h); top.castShadow = true; scene.add(top);
+    }
+  };
+  const bench = (x, z, rot) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+    box(1.6, 0.06, 0.45, M.wood, 0, 0.45, 0, g); box(1.6, 0.4, 0.06, M.wood, 0, 0.7, -0.2, g);
+    for (const sx of [-0.7, 0.7]) box(0.06, 0.45, 0.4, mat('#334155'), sx, 0.22, 0, g);
+  };
+  for (let i = 0; i < 4; i++) { tree(4 + i * (W / 2 - 6) / 3, zf + 4.2, 1.1); tree(5.5 + i * (W / 2 - 6) / 3, zf + 9.5, 0.9); }
+  for (let i = 0; i < 3; i++) bench(5 + i * (W / 2 - 6) / 2.5, zf + 7, 0);
+  const walk = box(W / 2 - 4, 0.025, 1.4, mat('#e7e0d0', { roughness: 0.9 }), W / 4 + 1, 0.02, zf + 7.8); walk.castShadow = false;
+  // trees round the back and sides
+  for (let i = 0; i <= 10; i++) { tree(-W / 2 - 4 + i * (W + 8) / 10, Z_BACK - 4, 1.2 + (i % 3) * 0.15); }
+  for (const sx of [-1, 1]) for (let i = 0; i < 5; i++) tree(sx * (W / 2 + 4.5), Z_BACK + i * (zf - Z_BACK) / 4, 1 + (i % 2) * 0.2);
+}
+
 async function build(s) {
   const width = layout(s.departments, s.agents);
   await buildBuilding(width);
@@ -1446,6 +1657,7 @@ async function build(s) {
   await buildTeamFloor(rooms.get('team'));
   await buildHall(rooms.get('hall'));
   await buildSideDepts();
+  await buildExtras(width);
   let i = 0;
   for (const v of agents.values()) await makeCharacter(v, i++);
   spawnStarters(true); // the new starters are already in the lounge when the page opens
@@ -1496,6 +1708,11 @@ function tick() {
   scene.fog.color.lerp(T.fog, 0.05);
   sun.intensity += (T.sun - sun.intensity) * 0.05;
   hemi.intensity += (T.hemi - hemi.intensity) * 0.05;
+  fill.intensity += (T.fill - fill.intensity) * 0.05;
+  sky.material.uniforms.top.value.lerp(T.top, 0.05);
+  sky.material.uniforms.bottom.value.copy(scene.background);
+  sky.position.copy(camera.position);
+  for (const c of clouds) { c.position.x += c.userData.speed * dt; if (c.position.x > 110) c.position.x = -110; }
   scene.environmentIntensity += (T.env - scene.environmentIntensity) * 0.05;
   for (const l of lamps) { const want = l.userData.neon ? Math.max(T.lamps, 2.5) : T.lamps; l.intensity += (want - l.intensity) * 0.05; }
   if (tween) {
@@ -1690,3 +1907,7 @@ connect();
     setInterval(loadFlow, 3000);
   }
 }
+techBar.zone = { name: 'IT Tech Bar', color: '#38bdf8' };
+serverRoom.zone = { name: 'Server Room', color: '#6366f1', enclosed: true };
+library.zone = { name: 'Library', color: '#a16207' };
+phoneBooths.zone = { name: 'Phone Booths', color: '#64748b' };

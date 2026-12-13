@@ -248,17 +248,17 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
   <aside class="side">
     <div class="brand"><span class="logo" aria-hidden="true">VIT</span>Virtual IT Team</div>
     <nav class="rail" role="tablist" aria-label="Settings, in setup order">
-      <button role="tab" data-tab="setup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg><span class="lbl">Setup</span><span class="count bad" id="meta-setup"></span></button>
-      <button role="tab" data-tab="ai"><span class="num" id="step-ai" aria-hidden="true">1</span><span class="lbl">AI engine</span><span class="count bad" id="meta-ai"></span></button>
-      <button role="tab" data-tab="keys"><span class="num" id="step-keys" aria-hidden="true">2</span><span class="lbl">API keys &amp; MCP servers</span><span class="count bad" id="meta-keys"></span></button>
-      <button role="tab" data-tab="guards"><span class="num" id="step-guards" aria-hidden="true">3</span><span class="lbl">Guard rails</span></button>
-      <button role="tab" data-tab="mcp"><span class="num" id="step-mcp" aria-hidden="true">4</span><span class="lbl">Tools</span><span class="count bad" id="meta-mcp"></span></button>
-      <button role="tab" data-tab="access"><span class="num" id="step-access" aria-hidden="true">5</span><span class="lbl">Access</span></button>
-      <button role="tab" data-tab="chat"><span class="num" id="step-chat" aria-hidden="true">6</span><span class="lbl">Chat</span></button>
-      <button role="tab" data-tab="roles"><span class="num" id="step-roles" aria-hidden="true">7</span><span class="lbl">Roles</span><span class="count" id="meta-roles"></span></button>
-      <button role="tab" data-tab="rules"><span class="num" id="step-rules" aria-hidden="true">8</span><span class="lbl">Team rules</span></button>
-      <button role="tab" data-tab="signin"><span class="num" id="step-signin" aria-hidden="true">9</span><span class="lbl">Sign-in</span><span class="count bad" id="meta-signin"></span></button>
-      <button role="tab" data-tab="restart"><span class="num" id="step-restart" aria-hidden="true">10</span><span class="lbl">Restart</span></button>
+      <button role="tab" data-tab="ai"><span class="lbl">AI engine</span><span class="count bad" id="meta-ai"></span></button>
+      <button role="tab" data-tab="keys"><span class="lbl">API keys &amp; MCP servers</span><span class="count bad" id="meta-keys"></span></button>
+      <button role="tab" data-tab="guards"><span class="lbl">Guard rails</span></button>
+      <button role="tab" data-tab="mcp"><span class="lbl">Tools</span><span class="count bad" id="meta-mcp"></span></button>
+      <button role="tab" data-tab="access"><span class="lbl">Access</span></button>
+      <button role="tab" data-tab="chat"><span class="lbl">Chat</span></button>
+      <button role="tab" data-tab="roles"><span class="lbl">Roles</span><span class="count" id="meta-roles"></span></button>
+      <button role="tab" data-tab="rules"><span class="lbl">Team rules</span></button>
+      <button role="tab" data-tab="signin"><span class="lbl">Sign-in</span><span class="count bad" id="meta-signin"></span></button>
+      <button role="tab" data-tab="accounts"><span class="lbl">Accounts</span></button>
+      <button role="tab" data-tab="restart"><span class="lbl">Restart</span></button>
       <button role="tab" data-tab="apps"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span class="lbl">Apps and owners</span><span class="count bad" id="meta-apps"></span></button>
     </nav>
     <div class="foot"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><a href="/">Back to the office</a></div>
@@ -269,6 +269,7 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
       <h1 id="pageTitle">Settings</h1>
       <span class="grow"></span>
       <span class="status" id="teamStatus" role="status">Checking the team…</span>
+      <a class="chip-btn" href="/setup">Setup wizard</a>
       <a class="chip-btn" href="/">Open the office</a>
       <a class="chip-btn" href="/auth/logout">Sign out</a>
     </header>
@@ -280,7 +281,7 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
       <p id="loadMsg">Loading settings…</p>
 
       <section id="setup" role="tabpanel" hidden>
-        <div class="head"><div><h2>Setup</h2><p>Set the team up in this order. Open each step, finish it, then mark it complete here or on its page.</p></div></div>
+        <div class="head"><div><h2>Setup</h2><p>The setup wizard gets the team running: the AI engine, approvals, your IdP, ticketing and chat. Use the pages below to fine-tune anything afterwards.</p></div><a class="btn primary" href="/setup" style="margin-left:auto">Open the setup wizard</a></div>
         <ol id="setupList" class="setuplist"></ol>
       </section>
 
@@ -471,7 +472,7 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
             <label class="f" for="aiProv">Provider</label><select id="aiProv"></select>
             <p class="note" id="aiAbout" style="margin-top:8px"></p>
             <div id="aiFields">
-              <div id="aiClaudeRow"><label class="f" for="aiClaudeMode">How the agents sign in to Claude</label><select id="aiClaudeMode"><option value="token">Claude subscription token (Pro or Max plan)</option><option value="api">Anthropic API key (pay per use)</option></select></div>
+              <div id="aiClaudeRow"><label class="f" for="aiClaudeMode">How the agents sign in to Claude</label><select id="aiClaudeMode"><option value="login">Claude account signed in on this computer</option><option value="token">Claude subscription token (Pro or Max plan)</option><option value="api">Anthropic API key (pay per use)</option></select></div>
               <div id="aiKeyRow"><label class="f" for="aiKey" id="aiKeyLabel">API key</label><input id="aiKey" type="password" autocomplete="off" spellcheck="false" /></div>
               <div id="aiBaseRow"><label class="f" for="aiBase" id="aiBaseLabel">Base address</label><input id="aiBase" placeholder="https://" /></div>
               <div class="grid2" id="aiModelRow">
@@ -523,6 +524,14 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
         <div class="panel"><h3>Other things people can request</h3>
           <div class="wrap"><table class="srv"><thead><tr><th>Name</th><th>Approved by</th><th>Given by the team</th></tr></thead><tbody id="appListed"></tbody></table></div></div>
         <p class="note">This shows access given by the Virtual IT Team. Anyone added by hand in the identity provider isn't listed here.</p>
+      </section>
+
+      <section id="accounts" role="tabpanel" hidden>
+
+        <div class="head"><div><h2>Accounts</h2><p>Create accounts for people to sign in to the office with a user name and password. No IdP needed. Pick their role, then send them the office address, their user name and password. They can change the password and turn on 2FA from their Account page.</p></div></div>
+
+        <div class="panel" id="accountsBox"></div>
+
       </section>
 
       <section id="restart" role="tabpanel" hidden>

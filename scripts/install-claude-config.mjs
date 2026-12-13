@@ -29,7 +29,9 @@ if (custom.length) for (const a of ['help-desk-triage', 'help-desk-lead']) {
 const envFile = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : '';
 const provider = (process.env.VIT_IDENTITY_PROVIDER || (envFile.match(/^VIT_IDENTITY_PROVIDER=(.*)$/m) || [])[1] || 'microsoft').replace(/"/g, '').trim().toLowerCase();
 const mcp = JSON.parse(fs.readFileSync('claude-config/mcp.json', 'utf8'));
-if (provider === 'okta') delete mcp.mcpServers.ms365;
+// VIT_MS365_SERVER=off drops the big Microsoft 365 server (AZURE_* keys) when you use the Entra groups server (MS_* keys) instead
+const ms365Off = /^(off|false|no)$/i.test((process.env.VIT_MS365_SERVER || (envFile.match(/^VIT_MS365_SERVER=(.*)$/m) || [])[1] || '').replace(/"/g, '').trim());
+if (provider === 'okta' || ms365Off) delete mcp.mcpServers.ms365;
 
 // A pre-registered OAuth client (e.g. Google's MCP servers): the client ID goes in .mcp.json; the secret
 // can't, so it's stored in the keychain by adding the server once more at local scope with --client-secret.

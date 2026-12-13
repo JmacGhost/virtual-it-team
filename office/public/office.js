@@ -29,6 +29,7 @@ function render() {
       return `<li><time>${hhmm(f.at)}</time><b>${esc(a ? a.emoji + ' ' + a.name : f.agent || '')}</b> ${esc(f.text)}</li>`;
     }).join('');
   renderDetail();
+  aiTotal(S.tickets);
   if ($('#board').open) renderBoard();
 }
 function renderDetail() {
@@ -42,6 +43,15 @@ const COLS = [
   ['In progress', ['in_progress', 'waiting_on_user', 'escalated']],
   ['Done', ['resolved', 'closed']],
 ];
+// AI tokens and cost used on tickets (all agent runs), per ticket and in total at the top of the page
+const kTok = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n);
+const aiUse = (t) => t.ai_usage ? `<div class="meta" title="${t.ai_usage.runs} AI run(s): ${t.ai_usage.input + t.ai_usage.output} new in/out, ${t.ai_usage.cache_read + t.ai_usage.cache_write} cached">AI used: ${kTok(t.ai_usage.tokens)} tokens · $${t.ai_usage.cost_usd.toFixed(2)} · ${t.ai_usage.runs} run${t.ai_usage.runs === 1 ? '' : 's'}</div>` : '';
+function aiTotal(tickets) {
+  const el = document.getElementById('ai-total'); if (!el) return;
+  const u = (tickets || []).map((t) => t.ai_usage).filter(Boolean), tok = u.reduce((n, x) => n + x.tokens, 0), usd = u.reduce((n, x) => n + x.cost_usd, 0);
+  el.textContent = u.length ? `🪙 ${kTok(tok)} tokens · $${usd.toFixed(2)}` : '🪙 0 tokens';
+  el.title = `AI used on ${u.length} ticket(s) so far, ${u.reduce((n, x) => n + x.runs, 0)} agent run(s). Cost is Claude's estimate at API prices.`;
+}
 function steps(t) {
   const subs = S.tickets.filter((x) => x.parent === t.id).sort((a, b) => a.step - b.step);
   if (!subs.length) return '';
@@ -61,7 +71,7 @@ function renderBoard() {
     const ts = main.filter((t) => sts.includes(t.status) && (showCleared || !isCleared(t)));
     return `<div class="col"><h4>${title} ${ts.length}</h4>${ts.map((t) => `<div class="card ${esc(t.priority)}"><b>${esc(t.id)}</b> ${esc(t.summary)}
       <div class="meta">${esc(t.priority)} · ${esc(t.category)} · ${esc(t.status.replace(/_/g, ' '))} · ${esc(t.assignee)}</div>
-      ${steps(t)}${t.approval_needed ? '<div class="flag">⚠ Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
+      ${steps(t)}${aiUse(t)}${t.approval_needed ? '<div class="flag">⚠ Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
   }).join('');
 }
 document.addEventListener('click', (e) => {

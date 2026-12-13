@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
 import { createSettings, settingsAllowed, whoFrom } from './settings.mjs';
 import { createAuth, allowed, hashPassword } from './auth.mjs';
 import { qrSvg } from './qr.mjs';
@@ -60,7 +61,8 @@ function clearOffice() {
 }
 function tickets() {
   try {
-    return JSON.parse(fs.readFileSync(TICKETS, 'utf8')).tickets.map(({ comments, ...t }) => ({ ...t, comment_count: comments.length }));
+    let usage = {}; try { usage = JSON.parse(fs.readFileSync(path.join(path.dirname(TICKETS), 'ai-usage.json'), 'utf8')); } catch {} // written by the listener
+    return JSON.parse(fs.readFileSync(TICKETS, 'utf8')).tickets.map(({ comments, ...t }) => ({ ...t, comment_count: comments.length, ...(usage[t.id] ? { ai_usage: usage[t.id] } : {}) }));
   } catch {
     return [];
   }
@@ -176,12 +178,27 @@ const localDesk = (process.env.SERVICEDESK_BACKEND || 'local') === 'local' ? cre
 const settings = createSettings({ root, auth, sd: localDesk });
 // what is waiting for a restart: kept until this process restarts, so reloading the page doesn't lose it
 const restartWhy = new Set();
+// Docker / systemd start us again when we exit; on a plain machine (npm run office + npm run listen) we start ourselves again
+const supervised = () => fs.existsSync('/.dockerenv') || !!process.env.INVOCATION_ID || process.env.VIT_SETTINGS_RESTART === 'on' || process.env.VIT_START_ALL === '1'; // npm start (start-all.sh) starts us again too
+function relaunch() {
+  const log = (f) => `>> "${path.join(root, 'data', f)}" 2>&1`;
+  // stop this folder's listener (only processes whose working folder is this install), wait for the office to exit, start both
+  const sh = `sleep 1
+for p in $(pgrep -f 'scripts/ticket-listener.mjs'); do [ "$(lsof -a -d cwd -p $p -Fn 2>/dev/null | sed -n 's/^n//p')" = "${root}" ] && kill $p; done
+while kill -0 ${process.pid} 2>/dev/null; do sleep 0.5; done
+cd "${root}" && mkdir -p data
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
+nohup node office/server.mjs ${log('office.log')} &
+nohup node scripts/ticket-listener.mjs ${log('listen.log')} &`;
+  spawn('/bin/sh', ['-c', sh], { cwd: root, detached: true, stdio: 'ignore' }).unref();
+}
 syncCustomRoles();
 const busyAgents = () => [...agents.values()].filter((a) => ['briefing', 'working'].includes(a.status)).map((a) => a.id);
 async function handleSettings(req, res, url) {
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (!settingsAllowed(req)) return send(403, { error: 'Settings are for senior IT: sign in to the office with a senior IT login (VIT_SETTINGS=on, VIT_SETTINGS_USERS), or open it on the server itself.' });
-  if (req.method === 'GET' && url.pathname === '/api/settings') return send(200, { ...settings.view(), busy: busyAgents(), restartWhy: [...restartWhy], canRestart: fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on' });
+  if (req.method === 'GET' && url.pathname === '/api/settings') return send(200, { ...settings.view(), busy: busyAgents(), restartWhy: [...restartWhy], canRestart: true });
+  if (req.method === 'GET' && url.pathname === '/api/settings/setup') return send(200, settings.setupView());
   // apps, owners, approvals and who has access (read-only)
   if (req.method === 'GET' && url.pathname === '/api/settings/apps') {
     const dataDir = path.dirname(TICKETS);
@@ -229,10 +246,13 @@ async function handleSettings(req, res, url) {
       'sso-login': () => settings.setSsoLogin(j, by),
       'sso-local-add': () => settings.addLocalAccount(j, by),
       'sso-local-remove': () => settings.removeLocalAccount(j.user, by),
+      'setup-test': () => settings.setupTest(j.what),
+      'setup-done': () => settings.setupDone(by),
+      'setup-save': () => settings.setupSave(j, by),
       restart: () => {
-        if (!(fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on')) return { ok: false, detail: 'Restart it yourself here: stop and start npm run office and npm run listen.' };
         const busy = busyAgents();
         if (busy.length && !j.force) return { ok: false, busy, detail: `Not restarting: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish, or press Restart anyway: their work stops, and the Help Desk Lead picks up open tickets.` };
+        if (!supervised()) relaunch();
         setTimeout(() => process.exit(0), 500); // start-all.sh stops the listener too and Docker starts both again
         return { ok: true, detail: 'Restarting the team. The office comes back in about 30 seconds.' };
       },
@@ -421,7 +441,9 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'max-age=86400' });
     return fs.createReadStream(f).pipe(res);
   }
-  const rel = url.pathname === '/' ? '3d.html' : url.pathname === '/2d' ? 'index.html' : url.pathname === '/settings' ? 'settings.html' : url.pathname === '/account' ? 'account.html' : decodeURIComponent(url.pathname);
+  // first run: senior IT lands on the setup wizard until it is finished or skipped
+  if (url.pathname === '/' && !url.searchParams.has('office') && settingsAllowed(req) && !settings.setupView().done) { res.writeHead(302, { location: '/setup' }); return res.end(); }
+  const rel = url.pathname === '/setup' ? 'setup.html' : url.pathname === '/' || url.pathname === '/3d' ? '3d.html' : url.pathname === '/2d' ? 'index.html' : url.pathname === '/settings' ? 'settings.html' : url.pathname === '/account' ? 'account.html' : decodeURIComponent(url.pathname);
   const file = path.join(here, 'public', path.normalize(rel).replace(/^(\.\.[/\\])+/, ''));
   if (!file.startsWith(path.join(here, 'public')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end('Not found');
   res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': file.includes(`${path.sep}models${path.sep}`) ? 'max-age=86400' : 'no-store' });

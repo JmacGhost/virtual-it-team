@@ -29,6 +29,9 @@ function fakeEntra() {
     if (o.method === 'POST' && p === '/groups') { const g = { id: `g${db.groups.length + 1}`, groupTypes: [], ...b }; db.groups.push(g); db.members[g.id] = []; return res(201, g); }
     if ((m = p.match(/^\/groups\/(\w+)\/members\/\$ref/))) { const id = b['@odata.id'].split('/').pop(); if (db.members[m[1]].includes(id)) return res(400, { error: { message: 'One or more added object references already exist' } }); db.members[m[1]].push(id); return res(204); }
     if ((m = p.match(/^\/groups\/(\w+)\/members\/(\w+)\/\$ref/))) { db.members[m[1]] = db.members[m[1]].filter((x) => x !== m[2]); return res(204); }
+    if (o.method === 'DELETE' && (m = p.match(/^\/groups\/(\w+)$/))) { if (!db.groups.some((g) => g.id === m[1])) return res(404, { error: { message: 'gone' } }); db.groups = db.groups.filter((g) => g.id !== m[1]); return res(204); }
+    if ((m = p.match(/^\/groups\/(\w+)\/members\?/))) return res(200, { value: (db.members[m[1]] || []).map((id) => db.users.find((u) => u.id === id)) });
+    if ((m = p.match(/^\/groups\/(\w+)\?/)) && !db.groups.some((g) => g.id === m[1])) return res(404, { error: { message: 'gone' } });
     if ((m = p.match(/^\/groups\?.*displayName eq '((?:[^']|'')*)'/))) return res(200, { value: db.groups.filter((g) => g.displayName.toLowerCase() === m[1].replace(/''/g, "'").toLowerCase()) });
     if ((m = p.match(/^\/groups\/(\w+)\?/))) return res(200, db.groups.find((g) => g.id === m[1]));
     if ((m = p.match(/^\/users\/([^?]+)\?/))) { const u = db.users.find((x) => x.userPrincipalName === m[1]); return u ? res(200, u) : res(404, { error: { message: 'no' } }); }
@@ -60,6 +63,21 @@ test('Microsoft: a group is created only after senior IT approved it, once, exac
   assert.equal(db.writes.length, 1);
   assert.deepEqual(db.writes[0][2]['owners@odata.bind'], ['https://graph.microsoft.com/v1.0/users/u1']);
   assert.equal(sd.getTicket(r.change).status, 'resolved');
+});
+
+test('Microsoft: a group is deleted only after senior IT approved it, and only once', async () => {
+  const { sd, db, c, t } = setup();
+  db.groups.push({ id: 'g9', displayName: 'acme-app-old-users', groupTypes: [] }); db.members.g9 = ['u1'];
+  const r = await c.request({ ticket_id: t.id, action: 'delete_group', group: 'acme-app-old-users', reason: 'App retired' });
+  assert.match(sd.getTicket(r.change).description, /delete the group acme-app-old-users[\s\S]*1 member[\s\S]*Deleted groups/);
+  await assert.rejects(c.apply({ change_id: r.change }), /hasn't decided/);
+  assert.equal(db.writes.length, 0, 'nothing is deleted before the approval');
+  await ok(sd, r.change);
+  assert.match((await c.apply({ change_id: r.change })).result, /^deleted/);
+  assert.equal(db.groups.length, 0);
+  assert.equal((await c.apply({ change_id: r.change })).already_done, true);
+  assert.equal(db.writes.filter((w) => w[0] === 'DELETE').length, 1);
+  await assert.rejects(c.request({ ticket_id: t.id, action: 'delete_group', group: 'acme-app-old-users', reason: 'x' }), /no group called/);
 });
 
 test('Microsoft: adding and removing one person; rejected and unrelated changes do nothing', async () => {

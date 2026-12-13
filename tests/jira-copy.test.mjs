@@ -69,11 +69,12 @@ test('Jira copy: a problem is said once, one bad ticket does not stop the others
   assert.equal(jira.issues.length, 2); assert.ok(logs.includes('Jira is working again'));
 });
 
-test('Jira copy: off unless switched on; changes, steps and handoffs stay here', async () => {
+test('Jira copy: off unless switched on; steps and handoffs stay here, change requests are copied', async () => {
   const off = setup({}); ticket(off.sd); assert.equal((await off.copy.pass()).skipped, true); assert.ok(!fs.existsSync(path.join(off.d, 'jira-copy.json')));
   const { sd, jira, copy } = setup(); await copy.pass(); await wait();
-  for (const type of ['change', 'project', 'subtask', 'handoff', 'onboarding']) ticket(sd, { type });
+  for (const type of ['project', 'subtask', 'handoff', 'onboarding']) ticket(sd, { type });
   await copy.pass(); assert.equal(jira.calls.length, 0);
+  ticket(sd, { type: 'change' }); await copy.pass(); assert.equal(jira.issues.length, 1, 'a change request (e.g. from senior IT) is copied');
 });
 
 // ---- requests raised in Jira ----

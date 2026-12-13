@@ -123,19 +123,43 @@ function agentCommand(agent, prompt, allowed, { effort, builtins } = {}) {
   return [env.CLAUDE_BIN || 'claude', cmd];
 }
 const WAIT = 'wait'; // what runClaude gives back when the job has to wait for the AI
-function runClaude(label, agent, prompt, effort) {
+// AI use per ticket (tokens and cost from Claude's own report), kept beside the tickets so recording it never
+// changes a ticket (no wake-ups, no Jira updates). The office shows it on each ticket.
+const usageFile = path.join(dataDir, 'ai-usage.json');
+function recordUsage(ticket, agent, j) {
+  if (!/^[A-Z][A-Z0-9]*-\d+$/.test(String(ticket || ''))) return;
+  const m = Object.values(j.modelUsage || {}), sum = (k) => m.reduce((n, x) => n + (x[k] || 0), 0);
+  const input = sum('inputTokens'), output = sum('outputTokens'), cacheRead = sum('cacheReadInputTokens'), cacheWrite = sum('cacheCreationInputTokens');
+  let all = {}; try { all = JSON.parse(fs.readFileSync(usageFile, 'utf8')); } catch {}
+  const u = all[ticket] ||= { runs: 0, tokens: 0, input: 0, output: 0, cache_read: 0, cache_write: 0, cost_usd: 0, agents: {} };
+  Object.assign(u, { runs: u.runs + 1, input: u.input + input, output: u.output + output, cache_read: u.cache_read + cacheRead, cache_write: u.cache_write + cacheWrite,
+    cost_usd: Math.round((u.cost_usd + (j.total_cost_usd || 0)) * 10000) / 10000, updated_at: new Date().toISOString() });
+  u.tokens = u.input + u.output + u.cache_read + u.cache_write; u.agents[agent] = (u.agents[agent] || 0) + 1;
+  try { fs.writeFileSync(`${usageFile}.tmp`, JSON.stringify(all, null, 2)); fs.renameSync(`${usageFile}.tmp`, usageFile); } catch (e) { log(`couldn't record AI use: ${e.message}`); }
+}
+function runClaude(label, agent, prompt, effort, ticket = null) {
   const [bin, cmd] = agentCommand(agent, prompt, ['mcp__servicedesk', 'mcp__integrations', 'mcp__network', 'mcp__security', ...extraTools(agent), 'Agent', 'Read', 'Grep', 'Glob', 'WebFetch'], { effort });
   const maxUsd = limit('VIT_JOB_MAX_USD', 0);
   if (maxUsd && !runnerOn()) cmd.push('--max-budget-usd', String(maxUsd));
+  const json = !runnerOn(); // Claude reports its tokens and cost at the end; the text still goes to the log
+  if (json) cmd.push('--output-format', 'json');
   const maxMin = limit('VIT_JOB_TIMEOUT_MIN', 60);
   if (DRY) { log(`[dry-run] would start ${agent}: ${label}`); return Promise.resolve(0); }
   running++; jobsOf[agent] = (jobsOf[agent] || 0) + 1;
   log(`starting ${agent}: ${label}`);
   return new Promise((resolve) => {
     const p = spawn(bin, cmd, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, VIT_AGENT_JOB: agent } });
-    let kill = null, timedOut = false, tail = '';
+    let kill = null, timedOut = false, tail = '', out = '';
     const keep = (to) => (c) => { to.write(c); tail = (tail + c).slice(-4000); };
-    p.stdout.on('data', keep(process.stdout)); p.stderr.on('data', keep(process.stderr));
+    if (json) p.stdout.on('data', (c) => { out += c; if (out.length > 2e6) out = out.slice(-2e6); }); else p.stdout.on('data', keep(process.stdout));
+    p.stderr.on('data', keep(process.stderr));
+    const report = () => { // print what the agent said, and count what it used
+      if (!json) return;
+      let j = null; try { j = JSON.parse(out.trim().split('\n').filter((l) => l.startsWith('{')).at(-1) || ''); } catch {}
+      const text = j ? String(j.result ?? '') : out;
+      if (text) { process.stdout.write(text.endsWith('\n') ? text : text + '\n'); tail = (tail + text).slice(-4000); }
+      if (j) recordUsage(ticket, agent, j);
+    };
     const timer = maxMin ? setTimeout(() => {
       timedOut = true;
       log(`${agent} is still on ${label} after ${maxMin} min: stopping it (VIT_JOB_TIMEOUT_MIN)`);
@@ -151,6 +175,7 @@ function runClaude(label, agent, prompt, effort) {
     };
     p.on('error', (e) => { end(`Could not start: ${label}`); log(`could not start ${runnerOn() ? 'the agent runner' : 'claude'}: ${e.message}`); resolve(1); });
     p.on('exit', (code) => setTimeout(() => { // a moment for the last words to arrive
+      report();
       const t = code !== 0 && !timedOut ? agentTrouble(tail) : null;
       if (t) { end(`Waiting: ${t.short}`); log(`${agent} could not work on ${label}: ${t.short}`); pause(t); return resolve(WAIT); }
       if (code === 0) works();
@@ -223,7 +248,7 @@ function enqueue({ ticket, job, run, resumed = 0, waited = false }) {
       let code;
       try {
         code = await runClaude(label, agent, resumed || entry.waited ? 'You may have started on this before the team was stopped, so part of it may be done already. Read the ticket and its comments first, do only what is still missing, ' +
-          `and don't send the same message or raise the same request twice. The job was:\n${prompt}` : prompt, effort);
+          `and don't send the same message or raise the same request twice. The job was:\n${prompt}` : prompt, effort, ticket);
       } finally {
         if (code === WAIT) { Object.assign(entry, { started: false, waited: true }); if (!ONCE) queue.push(item); } // not its fault: it keeps its place in the file
         else jobs.delete(key);

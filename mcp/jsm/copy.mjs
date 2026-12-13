@@ -1,7 +1,8 @@
 // Keeps the team's service desk and Jira Service Management together. Two switches (Settings > Guard rails):
 //
 // VIT_JIRA_COPY=true: our tickets are copied to Jira, so people who work in Jira can follow them there.
-//  - a new ticket becomes a Jira request (tickets from before the copy was switched on stay here)
+//  - a new ticket becomes a Jira request (tickets from before the copy was switched on stay here); change requests
+//    (e.g. from senior IT) are copied too, but approval is still only given here, never in Jira
 //  - the conversation with the person is added as comments that say who wrote them; the agents' internal notes are never copied
 //    (the request belongs to the account that made the token, so nobody else is sent them)
 //  - the Jira status follows ours. Closed can be final in Jira: if our ticket is opened again, a follow-up request is made there
@@ -83,7 +84,8 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () =
   async function follow(jsm, s, t, c) {
     const full = await sd.getTicket(t.id);
     // opened again after Jira closed it. A "thank you" does that too, so first see whether it stays open.
-    if (c.stage === 'closed' && c.origin !== 'jira' && !['resolved', 'closed'].includes(full.status)) {
+    // (Resolved counts too: some Jira workflows end at Resolved or Done, with no way back)
+    if (FINISHED.includes(c.stage) && c.origin !== 'jira' && !['resolved', 'closed'].includes(full.status)) {
       const quiet = Date.now() - Date.parse(full.updated_at);
       if (quiet < settleMs || (pendingUserReply(full) && quiet < 15 * settleMs)) return; // looked at again on the next check
       const ways = (read(await jsm.call('listJiraIssueTransitions', { issueIdOrKey: c.key })).transitions || []).filter((x) => x.isAvailable !== false);
@@ -239,7 +241,7 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () =
         const problems = [];
         if (intakeOn() && !quick) { const jsm = await jira(); await intake(jsm, s, problems); await changes(jsm, s, problems); }
         const wanted = (t) => (t.meta?.jira ? intakeOn() && !!s.tickets[t.id] : copyOn() && t.created_at >= s.since);
-        const due = (await sd.search({ limit: 1000 })).filter((t) => (isDemo(t) ? env.VIT_JIRA_DEMO === 'true' : !isWorkflow(t)) && t.type !== 'handoff' && wanted(t) && !s.tickets[t.id]?.gone && (s.tickets[t.id]?.seen !== t.updated_at || (t.status === 'closed' && s.tickets[t.id]?.stage === 'done' && s.tickets[t.id].origin !== 'jira'))).reverse(); // oldest first
+        const due = (await sd.search({ limit: 1000 })).filter((t) => (isDemo(t) ? env.VIT_JIRA_DEMO === 'true' : !isWorkflow(t) || (t.type === 'change' && !t.parent)) && t.type !== 'handoff' && wanted(t) && !s.tickets[t.id]?.gone && (s.tickets[t.id]?.seen !== t.updated_at || (t.status === 'closed' && s.tickets[t.id]?.stage === 'done' && s.tickets[t.id].origin !== 'jira'))).reverse(); // oldest first
         const jsm = due.length ? await jira() : null;
         for (const t of due) {
           const c = (s.tickets[t.id] ||= {});

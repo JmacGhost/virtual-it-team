@@ -6,6 +6,8 @@
 // then reinstalls the agents' config (.claude/, .mcp.json) so the next agent run uses it.
 // Secret values are never read back: keys show only "set" / "not set".
 import { createDeviceStore } from '../mcp/remote/store.mjs';
+import { createEntra } from '../mcp/microsoft/entra.mjs';
+import { createJsm } from '../mcp/jsm/jsm.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -187,6 +189,15 @@ const QUICK_BUILT_IN = QUICK_BUILT_IN_OF();
 
 export function createSettings({ root, sd = null, now = () => new Date(), install = null, auth = null } = {}) {
   const p = (...x) => path.join(root, ...x);
+  // is Claude Code signed in to a Claude account on this computer? (claude auth status; checked at most once a minute)
+  let loginSeen = { at: 0, ok: false };
+  const claudeLogin = () => {
+    if (Date.now() - loginSeen.at < 60e3) return loginSeen.ok;
+    const r = spawnSync(process.env.CLAUDE_BIN || 'claude', ['auth', 'status'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 10000 });
+    let ok = false; try { ok = !!JSON.parse(r.stdout || '{}').loggedIn; } catch {}
+    loginSeen = { at: Date.now(), ok };
+    return ok;
+  };
   const files = {
     env: p('.env'),
     envExample: p('.env.example'),
@@ -344,7 +355,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const rules = RULES.map((r) => ({ ...r, value: e[r.key] ?? '', help: helpFor(r.key) }));
       let aiProblem = '';
       try { providerConfig(e); } catch (err) { aiProblem = err.message; }
-      const ai = { provider: e.VIT_AI_PROVIDER || 'claude', model: e.VIT_AI_MODEL || '', modelFast: e.VIT_AI_MODEL_FAST || '', baseUrl: e.VIT_AI_BASE_URL || '', keySet: !!e.VIT_AI_API_KEY, claudeSignedIn: !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1'), claudeMode: !e.CLAUDE_CODE_OAUTH_TOKEN && e.ANTHROPIC_API_KEY ? 'api' : 'token', claudeTokenSet: !!e.CLAUDE_CODE_OAUTH_TOKEN, claudeApiKeySet: !!e.ANTHROPIC_API_KEY, providers: ['claude', ...Object.keys(PROVIDERS)], names: { claude: 'Claude (Claude Code)', ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, x]) => [id, x.name])) }, problem: aiProblem };
+      const ai = { provider: e.VIT_AI_PROVIDER || 'claude', model: e.VIT_AI_MODEL || '', modelFast: e.VIT_AI_MODEL_FAST || '', baseUrl: e.VIT_AI_BASE_URL || '', keySet: !!e.VIT_AI_API_KEY, claudeSignedIn: !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1') || claudeLogin(), claudeMode: e.CLAUDE_CODE_OAUTH_TOKEN ? 'token' : e.ANTHROPIC_API_KEY ? 'api' : 'login', claudeTokenSet: !!e.CLAUDE_CODE_OAUTH_TOKEN, claudeApiKeySet: !!e.ANTHROPIC_API_KEY, providers: ['claude', ...Object.keys(PROVIDERS)], names: { claude: 'Claude (Claude Code)', ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, x]) => [id, x.name])) }, problem: aiProblem };
       const info = keyInfo();
       const keys = keyNames(true).map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
@@ -354,7 +365,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const fromLevels = levelGrants(extras);
       const lines = Object.fromEntries(agents.map((a) => [a.name, [a.tools, ...(fromLevels[a.name] || [])].filter(Boolean).join(', ')]));
       const BUILT_IN_NAMES = { ms365: 'Microsoft 365', servicedesk: 'Service desk (built in)', integrations: 'HR, Firstbase and identity (built in)', network: 'Network checks (built in)', security: 'Security checks (built in)' };
-      const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable, { lines }).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: BUILT_IN_NAMES[x.name] || extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled }));
+      const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable, { lines }).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: BUILT_IN_NAMES[x.name] || extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled })).filter((x) => x.name !== 'ms365' || !/^(off|false|no)$/i.test(String(e.VIT_MS365_SERVER || '').trim())); // Microsoft 365 left out (VIT_MS365_SERVER=off): don't list it
       const toolAppsView = { groups: Object.entries(ta.groups).map(([id, g]) => ({ id, name: g.name || id, agents: g.agents || [] })), servers: appServers };
       // a quick add stays on the list until it is added AND its keys are filled in (added but left empty = "finish setup")
       const added = (id, q) => (q.builtIn ? !!extras[q.builtIn]?.enabled : q.builtInKeys ? Object.entries(BUILT_IN_KEYS[q.builtInKeys].on).every(([k, v]) => e[k] === v) : q.servers ? !!extras[q.servers[0][0]] : !!extras[id]);
@@ -606,6 +617,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (baseUrl && !/^https?:\/\/[^\s]+$/.test(baseUrl)) throw new Error('The base URL must start with http:// or https://');
       const e = env(), saved = e.VIT_AI_PROVIDER || 'claude', typed = String(apiKey).trim();
       // Claude signs in Claude Code: a subscription token (claude setup-token) or an Anthropic API key, one or the other
+      if (provider === 'claude' && claudeMode === 'login') return { ...e, VIT_AI_PROVIDER: 'claude', CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '', claudeMode };
       if (provider === 'claude') return { ...e, VIT_AI_PROVIDER: 'claude', ...(typed ? (claudeMode === 'api' ? { ANTHROPIC_API_KEY: typed, CLAUDE_CODE_OAUTH_TOKEN: '' } : { CLAUDE_CODE_OAUTH_TOKEN: typed, ANTHROPIC_API_KEY: '' }) : {}), claudeMode };
       const key = typed || (saved === provider || saved === 'claude' ? e.VIT_AI_API_KEY || '' : '');
       return { ...e, VIT_AI_PROVIDER: provider, VIT_AI_MODEL: String(model).trim(), VIT_AI_MODEL_FAST: String(modelFast).trim(), VIT_AI_BASE_URL: String(baseUrl).trim(), VIT_AI_API_KEY: key };
@@ -621,6 +633,13 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const e = this.aiEnv(form);
       try {
         if (e.VIT_AI_PROVIDER !== 'claude') return { ok: true, detail: await testConnection(e) };
+        if (e.claudeMode === 'login') {
+          const r2 = spawnSync(process.env.CLAUDE_BIN || 'claude', ['-p', 'Reply with the word OK.', '--max-turns', '1'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 90000 });
+          loginSeen.at = 0;
+          if (r2.status === 0) return { ok: true, detail: 'The Claude account signed in on this computer answered. The agents will use it.' };
+          if (/time limit|auth login|expired|not logged in|log in/i.test(`${r2.stdout}${r2.stderr}`)) return { ok: false, detail: 'This computer isn\'t signed in to Claude, or the login expired. Open Terminal, run claude auth login, sign in, then test again.' };
+          return { ok: false, detail: /credit balance|usage limit/i.test(`${r2.stdout}${r2.stderr}`) ? 'That Claude account is over its usage limit right now.' : 'Claude Code didn\'t answer. Check it is installed and signed in here (claude auth login).' };
+        }
         const token = e.CLAUDE_CODE_OAUTH_TOKEN, apiKey = e.ANTHROPIC_API_KEY;
         if (e.claudeMode === 'api' || (!token && apiKey)) {
           if (!apiKey) return { ok: false, detail: 'Paste an Anthropic API key (from console.anthropic.com) first.' };
@@ -638,7 +657,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
           c.on('close', (status) => resolve({ status, stdout: out }));
         });
         if (r.error) return { ok: !!/^sk-ant-oat/.test(token), detail: /^sk-ant-oat/.test(token) ? 'The token looks right. Claude Code isn\'t installed here to try it, so the agents will check it on their first job.' : 'That doesn\'t look like a Claude token (they start sk-ant-oat).' };
-        return r.status === 0 ? { ok: true, detail: 'Claude Code signed in with the token and answered.' } : { ok: false, detail: `Claude Code couldn't sign in: ${(r.stderr || r.stdout || '').trim().slice(0, 200) || 'check the token'}` };
+        return r.status === 0 ? { ok: true, detail: 'Claude Code signed in with the token and answered.' } : { ok: false, detail: `Claude Code couldn't sign in: ${(r.stderr || r.stdout || '').split('\n').filter((l) => !/^Ignoring .*permissions/.test(l)).join(' ').trim().slice(0, 200) || 'check the token'}` };
       } catch (err) { return { ok: false, detail: err.message }; }
     },
 
@@ -648,6 +667,11 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const e = this.aiEnv(form);
       const { provider } = form, apiKey = String(form.apiKey || '').trim();
       if (provider === 'claude') {
+        if (form.claudeMode === 'login') {
+          writeEnv({ VIT_AI_PROVIDER: 'claude', CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' });
+          loginSeen.at = 0;
+          return { ...done(by, 'ai', 'AI engine: claude (the Claude account signed in on this computer)', { installAgents: false, restart: true }), problem: claudeLogin() ? '' : 'This computer isn\'t signed in to Claude: run claude auth login in a terminal.' };
+        }
         writeEnv({ VIT_AI_PROVIDER: 'claude', ...(apiKey ? { CLAUDE_CODE_OAUTH_TOKEN: e.CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY: e.ANTHROPIC_API_KEY } : {}) });
         const signedIn = !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1');
         return { ...done(by, 'ai', `AI engine: claude${apiKey ? (form.claudeMode === 'api' ? ' (Anthropic API key replaced)' : ' (Claude token replaced)') : ''}`, { installAgents: false, restart: false }), problem: signedIn ? '' : 'Claude isn\'t signed in yet: paste a Claude token or an Anthropic API key.' };
@@ -711,10 +735,12 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (!/^[a-z0-9][\w.@-]{0,59}$/.test(u)) throw new Error('A user name is letters, numbers, dots, dashes or an email address');
       if (!SSO_ROLES.includes(role)) throw new Error('Pick a role');
       if (String(password || '').length < 12) throw new Error('Use a password of 12 characters or more');
+      const had = (c.local?.accounts || []).find((a) => a.user === u);
       const accounts = (c.local?.accounts || []).filter((a) => a.user !== u);
-      c.local = { enabled: c.local?.enabled !== false, accounts: [...accounts, { user: u, role, hash: hashPassword(String(password)) }] };
+      // a password change keeps the rest of the account (its 2FA)
+      c.local = { enabled: c.local?.enabled !== false, accounts: [...accounts, { ...(had || {}), user: u, role, hash: hashPassword(String(password)) }] };
       saveSso(c);
-      return done(by, 'sign-in', `Local account ${u} (${role}) saved`, { installAgents: false });
+      return done(by, 'sign-in', had ? `Local account ${u}: password changed` : `Local account ${u} (${role}) saved`, { installAgents: false });
     },
     removeLocalAccount(user, by) {
       const c = auth.config();
@@ -795,6 +821,106 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       // emptied, not deleted: a Docker container keeps the values it was created with, and only an empty line clears one at a restart
       writeEnv({ [key]: '' });
       return done(by, 'key', `removed the key ${key}`, { installAgents: false, restart: true });
+    },
+
+    // ── First-run setup (/setup): what is filled in, a live test for each connection, and "done" (data/setup.json)
+    setupView() {
+      const e = env(), extras = readJson(files.extras).servers || {}, has = (...k) => k.every((x) => !!e[x]);
+      return {
+        done: !!readJson(p('data/setup.json')).done,
+        ai: { provider: e.VIT_AI_PROVIDER || 'claude', tokenSet: !!e.CLAUDE_CODE_OAUTH_TOKEN, apiKeySet: !!e.ANTHROPIC_API_KEY, keySet: !!e.VIT_AI_API_KEY },
+        company: { idp: e.VIT_IDENTITY_PROVIDER || 'microsoft', domain: e.VIT_COMPANY_DOMAIN || '', senior: e.SENIOR_IT_EMAIL || '', approver: e.CHANGE_APPROVER || '' },
+        microsoft: { on: !!extras.microsoft?.enabled, keys: has('MS_TENANT_ID', 'MS_CLIENT_ID', 'MS_CLIENT_SECRET'), tenant: e.MS_TENANT_ID || '', client: e.MS_CLIENT_ID || '' },
+        jira: { on: !!extras.jsm?.enabled, keys: has('ATLASSIAN_SITE', 'ATLASSIAN_API_TOKEN'), site: e.ATLASSIAN_SITE || '', email: e.ATLASSIAN_EMAIL || '', copy: e.VIT_JIRA_COPY === 'true' },
+        slack: { keys: has('SLACK_BOT_TOKEN', 'SLACK_APP_TOKEN'), channels: e.ASK_IT_SLACK_CHANNELS || '' },
+        teams: { keys: !!e.TEAMS_REPLY_WEBHOOK },
+        okta: { keys: has('OKTA_ORG_URL', 'OKTA_API_TOKEN'), org: e.OKTA_ORG_URL || '', live: e.OKTA_MODE === 'live' },
+        google: { file: e.GOOGLE_SERVICE_ACCOUNT_FILE || '', admin: e.GOOGLE_ADMIN_EMAIL || '', live: e.GOOGLE_MODE === 'live' },
+        freshdesk: { on: !!extras.freshdesk?.enabled, keys: has('FRESHDESK_API_KEY', 'FRESHDESK_DOMAIN'), domain: e.FRESHDESK_DOMAIN || '' },
+        choices: readJson(p('data/setup.json')).choices || {},
+      };
+    },
+    // answers in plain words; never returns a key
+    async setupTest(what) {
+      const e = env();
+      try {
+        if (what === 'ai') {
+          const r = await this.testAi({ provider: e.VIT_AI_PROVIDER || 'claude', claudeMode: !e.CLAUDE_CODE_OAUTH_TOKEN && e.ANTHROPIC_API_KEY ? 'api' : 'token', model: e.VIT_AI_MODEL, modelFast: e.VIT_AI_MODEL_FAST, baseUrl: e.VIT_AI_BASE_URL });
+          if ((e.VIT_AI_PROVIDER || 'claude') === 'claude' && !e.CLAUDE_CODE_OAUTH_TOKEN && !e.ANTHROPIC_API_KEY) {
+            const r2 = spawnSync(process.env.CLAUDE_BIN || 'claude', ['-p', 'Reply with the word OK.', '--max-turns', '1'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 90000 });
+            if (/time limit|auth login|expired/i.test(`${r2.stdout}${r2.stderr}`)) return { ok: false, detail: 'This computer\'s Claude login has expired. Open Terminal, run claude auth login, sign in, then press Test again. Or paste a token instead.' };
+            return r2.status === 0 ? { ok: true, detail: 'No token saved: the agents use the Claude login on this computer, and it answered.' } : { ok: false, detail: 'No Claude token or API key is saved, and this computer isn\'t signed in to Claude either. Paste a token or key above.' };
+          }
+          return r.ok ? r : { ...r, detail: /credit balance|usage limit/i.test(r.detail) ? 'That Claude account is out of credit or over its usage limit. Use another token, or clear it to use this computer\'s Claude login.' : r.detail };
+        }
+        if (what === 'microsoft') {
+          const s = await createEntra({ env: e }).status();
+          if (!s.connected) return { ok: false, detail: `Add ${s.missing_keys.join(', ')} first.` };
+          return s.missing_permissions.length ? { ok: false, detail: `Signed in, but the Entra app is missing ${s.missing_permissions.join(', ')} (application permissions, with admin consent).` } : { ok: true, detail: `Signed in to Microsoft with every permission needed${s.can_delete_groups ? ', and group deletes (after approval)' : ''}.` };
+        }
+        if (what === 'jira') {
+          const j = createJsm({ env: e });
+          try {
+            const s = await j.status();
+            if (!s.connected) return { ok: false, detail: `Add ${s.missing_keys.join(' and ')} first.` };
+            return s.not_available.length ? { ok: false, detail: `Connected to ${s.site}, but the token can't use ${s.not_available.join(', ')}. ${s.note || 'Add the missing scopes to the token.'}` } : { ok: true, detail: `Connected to ${s.site} with every Jira tool the team uses.` };
+          } finally { await j.close().catch(() => {}); }
+        }
+        if (what === 'slack') {
+          if (!e.SLACK_BOT_TOKEN || !e.SLACK_APP_TOKEN) return { ok: false, detail: 'Paste both Slack tokens first.' };
+          const call = (m, t) => fetch(`https://slack.com/api/${m}`, { method: 'POST', headers: { authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(15000) }).then((r) => r.json());
+          const [bot, app] = await Promise.all([call('auth.test', e.SLACK_BOT_TOKEN), call('apps.connections.open', e.SLACK_APP_TOKEN)]);
+          if (!bot.ok) return { ok: false, detail: `Slack refused the bot token (${bot.error}). Copy it again from Install App.` };
+          if (!app.ok) return { ok: false, detail: `Slack refused the app-level token (${app.error}). It needs the connections:write scope, and Socket Mode switched on.` };
+          return { ok: true, detail: `Connected to the ${bot.team} workspace as ${bot.user}.` };
+        }
+        if (what === 'teams') {
+          if (!e.TEAMS_REPLY_WEBHOOK) return { ok: false, detail: 'Paste the reply Workflow address first.' };
+          return /^https:\/\/[^\s]+\.(logic\.azure\.com|powerplatform\.com|powerautomate\.com|microsoft\.com)\//i.test(e.TEAMS_REPLY_WEBHOOK) ? { ok: true, detail: 'The Workflow address is saved. The first answer in Teams confirms it works.' } : { ok: false, detail: 'That doesn\'t look like a Teams Workflow address. Copy it from the trigger "When a Teams webhook request is received".' };
+        }
+        if (what === 'okta') {
+          if (!e.OKTA_ORG_URL || !e.OKTA_API_TOKEN) return { ok: false, detail: 'Add the Okta address and API token first.' };
+          const r = await fetch(`${e.OKTA_ORG_URL.replace(/\/+$/, '')}/api/v1/users?limit=1`, { headers: { authorization: `SSWS ${e.OKTA_API_TOKEN}`, accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+          return r.ok ? { ok: true, detail: 'Okta accepted the token and can read users.' } : { ok: false, detail: r.status === 401 ? 'Okta refused the API token. Make a new one under Security > API > Tokens.' : `Okta answered ${r.status}: check the address (https://yourcompany.okta.com) and the token's admin role.` };
+        }
+        if (what === 'google') {
+          if (!e.GOOGLE_SERVICE_ACCOUNT_FILE || !e.GOOGLE_ADMIN_EMAIL) return { ok: false, detail: 'Add the key file location and the admin email first.' };
+          let k; try { k = JSON.parse(fs.readFileSync(path.resolve(root, e.GOOGLE_SERVICE_ACCOUNT_FILE), 'utf8')); } catch { return { ok: false, detail: `Can't read the key file at ${e.GOOGLE_SERVICE_ACCOUNT_FILE}. Put the downloaded JSON key in the config folder and give its path.` }; }
+          if (k.type !== 'service_account' || !k.client_email || !k.private_key) return { ok: false, detail: 'That file isn\'t a service account key. Download a JSON key from the service account\'s Keys tab.' };
+          return { ok: true, detail: `Key file found for ${k.client_email}. Google checks domain-wide delegation on the first lookup.` };
+        }
+        if (what === 'freshdesk') {
+          if (!e.FRESHDESK_API_KEY || !e.FRESHDESK_DOMAIN) return { ok: false, detail: 'Add the Freshdesk domain and API key first.' };
+          const host = e.FRESHDESK_DOMAIN.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+          const r = await fetch(`https://${host}/api/v2/tickets?per_page=1`, { headers: { authorization: `Basic ${Buffer.from(`${e.FRESHDESK_API_KEY}:X`).toString('base64')}` }, signal: AbortSignal.timeout(15000) });
+          return r.ok ? { ok: true, detail: `Connected to ${host}.` } : { ok: false, detail: r.status === 401 ? 'Freshdesk refused the API key. Copy it again from Profile settings.' : `Freshdesk answered ${r.status}: check the domain (yourcompany.freshdesk.com).` };
+        }
+        throw new Error('Unknown connection');
+      } catch (err) { return { ok: false, detail: String(err.message || err).slice(0, 300) }; }
+    },
+    // the wizard's plain (non-secret) values and its picks; secrets go through setKey / setChat
+    setupSave({ values = {}, choices } = {}, by) {
+      const ALLOWED = { OKTA_ORG_URL: /^https:\/\/[a-z0-9.-]+$/i, OKTA_MODE: /^(live|simulated)$/, GOOGLE_MODE: /^(live|simulated)$/, GOOGLE_SERVICE_ACCOUNT_FILE: /^[\w./ -]{1,200}$/, GOOGLE_ADMIN_EMAIL: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
+        FRESHDESK_DOMAIN: /^[a-z0-9.-]+\.freshdesk\.com$/i, MS_TENANT_ID: /^[\w.-]{1,100}$/, MS_CLIENT_ID: /^[\w-]{1,100}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, ATLASSIAN_EMAIL: /^([^@\s]+@[^@\s]+\.[^@\s]+)?$/ };
+      const up = {};
+      for (const [k, v] of Object.entries(values)) {
+        if (!ALLOWED[k]) throw new Error(`${k} can't be set here`);
+        const val = String(v ?? '').trim().replace(/\/+$/, '');
+        if (val && !ALLOWED[k].test(val)) throw new Error({ OKTA_ORG_URL: 'The Okta address looks like https://yourcompany.okta.com', FRESHDESK_DOMAIN: 'The Freshdesk domain looks like yourcompany.freshdesk.com', ATLASSIAN_SITE: 'The Jira site looks like yourcompany.atlassian.net' }[k] || `Check ${k}`);
+        if (val) up[k] = val;
+      }
+      if (Object.keys(up).length) writeEnv(up);
+      if (choices) {
+        const s0 = readJson(p('data/setup.json'));
+        fs.mkdirSync(p('data'), { recursive: true });
+        fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...s0, choices: { ...(s0.choices || {}), ...Object.fromEntries(Object.entries(choices).filter(([k, v]) => ['idp', 'desk', 'chat'].includes(k) && /^[a-z]{1,20}$/.test(v))) } }, null, 2) + '\n');
+      }
+      return done(by, 'setup', `setup: ${Object.keys(up).join(', ') || 'choices saved'}`, { installAgents: false, restart: !!Object.keys(up).length });
+    },
+    setupDone(by) {
+      fs.mkdirSync(p('data'), { recursive: true });
+      fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...readJson(p('data/setup.json')), done: true, at: now().toISOString(), by }, null, 2) + '\n');
+      return done(by, 'setup', 'finished the first-run setup', { installAgents: false });
     },
   };
 }

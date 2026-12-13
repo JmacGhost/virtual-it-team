@@ -502,7 +502,8 @@ export function createSlack({ env, fetchImpl = fetch, log = () => {} }) {
     return j;
   };
   const emails = {};
-  const emailOf = async (user) => (emails[user] ||= (await api('users.info', { user })).user?.profile?.email);
+  // users.info ignores JSON bodies (it answers user_not_found), so ask with a query string.
+  const emailOf = async (user) => (emails[user] ||= (await fetchImpl(`https://slack.com/api/users.info?user=${encodeURIComponent(user)}`, { headers: { authorization: `Bearer ${env.SLACK_BOT_TOKEN}` } }).then((r) => r.json())).user?.profile?.email);
   return {
     post: (channel, text, thread_ts) => api('chat.postMessage', { channel, text, ...(thread_ts ? { thread_ts } : {}) }),
     // DM someone by email (needs users:read.email and im:write)
