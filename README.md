@@ -55,7 +55,7 @@ Try: *"sam@contoso.com says Outlook keeps saying Working offline"*.
 | it-asset-manager | Sonnet | low | Asset register (weekly review), joiners/movers/leavers equipment, broken or lost hardware, 3-year refresh |
 | endpoint-engineer | Sonnet | low | Pure endpoint support, read-only. Weekly review of Intune and Jamf Pro (or a simulated fleet): unused configurations, devices not checking in, out-of-date settings and OS versions, Apple devices missing actively exploited fixes (MacAdmins SOFA). Reads the week's Microsoft, Apple, Jamf, Okta and MacAdmins updates. Opens one project ticket with a checklist for you |
 | network-engineer | Sonnet | low | Sites, offices and Wi-Fi across UniFi, Meraki, Juniper Mist and Palo Alto (plus any vendor MCP server you add), read-only. Plans new-site Wi-Fi, refreshes and office moves as one project ticket with check-and-pass subtasks, works site-wide Wi-Fi issues, and checks every site weekly |
-| head-of-security | Sonnet | medium | The whole security team in one role: works every security alert (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender or any webhook) to a true/false positive verdict, runs the weekly posture review and known-exploited vulnerabilities as project checklists with owners, writes the weekly threat briefing, and owns escalated incidents and the security queue. Read-only |
+| security-engineer | Sonnet | medium | The whole security team in one role: works every security alert (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender or any webhook) to a true/false positive verdict, runs the weekly posture review and known-exploited vulnerabilities as project checklists with owners, writes the weekly threat briefing, and owns escalated incidents and the security queue. Read-only |
 | incident-manager | Sonnet | medium | Runs major incidents (P1 outages): declares one parent ticket and links every report, hands the fix to the right specialist, puts a human in charge, posts status updates every 30 minutes to tickets and Slack/Teams, and publishes a blameless post-incident review. Coordinates only; changes go to senior IT |
 
 Change these in `claude-config/dot-claude/agents/*.md` (`model:` and `effort:`), then run
@@ -141,11 +141,11 @@ Not every agent needs full access to every connection. Each vendor MCP server in
 |---|---|---|
 | **Lead** | every tool listed for the server | Help Desk Lead creates issues and links |
 | **Editor** | read tools plus updates | Help Desk Tech comments, edits fields, moves status |
-| **Viewer** | read and search only | Head of Security watches tickets |
+| **Viewer** | read and search only | Security Engineer watches tickets |
 
 ```json
 "atlassian": {
-  "access": { "help-desk-lead": "lead", "help-desk-tech": "editor", "head-of-security": "viewer" },
+  "access": { "help-desk-lead": "lead", "help-desk-tech": "editor", "security-engineer": "viewer" },
   "tools": { "viewer": ["getJiraIssue", "searchJiraIssuesUsingJql"], "editor": ["addCommentToJiraIssue", "transitionJiraIssue"], "lead": ["createJiraIssue"] }
 }
 ```

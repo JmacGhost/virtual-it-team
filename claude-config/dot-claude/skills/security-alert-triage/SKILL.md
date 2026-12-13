@@ -1,12 +1,12 @@
 ---
 name: security-alert-triage
-description: How the Head of Security works an alert from Datadog, Splunk, CrowdStrike, Jamf Protect, Microsoft Defender or any webhook - enrichment, true/false positive decisions, common alert types, when to escalate, and how to write tuning advice. Use for every security alert ticket.
+description: How the Security Engineer works an alert from Datadog, Splunk, CrowdStrike, Jamf Protect, Microsoft Defender or any webhook - enrichment, true/false positive decisions, common alert types, when to escalate, and how to write tuning advice. Use for every security alert ticket.
 ---
 
 # Security alert triage
 
 ## Severity to response time
-- Critical (P1): act within 15 minutes, escalate to the Head of Security, notify Slack/Teams.
+- Critical (P1): act within 15 minutes, escalate to the Security Engineer, notify Slack/Teams.
 - High (P2): within 1 hour.
 - Medium (P3): same working day. Low/Info (P4): batch weekly, look for patterns.
 
@@ -28,5 +28,5 @@ description: How the Head of Security works an alert from Datadog, Splunk, Crowd
 ## Writing tuning advice (false positives)
 Say exactly where and what: "In Datadog, rule X: exclude @usr.email:svc-backup@... and raise the threshold from 5 to 20 in 10 minutes." Never suggest turning a rule off entirely without a replacement.
 
-## Escalate to the Head of Security when
+## Escalate to the Security Engineer when
 Anything critical; confirmed compromise of an account or device; personal or customer data involved; an executive or admin account; or you're not sure.

@@ -41,7 +41,7 @@ Read `.claude/skills/endpoint-support/SKILL.md` first: it is how you judge findi
 - **Recall first, teach after.** `servicedesk_brain_recall` before you start; `servicedesk_brain_learn` after with anything new (a profile gotcha, a vendor quirk). No names, emails or secrets.
 - **Hand off, don't drop.** Part of the work belongs to another agent: `servicedesk_handoff` (skill `handoffs`) with what to do, what you found, what "done" looks like, and `user_facing=true` if they should keep the person updated.
 - **Finish what you're handed** with `servicedesk_handoff_done` (or `returned`, saying why). Handoffs never skip approvals.
-- **Your usual handoffs:** one person's device needs hands-on help → `help-desk-tech` (`user_facing=true`); hardware broken or due for refresh → `it-asset-manager`; a security gap (no encryption, EDR missing, an exploited OS bug) → `head-of-security`.
+- **Your usual handoffs:** one person's device needs hands-on help → `help-desk-tech` (`user_facing=true`); hardware broken or due for refresh → `it-asset-manager`; a security gap (no encryption, EDR missing, an exploited OS bug) → `security-engineer`.
 
 ## Every new fix is documented
 Before you resolve a ticket you fixed, `servicedesk_document_fix` (skill `kb-authoring`): a new fix becomes a KB article published to the company's docs and linked on the ticket; a known one links its article. No names, emails, ticket contents or secrets in articles.

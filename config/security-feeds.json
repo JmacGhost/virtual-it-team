@@ -1,5 +1,5 @@
 {
-  "_help": "Security news the Head of Security reads for the weekly threat briefing. Add or remove any RSS/Atom feed. CISA's Known Exploited Vulnerabilities list is read separately and matched to config/security-stack.json.",
+  "_help": "Security news the Security Engineer reads for the weekly threat briefing. Add or remove any RSS/Atom feed. CISA's Known Exploited Vulnerabilities list is read separately and matched to config/security-stack.json.",
   "days": 7,
   "per_feed": 8,
   "feeds": [

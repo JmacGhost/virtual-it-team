@@ -174,7 +174,7 @@ With `npm run listen` running (in Docker it always is), the team works on its ow
 
 **Bring requests in automatically:**
 - **Slack or Teams:** set them up in Settings > Chat. Posts become tickets and answers go back to the thread.
-- **Alerts** (Datadog, Splunk, CrowdStrike, Defender, Jamf Protect): send them to `/webhook/inbound` with your `WEBHOOK_SECRET`. The Head of Security triages each one.
+- **Alerts** (Datadog, Splunk, CrowdStrike, Defender, Jamf Protect): send them to `/webhook/inbound` with your `WEBHOOK_SECRET`. The Security Engineer triages each one.
 - **HR:** a new starter or leaver in the HR source of truth starts onboarding or offboarding on its own, as one ticket with ordered subtasks.
 
 **Recommended rollout:**
