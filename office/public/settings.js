@@ -382,6 +382,12 @@
     const qGroups = qOrder.map((g) => [g, (S.quick || []).filter((q) => (q.group || 'Other') === g).sort((a, b) => a.vendor.localeCompare(b.vendor))]).filter(([, l]) => l.length);
     $('keyQuick').innerHTML = (S.quick || []).length ? `<div class="panel"><h3>Quick add an MCP server</h3>${qGroups.map(([g, l]) => `<h4 class="qhead">${esc(g)}</h4><div class="qgrid">${l.map(qTile).join('')}</div>`).join('')}
       <div class="body"><p class="note">After adding one, paste its keys below, then choose its tools under Tools. Agents get no tools until you do.</p></div></div>` : '';
+    // servers already added: they stay on this page with their state (signed in, needs sign-in, needs keys) and a Sign in button
+    const stateTag = (a) => a.needs.length ? tag('warn', `Needs keys: ${a.needs.join(', ')}`) : a.oauth ? `<span class="tag" data-mcpstate="${esc(a.name)}">Checking…</span>` : tag('ok', 'Keys set');
+    $('keyAdded').innerHTML = (S.added || []).length ? `<div class="panel"><h3>Added MCP servers <span class="sub" style="font-weight:400">${S.added.length} added</span></h3>
+      ${table(S.added.map((a) => `<tr><td><b>${esc(a.vendor)}</b><br><small class="sub">${esc(a.name)} · ${esc(a.group)}${a.tools ? ` · ${a.tools} tool${a.tools === 1 ? '' : 's'} on its list` : ''}</small></td><td>${stateTag(a)}<div class="sub" data-mcpdetail="${esc(a.name)}" style="font-size:12.5px"></div></td><td style="white-space:nowrap;text-align:right">${a.oauth ? `<button class="btn primary" data-mcpsignin="${esc(a.name)}">Sign in</button> <a class="btn" data-mcplink="${esc(a.name)}" target="_blank" rel="noopener" hidden>Open the sign-in page</a> ` : ''}<button class="btn" data-open="mcp">Tools</button></td></tr>`).join(''))}
+      <div class="body"><p class="note">A server that signs in through the browser keeps its login in Claude Code on this computer. Sign in here once, then choose its tools under Tools.</p></div></div>` : '';
+    mcpStatuses();
     $('keyGroups').innerHTML = panels.join('') || '<div class="panel"><div class="body"><p class="note">No keys yet. Quick add a server above, or add your own under Tools, and the keys it needs show up here. The AI\'s sign-in is on the AI engine page.</p></div></div>';
   }
 
@@ -611,6 +617,40 @@
     }
     b.disabled = true;
     if (!(await post('server-quick', { id: b.dataset.quick }))) b.disabled = false;
+  });
+  // sign-in servers: ask Claude Code how each one is doing, and start its browser sign-in
+  const MCP_TAG = { ok: 'ok', signin: 'warn', approve: 'warn', failed: 'warn', missing: 'warn', unknown: '' };
+  function paintMcp(st) {
+    const t = document.querySelector(`[data-mcpstate="${CSS.escape(st.name)}"]`), d = document.querySelector(`[data-mcpdetail="${CSS.escape(st.name)}"]`);
+    const b = document.querySelector(`[data-mcpsignin="${CSS.escape(st.name)}"]`), a = document.querySelector(`[data-mcplink="${CSS.escape(st.name)}"]`);
+    if (t) { t.className = `tag ${st.running ? '' : MCP_TAG[st.state] || ''}`; t.textContent = st.running ? 'Signing in…' : st.state === 'ok' ? 'Signed in' : st.state === 'signin' ? 'Needs sign-in' : st.state === 'approve' ? 'Needs approval' : st.state === 'missing' ? 'Not installed yet' : st.state === 'failed' ? 'Not reachable' : 'Unknown'; }
+    if (d) d.textContent = st.running ? 'Finish signing in in the browser window that just opened. This page updates by itself.' : st.error ? `The sign-in didn't finish: ${st.error}` : st.detail || '';
+    if (b) { b.textContent = st.state === 'ok' ? 'Sign in again' : 'Sign in'; b.disabled = !!st.running || st.installed === false; }
+    if (a) { a.hidden = !(st.running && st.url); if (st.url) a.href = st.url; }
+  }
+  async function mcpStatuses(servers, force) {
+    if (!(S.added || []).some((a) => a.oauth)) return {};
+    try {
+      const r = await fetch('/api/settings/mcp-status', { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify({ servers, force }) });
+      const j = await r.json(); for (const st of Object.values(j.servers || {})) paintMcp(st); return j.servers || {};
+    } catch { return {}; }
+  }
+  const mcpTimers = {};
+  function watchMcp(name) {
+    clearInterval(mcpTimers[name]);
+    const until = Date.now() + 5 * 60e3;
+    mcpTimers[name] = setInterval(async () => {
+      const st = (await mcpStatuses([name], true))[name];
+      if (!st) return;
+      if (!st.running || Date.now() > until) { clearInterval(mcpTimers[name]); if (st.state === 'ok') load(false); }
+    }, 2500);
+  }
+  $('keyAdded').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-mcpsignin]'); if (!b) return;
+    b.disabled = true;
+    const r = await post('mcp-signin', { server: b.dataset.mcpsignin });
+    if (!r) { b.disabled = false; return; }
+    paintMcp(r); watchMcp(b.dataset.mcpsignin);
   });
   $('keyGroups').addEventListener('click', async (e) => {
     const rm = e.target.closest('button[data-keyremove]');
