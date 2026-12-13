@@ -48,9 +48,6 @@ nav.rail button.on{background:var(--sel)}
 nav.rail button.on::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--blue)}
 nav.rail button.on svg{color:var(--ink)}
 nav.rail .lbl{flex:1}
-nav.rail .num{width:22px;height:22px;flex:none;border-radius:999px;display:grid;place-items:center;font:600 12px var(--sans);color:var(--muted);border:1.5px solid var(--line2)}
-nav.rail .num.ok{background:#1f9d63;border-color:#1f9d63;color:#fff}
-nav.rail .num.opt{border-style:dashed}
 .count{min-width:20px;height:20px;padding:0 6px;border-radius:999px;display:inline-grid;place-items:center;font:600 11.5px var(--sans);color:#fff;background:var(--blue)}
 .count.bad{background:#e5486f}
 .count:empty{display:none}
@@ -248,17 +245,17 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
   <aside class="side">
     <div class="brand"><span class="logo" aria-hidden="true">VIT</span>Virtual IT Team</div>
     <nav class="rail" role="tablist" aria-label="Settings, in setup order">
-      <button role="tab" data-tab="ai"><span class="num" id="step-ai" aria-hidden="true">1</span><span class="lbl">AI engine</span><span class="count bad" id="meta-ai"></span></button>
-      <button role="tab" data-tab="keys"><span class="num" id="step-keys" aria-hidden="true">2</span><span class="lbl">API keys &amp; MCP servers</span><span class="count bad" id="meta-keys"></span></button>
-      <button role="tab" data-tab="guards"><span class="num" id="step-guards" aria-hidden="true">3</span><span class="lbl">Guard rails</span></button>
-      <button role="tab" data-tab="mcp"><span class="num" id="step-mcp" aria-hidden="true">4</span><span class="lbl">Tools</span><span class="count bad" id="meta-mcp"></span></button>
-      <button role="tab" data-tab="access"><span class="num" id="step-access" aria-hidden="true">5</span><span class="lbl">Access</span></button>
-      <button role="tab" data-tab="chat"><span class="num" id="step-chat" aria-hidden="true">6</span><span class="lbl">Chat</span></button>
-      <button role="tab" data-tab="roles"><span class="num" id="step-roles" aria-hidden="true">7</span><span class="lbl">Roles</span><span class="count" id="meta-roles"></span></button>
-      <button role="tab" data-tab="rules"><span class="num" id="step-rules" aria-hidden="true">8</span><span class="lbl">Team rules</span></button>
-      <button role="tab" data-tab="signin"><span class="num" id="step-signin" aria-hidden="true">9</span><span class="lbl">Sign-in</span><span class="count bad" id="meta-signin"></span></button>
-      <button role="tab" data-tab="accounts"><span class="num" id="step-accounts" aria-hidden="true">10</span><span class="lbl">Accounts</span></button>
-      <button role="tab" data-tab="restart"><span class="num" id="step-restart" aria-hidden="true">11</span><span class="lbl">Update &amp; restart</span></button>
+      <button role="tab" data-tab="ai"><span class="lbl">AI engine</span><span class="count bad" id="meta-ai"></span></button>
+      <button role="tab" data-tab="keys"><span class="lbl">API keys &amp; MCP servers</span><span class="count bad" id="meta-keys"></span></button>
+      <button role="tab" data-tab="guards"><span class="lbl">Guard rails</span></button>
+      <button role="tab" data-tab="mcp"><span class="lbl">Tools</span><span class="count bad" id="meta-mcp"></span></button>
+      <button role="tab" data-tab="access"><span class="lbl">Access</span></button>
+      <button role="tab" data-tab="chat"><span class="lbl">Chat</span></button>
+      <button role="tab" data-tab="roles"><span class="lbl">Roles</span><span class="count" id="meta-roles"></span></button>
+      <button role="tab" data-tab="rules"><span class="lbl">Team rules</span></button>
+      <button role="tab" data-tab="signin"><span class="lbl">Sign-in</span><span class="count bad" id="meta-signin"></span></button>
+      <button role="tab" data-tab="accounts"><span class="lbl">Accounts</span></button>
+      <button role="tab" data-tab="restart"><span class="lbl">Update &amp; restart</span></button>
       <button role="tab" data-tab="apps"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span class="lbl">Apps and owners</span><span class="count bad" id="meta-apps"></span></button>
     </nav>
     <div class="foot"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><a href="/">Back to the office</a></div>
@@ -475,7 +472,6 @@ select.port.lead{background-color:var(--lead-bg);color:var(--lead)}
               <div id="aiClaudeRow"><label class="f" for="aiClaudeMode">How the agents sign in to Claude</label><select id="aiClaudeMode"><option value="login">Sign in with your Claude account (browser, single sign-on works)</option><option value="token">Claude subscription token (Pro or Max plan)</option><option value="api">Anthropic API key (pay per use)</option></select></div>
               <div id="aiLoginRow" hidden>
                 <p class="note" id="aiLoginState" style="margin-top:10px"></p>
-                <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13.5px"><input type="checkbox" id="aiSso" style="width:auto;margin:0" /> My company signs in to Claude with single sign-on (SSO)</label>
                 <label class="f" for="aiEmail">Work email (optional, fills in the sign-in page)</label><input id="aiEmail" type="email" autocomplete="email" placeholder="you@company.com" />
                 <div style="margin-top:10px;display:flex;gap:12px;align-items:center"><button class="btn primary" id="aiSignIn" type="button">Sign in with Claude</button><button class="btn" id="aiSignOut" type="button" hidden>Sign out</button><a id="aiSignInLink" target="_blank" rel="noopener" hidden>Open the sign-in page</a></div>
               </div>
