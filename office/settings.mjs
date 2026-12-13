@@ -848,6 +848,8 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
         okta: { keys: has('OKTA_ORG_URL', 'OKTA_API_TOKEN'), org: e.OKTA_ORG_URL || '', live: e.OKTA_MODE === 'live' },
         google: { file: e.GOOGLE_SERVICE_ACCOUNT_FILE || '', admin: e.GOOGLE_ADMIN_EMAIL || '', live: e.GOOGLE_MODE === 'live' },
         freshdesk: { on: !!extras.freshdesk?.enabled, keys: has('FRESHDESK_API_KEY', 'FRESHDESK_DOMAIN'), domain: e.FRESHDESK_DOMAIN || '' },
+        docs: { app: e.DOCS_APP || 'none', parent: e.DOCS_PARENT || '', folder: e.DOCS_IT_FOLDER || '', layout: e.DOCS_FOLDER_LAYOUT || 'by-category', url: !!e.DOCS_PUBLISH_URL,
+          notion: !!extras.notion?.enabled, confluence: !!extras.confluence?.enabled, googleDrive: !!extras['google-drive']?.enabled, sharepoint: !!extras['microsoft-365']?.enabled },
         choices: readJson(p('data/setup.json')).choices || {},
       };
     },
@@ -912,19 +914,20 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     // the wizard's plain (non-secret) values and its picks; secrets go through setKey / setChat
     setupSave({ values = {}, choices } = {}, by) {
       const ALLOWED = { OKTA_ORG_URL: /^https:\/\/[a-z0-9.-]+$/i, OKTA_MODE: /^(live|simulated)$/, GOOGLE_MODE: /^(live|simulated)$/, GOOGLE_SERVICE_ACCOUNT_FILE: /^[\w./ -]{1,200}$/, GOOGLE_ADMIN_EMAIL: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
-        FRESHDESK_DOMAIN: /^[a-z0-9.-]+\.freshdesk\.com$/i, MS_TENANT_ID: /^[\w.-]{1,100}$/, MS_CLIENT_ID: /^[\w-]{1,100}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, ATLASSIAN_EMAIL: /^([^@\s]+@[^@\s]+\.[^@\s]+)?$/ };
+        FRESHDESK_DOMAIN: /^[a-z0-9.-]+\.freshdesk\.com$/i, MS_TENANT_ID: /^[\w.-]{1,100}$/, MS_CLIENT_ID: /^[\w-]{1,100}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, ATLASSIAN_EMAIL: /^([^@\s]+@[^@\s]+\.[^@\s]+)?$/,
+        DOCS_PUBLISH_URL: /^https:\/\/\S{3,300}$/ };
       const up = {};
       for (const [k, v] of Object.entries(values)) {
         if (!ALLOWED[k]) throw new Error(`${k} can't be set here`);
         const val = String(v ?? '').trim().replace(/\/+$/, '');
-        if (val && !ALLOWED[k].test(val)) throw new Error({ OKTA_ORG_URL: 'The Okta address looks like https://yourcompany.okta.com', FRESHDESK_DOMAIN: 'The Freshdesk domain looks like yourcompany.freshdesk.com', ATLASSIAN_SITE: 'The Jira site looks like yourcompany.atlassian.net' }[k] || `Check ${k}`);
+        if (val && !ALLOWED[k].test(val)) throw new Error({ OKTA_ORG_URL: 'The Okta address looks like https://yourcompany.okta.com', FRESHDESK_DOMAIN: 'The Freshdesk domain looks like yourcompany.freshdesk.com', DOCS_PUBLISH_URL: 'The docs URL starts with https://', ATLASSIAN_SITE: 'The Jira site looks like yourcompany.atlassian.net' }[k] || `Check ${k}`);
         if (val) up[k] = val;
       }
       if (Object.keys(up).length) writeEnv(up);
       if (choices) {
         const s0 = readJson(p('data/setup.json'));
         fs.mkdirSync(p('data'), { recursive: true });
-        fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...s0, choices: { ...(s0.choices || {}), ...Object.fromEntries(Object.entries(choices).filter(([k, v]) => ['idp', 'desk', 'chat'].includes(k) && /^[a-z]{1,20}$/.test(v))) } }, null, 2) + '\n');
+        fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...s0, choices: { ...(s0.choices || {}), ...Object.fromEntries(Object.entries(choices).filter(([k, v]) => ['idp', 'desk', 'chat', 'docs'].includes(k) && /^[a-z-]{1,20}$/.test(v))) } }, null, 2) + '\n');
       }
       return done(by, 'setup', `setup: ${Object.keys(up).join(', ') || 'choices saved'}`, { installAgents: false, restart: !!Object.keys(up).length });
     },
