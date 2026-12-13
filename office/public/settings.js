@@ -43,12 +43,9 @@
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
   const TITLES = { setup: 'Setup', apps: 'Apps and owners', chat: 'Chat', restart: 'Update & restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', accounts: 'Accounts', keys: 'API keys & MCP servers' };
-  const doneSteps = () => { try { return JSON.parse(localStorage.getItem('vitSetupDone') || '{}'); } catch { return {}; } };
   document.addEventListener('click', (e) => {
     const o = e.target.closest('[data-open]');
-    if (o) { history.replaceState(null, '', '#' + o.dataset.open); show(o.dataset.open); return; }
-    const b = e.target.closest('.donebtn'); if (!b) return;
-    const d = doneSteps(); d[b.dataset.step] = !d[b.dataset.step]; localStorage.setItem('vitSetupDone', JSON.stringify(d)); renderRail();
+    if (o) { history.replaceState(null, '', '#' + o.dataset.open); show(o.dataset.open); }
   });
   function renderRail() {
     const vendor = S.servers.filter((s) => !s.builtIn), on = vendor.filter((s) => s.enabled);
@@ -65,29 +62,6 @@
     $('meta-keys').textContent = '';
     $('mcpMeta').innerHTML = `${on.length} of ${vendor.length} on${missing.length ? `<br>${missing.length} missing a key` : ''}`;
     $('keysMeta').innerHTML = `${list.length - unset} set<br>${unset} not set`;
-    // setup checklist: each step goes green once it is set up properly (Roles and Team rules are optional)
-    const r = (k) => (S.rules.find((x) => x.key === k) || {}).value || '';
-    const aiKeySet = a.provider === 'claude' ? a.claudeSignedIn : !a.problem;
-    const keysOk = aiKeySet && list.filter((k) => k.group === 'server').every((k) => k.set);
-    const ok = {
-      ai: !aiBad, keys: keysOk,
-      guards: !!r('VIT_COMPANY_DOMAIN') && r('VIT_COMPANY_DOMAIN') !== 'yourcompany.com' && !!r('SENIOR_IT_EMAIL'),
-      mcp: vendor.length > 0 && !missing.length,
-      access: vendor.length > 0 && vendor.every((s) => Object.keys(s.access || {}).length > 0),
-      chat: S.chat && (S.chat.slack.connected || S.chat.teams.connected || S.chat.webhooks.connected) ? true : null, roles: null, rules: null,
-      signin: !!S.sso?.active,
-      restart: !restartWhy.size,
-    };
-    // a step is ticked only when you mark it complete (Restart still ticks itself once nothing is waiting);
-    // the automatic check just warns when a step marked complete still looks unfinished
-    const marked = doneSteps();
-    for (const [t, auto] of Object.entries(ok)) {
-      const v = t === 'restart' ? auto : marked[t] ? true : auto === null ? null : false;
-      const el = $('step-' + t); if (!el) continue;
-      el.textContent = v ? '✓' : String([...document.querySelectorAll('nav.rail button .num')].findIndex((n) => n.id === 'step-' + t) + 1);
-      el.className = 'num' + (v ? ' ok' : v === null ? ' opt' : '');
-      el.parentElement.title = v ? 'Set up' : v === null ? 'Optional' : 'Not set up yet';
-    }
     // the Setup tab: steps 1 to 9 in order, each with its state, a way to open it and to mark it complete
     const STEPS = [['ai', 'Pick the AI the agents use and sign it in.'], ['keys', 'Add the MCP servers you use and fill in their keys.'],
       ['guards', 'Company domain, senior IT and what agents may do on their own.'], ['mcp', 'Switch on the tools each server gives the team.'],
@@ -596,7 +570,7 @@
     catch (e) { $('aiLoginState').textContent = e.message; }
   });
   $('aiSignIn').addEventListener('click', async () => {
-    try { paintSignIn(await signInAsk('claude-signin', { sso: $('aiSso').checked, email: $('aiEmail').value.trim() })); watchSignIn(); }
+    try { paintSignIn(await signInAsk('claude-signin', { email: $('aiEmail').value.trim() })); watchSignIn(); }
     catch (e) { $('aiLoginState').textContent = e.message; }
   });
   $('aiBase').addEventListener('change', loadAiModels);
