@@ -1694,8 +1694,8 @@ async function startWalk() {
   model.scale.setScalar(CHAR_H / (bb.max.y - bb.min.y));
   shadows(model);
   const root = new THREE.Group(); root.add(model);
-  root.position.set(0, 0, Z_FRONT - 2);
-  root.rotation.y = Math.PI; // facing into the office
+  root.position.set(0, 0.06, ZB); // on the walkway in front of the rooms, facing into the office
+  root.rotation.y = Math.PI;
   scene.add(root);
   const mixer = new THREE.AnimationMixer(model);
   const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)]));
@@ -1746,9 +1746,10 @@ function walkStep(dt) {
   } else play(w, 'idle');
   w.mixer.update(dt);
   // camera behind and above, looking a little ahead
-  const back = new THREE.Vector3(p.x - Math.sin(w.heading) * 4.2, p.y + 2.6, p.z - Math.cos(w.heading) * 4.2);
+  // high enough to see over desks and partitions
+  const back = new THREE.Vector3(p.x - Math.sin(w.heading) * 4.6, p.y + 5.2, p.z - Math.cos(w.heading) * 4.6);
   camera.position.lerp(back, Math.min(1, dt * 5));
-  camera.lookAt(p.x + Math.sin(w.heading) * 2, p.y + 1, p.z + Math.cos(w.heading) * 2);
+  camera.lookAt(p.x + Math.sin(w.heading) * 2.2, p.y + 0.6, p.z + Math.cos(w.heading) * 2.2);
   // the nearest agent within reach: who they are and what they're doing
   let best = null, bestD = 2.4;
   for (const v of agents.values()) {
