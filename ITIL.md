@@ -36,7 +36,7 @@ becomes a problem record. The root cause goes on the problem, the workaround is 
 and the permanent fix is raised as a change for senior IT.
 
 ## Access and SSO (Service request management, Change enablement)
-The Help Desk Access Manager owns the naming rules for apps and groups (`<co>-<app>`, `<co>-app-<app>-users|admins`,
+The Helpdesk Access Manager owns the naming rules for apps and groups (`<co>-<app>`, `<co>-app-<app>-users|admins`,
 `<co>-dept-<team>`, set by `VIT_NAME_PREFIX`) and checks them on every request. A new app starts as a change
 request that names its owner. Once senior IT approves both, it follows a test-first transition: a hidden
 `<co>-<app>-test` copy with a test user, the owner's "test passed", then a release change for senior IT. After the
@@ -45,7 +45,7 @@ release the owner approves access. The app register (Settings, Apps and owners) 
 ## Working together: handoffs (Service value chain)
 One ticket, many hands. The agent who owns a ticket hands parts of the work to others with `servicedesk_handoff`
 (skill `handoffs`), in any direction: the Security Engineer hands the user-facing follow-up after a phishing click to
-the Help Desk Tech, the Tech hands a suspicious pop-up to Security, anyone hands a device check to the Endpoint
+the Helpdesk Tech, the Tech hands a suspicious pop-up to Security, anyone hands a device check to the Endpoint
 Engineer. Each handoff is a linked task; the listener wakes the receiver at once and wakes the giver again when it's
 done (`servicedesk_handoff_done`). With `user_facing=true` the receiver becomes the user's contact until the ticket
 closes. The service desk refuses to resolve a ticket while any handoff on it is open. Handoffs never get around

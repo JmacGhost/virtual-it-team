@@ -272,7 +272,7 @@ server.registerTool(
   'servicedesk_handoff',
   {
     description:
-      'Hand part of a ticket to another agent, in any direction (e.g. Security Engineer -> Help Desk Tech for the user-facing follow-up, Help Desk Tech -> Endpoint Engineer for a device check). ' +
+      'Hand part of a ticket to another agent, in any direction (e.g. Security Engineer -> Helpdesk Tech for the user-facing follow-up, Helpdesk Tech -> Endpoint Engineer for a device check). ' +
       'Creates a linked handoff task assigned to them; the listener wakes them straight away. You keep the ticket and close it once every handoff is done (the service desk refuses to close it before). ' +
       'user_facing=true makes them the person who talks to the end user on this ticket until it closes. Use servicedesk_handoff_done when you finish a handoff given to you.',
     inputSchema: {

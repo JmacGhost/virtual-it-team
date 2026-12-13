@@ -11,4 +11,4 @@ You'll get an email from our equipment partner, Firstbase, with a link to sign i
 
 If you have any questions, just reply to this email.
 
-IT Help Desk
+IT Helpdesk

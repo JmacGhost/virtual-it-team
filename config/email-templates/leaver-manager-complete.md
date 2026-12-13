@@ -9,6 +9,6 @@ IT offboarding for {{name}} (last day {{last_day}}) is complete:
 - Devices locked: {{devices_locked}}
 - Equipment return: {{return_status}}
 
-If you need access to their files or mailbox, reply to this email and the Help Desk will set it up.
+If you need access to their files or mailbox, reply to this email and the Helpdesk will set it up.
 
-IT Help Desk
+IT Helpdesk

@@ -7,8 +7,8 @@ Everything here is done in the office's **⚙️ Settings** unless it says Termi
 
 ## 1. How it works (the five-minute version)
 
-- **Agents are your IT staff.** Each is a Claude (or OpenAI, Gemini, Azure) agent with one job: Triage, Help Desk Tech, Access Manager, Onboarding Coordinator, Asset Manager, Endpoint, Network, Security, Incident Manager and the Help Desk Lead. You can add your own.
-- **Everything is a ticket.** A request comes in (chat, Slack, Teams, email, a webhook, or a ticket in Jira), becomes a ticket, and **Help Desk Triage** sends it to the right agent.
+- **Agents are your IT staff.** Each is a Claude (or OpenAI, Gemini, Azure) agent with one job: Triage, Helpdesk Tech, Access Manager, Onboarding Coordinator, Asset Manager, Endpoint, Network, Security, Incident Manager and the Helpdesk Lead. You can add your own.
+- **Everything is a ticket.** A request comes in (chat, Slack, Teams, email, a webhook, or a ticket in Jira), becomes a ticket, and **Helpdesk Triage** sends it to the right agent.
 - **Agents pass work to each other** with handoffs, and a ticket can't close while a handoff is open.
 - **People stay in charge.** Any admin or configuration change becomes a **change request** for senior IT to approve. Agents never delete anything, and never put passwords or MFA codes anywhere.
 - **The team learns.** Every fix is written up as a knowledge-base article, and lessons go into a shared **team brain** that every agent reads before it starts.
@@ -112,7 +112,7 @@ Chat changes apply after a restart.
 Each agent's one-line job, model, effort and instructions. **Add a custom role** to create a new
 team member:
 - **Short name** (like `facilities-coordinator`) and **Position** (its job title).
-- **What it does** in one line. Triage and the Help Desk Lead read this to decide what work to send it.
+- **What it does** in one line. Triage and the Helpdesk Lead read this to decide what work to send it.
 - **Model and effort.** Haiku with low effort is cheap and fast. Sonnet with medium effort suits most jobs. Opus with high effort is for the hard ones.
 - **Instructions:** its own playbook. Cover how it works a ticket, what it may and may not do, and when it asks a human.
 
@@ -166,7 +166,7 @@ With `npm run listen` running (in Docker it always is), the team works on its ow
 | New tickets are triaged and routed | Every 60 seconds | Check for new work every (seconds) |
 | User replies wake the ticket's owner | As they arrive | — |
 | Joiners and leavers move along, step by step | Every 15 minutes, and at once for new HR records | Move workflows along every (minutes) |
-| Help Desk Lead checks every open ticket (right owner, not stuck, human needed?) | Regularly | Help Desk Lead reviews the desk every (minutes) |
+| Helpdesk Lead checks every open ticket (right owner, not stuck, human needed?) | Regularly | Helpdesk Lead reviews the desk every (minutes) |
 | Asset, endpoint, network and security reviews (read-only) | Your choice, 0 = off | Review every (hours) |
 | Weekly threat briefing and posture review | Weekly | Security review every (hours) |
 | Approved or rejected change requests wake the agent that raised them | As approved | — |
@@ -180,7 +180,7 @@ With `npm run listen` running (in Docker it always is), the team works on its ow
 **Recommended rollout:**
 1. Week 1: Simulate on, every server at Viewer. Send test tickets and read what the agents do.
 2. Week 2: switch Simulate off for one system at a time. Keep change approvals on.
-3. Then raise Access only where an agent clearly needs it, and add custom roles for work that keeps landing with the Help Desk Lead.
+3. Then raise Access only where an agent clearly needs it, and add custom roles for work that keeps landing with the Helpdesk Lead.
 
 ---
 

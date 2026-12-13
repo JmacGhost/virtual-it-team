@@ -173,7 +173,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
       onMessage(existing.id);
       return { ticket: existing, created: false };
     }
-    // a task from senior IT for the team (goes to the Help Desk Lead to split up, not to triage)
+    // a task from senior IT for the team (goes to the Helpdesk Lead to split up, not to triage)
     const seniorTask = isSenior(from);
     const summary = (seniorTask ? '[Senior IT task] ' : '') + (text.split(/[.!?\n]/)[0].slice(0, 90) || 'Help request');
     const channelName = ['teams', 'slack', 'email', 'portal'].includes(source) ? source : 'portal';
@@ -183,7 +183,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     if (!t.meta?.chat) await sd.updateTicket(t.id, { meta: { chat } });
     office({ type: 'ticket', action: 'created', ticket: t });
     await tellUser({ ...t, meta: { chat } }, seniorTask
-      ? `Got it. I've logged your task as ${t.id}. The Help Desk Lead will split it across the team and report back here. Reply to add anything.`
+      ? `Got it. I've logged your task as ${t.id}. The Helpdesk Lead will split it across the team and report back here. Reply to add anything.`
       : `Hi ${firstName(from)}, thanks. I've logged this as ${t.id} and the IT team is on it. Reply here to add anything.`, 'created');
     onMessage(t.id);
     return { ticket: t, created: true };
@@ -270,7 +270,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
 
   // ---------- questions for the IT team (no ticket) ----------
   // "Are all C-level requests P1?" A question is answered read-only by the team (onAsk, the listener runs the
-  // Help Desk Lead with reading tools only). Nothing is logged as a ticket; questions live in data/chat/questions.json.
+  // Helpdesk Lead with reading tools only). Nothing is logged as a ticket; questions live in data/chat/questions.json.
   const qFile = path.join(dataDir, 'chat', 'questions.json');
   const readQ = () => (fs.existsSync(qFile) ? JSON.parse(fs.readFileSync(qFile, 'utf8')) : []);
   const writeQ = (all) => { fs.mkdirSync(path.dirname(qFile), { recursive: true }); fs.writeFileSync(qFile, JSON.stringify(all.slice(-500), null, 2)); };

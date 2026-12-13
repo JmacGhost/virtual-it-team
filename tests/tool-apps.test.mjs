@@ -35,7 +35,7 @@ test('apps: Microsoft 365 tools fall into apps you would recognise', () => {
 
 test('apps: on Microsoft 365 an agent in a group gets exactly its apps; others keep what they had', () => {
   const dir = sandbox();
-  const cfg = { groups: { hd: { name: 'Help Desk', agents: ['help-desk-lead'] } }, servers: { ms365: { grants: { hd: ['sign-in', 'users'] } } } };
+  const cfg = { groups: { hd: { name: 'Helpdesk', agents: ['help-desk-lead'] } }, servers: { ms365: { grants: { hd: ['sign-in', 'users'] } } } };
   const { line, changes } = A.applyToTools('Read, mcp__servicedesk__*, mcp__ms365__*', 'help-desk-lead', cfg, { root: dir });
   assert.equal(line, 'Read, mcp__servicedesk__*, mcp__ms365__verify-login, mcp__ms365__list-users');
   assert.deepEqual(changes.ms365, { tools: 2, tokens: 1100 });
@@ -75,8 +75,8 @@ test('apps: on a server you added, apps only narrow what the Access level gives'
 
 test('apps: groups and ticks can be changed, and a removed group takes its ticks with it', () => {
   const cfg = { groups: {}, servers: {} };
-  const id = A.setGroup(cfg, null, { name: 'Help Desk lookups', agents: ['help-desk-lead', 'help-desk-tech'] }, ['help-desk-lead', 'help-desk-tech']);
-  assert.equal(id, 'help-desk-lookups');
+  const id = A.setGroup(cfg, null, { name: 'Helpdesk lookups', agents: ['help-desk-lead', 'help-desk-tech'] }, ['help-desk-lead', 'help-desk-tech']);
+  assert.equal(id, 'helpdesk-lookups');
   assert.throws(() => A.setGroup(cfg, null, { name: 'x', agents: ['nobody'] }, ['help-desk-lead']), /No agent called nobody/);
   A.setGrant(cfg, 'ms365', id, 'users', true);
   A.setGrant(cfg, 'ms365', id, 'mail', true);
@@ -88,7 +88,7 @@ test('apps: groups and ticks can be changed, and a removed group takes its ticks
   assert.deepEqual(cfg.servers.ms365.grants, {});
 });
 
-test('apps: the shipped setup gives the Help Desk Lead and Tech a small part of Microsoft 365', () => {
+test('apps: the shipped setup gives the Helpdesk Lead and Tech a small part of Microsoft 365', () => {
   const cfg = A.loadToolApps(root);
   const cat = A.loadCatalog(root, 'ms365');
   const all = cat.reduce((n, t) => n + t.tokens, 0);

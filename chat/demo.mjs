@@ -30,7 +30,7 @@ export const DEMOS = {
     summary: 'New office in Manchester for 12 people', category: 'project', priority: 'P3', itil: 'service_request',
     text: 'We are opening a new office in Manchester on 2 February for 12 people. Can IT set up the network, Wi-Fi, desks and laptops so it is ready on day one?',
     beats: [
-      { by: T, status: 'triaged', assignee: LEAD, note: 'Triage: a project with several teams. Goes to the Help Desk Lead.' },
+      { by: T, status: 'triaged', assignee: LEAD, note: 'Triage: a project with several teams. Goes to the Helpdesk Lead.' },
       { by: LEAD, status: 'in_progress', add: [step('Plan the network and Wi-Fi', NET), step('Prepare 12 laptops', EP), step('Order desks equipment and register it', ASSET)], say: 'We\'re on it. The network, laptops and equipment are each with a specialist.' },
       { by: NET, done: [0], add: [step('Approve the network plan', 'senior-it', 'change')], note: 'Network plan ready. Senior IT needs to approve it before anything changes.' },
       { by: LEAD, done: [3], note: 'Senior IT approved the network plan.' },
@@ -46,7 +46,7 @@ export const DEMOS = {
     summary: 'Laptops that have not checked in for 30 days', category: 'endpoint', priority: 'P3', itil: 'service_request',
     text: 'Team, please check every laptop that has not checked in to Intune or Jamf for 30 days or more, find out who has it, and send me a summary with what you plan to do about each one by Friday.',
     beats: [
-      { by: LEAD, status: 'triaged', assignee: LEAD, note: 'A task from senior IT, so it comes straight to the Help Desk Lead.' },
+      { by: LEAD, status: 'triaged', assignee: LEAD, note: 'A task from senior IT, so it comes straight to the Helpdesk Lead.' },
       { by: LEAD, status: 'in_progress', add: [step('Find laptops with no check-in for 30 days', EP), step('Find out who has them', ASSET)], say: 'On it. The Endpoint Engineer is finding the laptops and the Asset Manager is checking who has them.' },
       { by: EP, done: [0], note: 'Example result: 2 laptops have not checked in for 30 days.' },
       { by: ASSET, done: [1], note: 'Example result: one is a spare in the cupboard, one is with someone on leave.' },

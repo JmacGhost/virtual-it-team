@@ -1,4 +1,4 @@
-// Which open tickets the Help Desk Lead should look at now, so a review only runs (and only costs) when it's useful.
+// Which open tickets the Helpdesk Lead should look at now, so a review only runs (and only costs) when it's useful.
 // A ticket is due when it changed since the last finished review, or has since then been left too long:
 // the same limits as the Lead's own instructions (claude-config/dot-claude/agents/help-desk-lead.md).
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;

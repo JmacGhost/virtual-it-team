@@ -80,7 +80,7 @@ test('an agent works a real ticket through the service desk on another model', {
   assert.ok(names.includes('mcp__servicedesk__servicedesk_get_ticket') && names.includes('read_skill') && names.includes('Read'));
   assert.ok(!names.includes('mcp__servicedesk__servicedesk_resolve_ticket'), 'triage only gets the tools on its own list');
   assert.ok(!names.some((n) => n.startsWith('mcp__security__')));
-  assert.match(seen[0].messages[0].content, /Help Desk Triage[\s\S]*Team rules/);
+  assert.match(seen[0].messages[0].content, /Helpdesk Triage[\s\S]*Team rules/);
   assert.match(seen[1].messages.at(-1).content, /VPN drops every hour/);
 });
 

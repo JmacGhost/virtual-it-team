@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Ticket listener: wakes the agents as soon as work arrives, so nobody has to ask.
-//  - New service-desk tickets  -> Help Desk Triage (Haiku, low effort) triages and routes each one.
+//  - New service-desk tickets  -> Helpdesk Triage (Haiku, low effort) triages and routes each one.
 //  - A user replies on a ticket -> the agent who owns it picks the conversation up again and answers.
 //  - New joiners/leavers in HR -> the Onboarding Coordinator starts their workflow straight away.
 //  - Every WORKFLOW_EVERY_MIN  -> one workflow pass, to move waiting steps along (orders shipping, returns).
 //    Skipped when no joiner or leaver has anything outstanding, so an empty pass costs nothing.
-//  - Every SUPERVISE_EVERY_MIN -> the Help Desk Lead reviews tickets that changed or waited too long: right owner, not stuck,
+//  - Every SUPERVISE_EVERY_MIN -> the Helpdesk Lead reviews tickets that changed or waited too long: right owner, not stuck,
 //    human needed? Skipped when there are none. Every VIT_SUPERVISE_FULL_EVERY_HOURS (daily) it checks all open tickets.
 //  - Every VIT_ASSET_REVIEW_EVERY_HOURS (weekly) -> the IT Asset Manager reviews the asset register.
 //  - Every VIT_ENDPOINT_REVIEW_EVERY_HOURS (weekly) -> the Endpoint Engineer reviews devices and configurations.
@@ -189,7 +189,7 @@ function runClaude(label, agent, prompt, effort, ticket = null) {
 }
 
 // ---- questions for the IT team from the test chat: answered read-only, no ticket ----
-// Runs the Help Desk Lead with only reading tools (files, KB, ticket search). It can't create, change or comment
+// Runs the Helpdesk Lead with only reading tools (files, KB, ticket search). It can't create, change or comment
 // on tickets or touch any system: anything else is denied in print mode.
 const ASK_TOOLS = ['Read', 'Grep', 'Glob', 'mcp__servicedesk__servicedesk_search', 'mcp__servicedesk__servicedesk_get_ticket', 'mcp__servicedesk__servicedesk_kb_search', 'mcp__servicedesk__servicedesk_brain_recall'];
 let asking = 0;
@@ -309,7 +309,7 @@ async function check() {
       if (w.kind === 'new') {
         if (state.tickets.includes(t.id)) continue;
         state.tickets.push(t.id);
-        if (t.meta?.senior_it_task) { // senior IT gave the team a task: the Help Desk Lead splits it up, not triage
+        if (t.meta?.senior_it_task) { // senior IT gave the team a task: the Helpdesk Lead splits it up, not triage
           office('help-desk-lead', 'briefing', `Task from senior IT ${t.id}: ${t.summary}`);
           enqueue({ ticket: t.id, job: [`${t.id} senior IT task`, 'help-desk-lead',
             `Senior IT (${t.requester}) has given the IT team a task on ticket ${t.id}: "${t.description.slice(0, 1500)}". ` +
@@ -400,7 +400,7 @@ async function check() {
       }
     }
   } catch (e) { log(`handoff check failed: ${e.message}`); }
-  // 3. the Help Desk Lead reviews the desk: right owners, nothing stuck, humans brought in when needed
+  // 3. the Helpdesk Lead reviews the desk: right owners, nothing stuck, humans brought in when needed
   if (SUPERVISE_EVERY_MIN > 0 && Date.now() - (state.lastSupervision || 0) > SUPERVISE_EVERY_MIN * 60000 && !queued('supervision')) {
     try {
       state.lastSupervision = Date.now();
@@ -413,7 +413,7 @@ async function check() {
         enqueue({ ticket: 'supervision', run: async () => {
           const startedAt = Date.now();
           const code = await runClaude(full ? 'full desk review' : `desk review (${tickets.length} ticket(s))`, 'help-desk-lead',
-            `Do a supervision pass of the help desk now, following your instructions. ${scope} Check each has the right owner, is moving, and goes to a human when it should. Finish with a short report.`, 'low');
+            `Do a supervision pass of the helpdesk now, following your instructions. ${scope} Check each has the right owner, is moving, and goes to a human when it should. Finish with a short report.`, 'low');
           // counted from when it finishes, so the Lead's own notes don't start another review; a failed review is tried again
           if (code === 0 && !DRY) { const at = Date.now(); writeReviews({ startedAt, reviewedAt: at, fullAt: full ? at : last.fullAt }); }
           return code;

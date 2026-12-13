@@ -1,5 +1,5 @@
 // Sets up the virtual company: a fake HR source of truth (one new starter, one current employee),
-// simulated Firstbase and Microsoft 365 state, and a few sample help desk tickets.
+// simulated Firstbase and Microsoft 365 state, and a few sample helpdesk tickets.
 // Run with --reset to wipe data/ and start the demo again.
 import fs from 'node:fs';
 import path from 'node:path';

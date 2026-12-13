@@ -1,5 +1,5 @@
 ---
-title: Phishing click: hand the user side to the Help Desk
+title: Phishing click: hand the user side to the Helpdesk
 skill: security-alert-triage
 tags: [phishing, handoff, security]
 learned_by: security-engineer

@@ -32,7 +32,7 @@ export const isDemo = (t) => t?.type === 'demo'; // an example from the chat, pl
 export const isWorkflow = (t) => isDemo(t) || !!t.parent || !!t.meta?.person_key || ['workflow', 'onboarding', 'offboarding', 'subtask', 'project', 'change'].includes(t.type);
 
 // Looks at the service desk once and returns the jobs to run:
-//   { kind: 'new', ticket }   a ticket nobody has looked at -> Help Desk Triage
+//   { kind: 'new', ticket }   a ticket nobody has looked at -> Helpdesk Triage
 //   { kind: 'reply', ticket, comment, agent }  the user answered -> the agent who owns the ticket
 // `state` = { tickets: [ids already triaged], replies: { [id]: at of the last reply already handed out } }
 export async function findTicketWork(sd, state, { limit = 100 } = {}) {

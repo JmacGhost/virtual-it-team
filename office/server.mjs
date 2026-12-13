@@ -38,7 +38,7 @@ function syncCustomRoles() {
   for (const id of customIds) if (!now.has(id)) { agents.delete(id); customIds.delete(id); }
   for (const [id, r] of now) {
     customIds.add(id);
-    const label = r.title || id.replace(/-/g, ' ').replace(/\b./g, (c) => c.toUpperCase());
+    const label = r.title || id.replace(/help-desk/g, 'helpdesk').replace(/-/g, ' ').replace(/\b./g, (c) => c.toUpperCase());
     agents.set(id, { emoji: '🧩', status: 'idle', activity: [], ...agents.get(id), id, name: label, department: 'helpdesk', role: r.description });
   }
 }
@@ -269,7 +269,7 @@ async function handleSettings(req, res, url) {
       },
       restart: () => {
         const busy = busyAgents();
-        if (busy.length && !j.force) return { ok: false, busy, detail: `Not restarting: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish, or press Restart anyway: their work stops, and the Help Desk Lead picks up open tickets.` };
+        if (busy.length && !j.force) return { ok: false, busy, detail: `Not restarting: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish, or press Restart anyway: their work stops, and the Helpdesk Lead picks up open tickets.` };
         if (!supervised()) relaunch();
         setTimeout(() => process.exit(0), 500); // start-all.sh stops the listener too and Docker starts both again
         return { ok: true, detail: 'Restarting the team. The office comes back in about 30 seconds.' };

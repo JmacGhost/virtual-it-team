@@ -174,7 +174,7 @@
       <div data-for="deskPick" data-val="freshdesk">
         <ol class="how">
           <li>In Freshdesk, click your profile picture &gt; <b>Profile settings</b>, and copy <b>Your API key</b>.</li>
-          <li>Enter your Freshdesk domain and the key below. The Help Desk agents can then look up and update Freshdesk tickets.</li>
+          <li>Enter your Freshdesk domain and the key below. The Helpdesk agents can then look up and update Freshdesk tickets.</li>
         </ol>
         <label for="fdDomain">Freshdesk domain <span class="set" id="fdDomainSet"></span></label><input type="text" id="fdDomain" placeholder="yourcompany.freshdesk.com">
         <label for="fdKey">API key <span class="set" id="fdKeySet"></span></label><input type="password" id="fdKey" autocomplete="off" placeholder="Leave empty to keep the saved one">
@@ -219,7 +219,7 @@
 
     <section data-step="docs" data-title="Documentation" data-optional="1">
       <h2>6. Connect your IT documentation</h2>
-      <p class="lead">Add the server for wherever your IT docs live, so the Help Desk can search them. These are the same quick adds as Settings &gt; API keys &amp; MCP servers, where you can add more later.</p>
+      <p class="lead">Add the server for wherever your IT docs live, so the Helpdesk can search them. These are the same quick adds as Settings &gt; API keys &amp; MCP servers, where you can add more later.</p>
       <div class="qgrid" id="docsGrid"></div>
       <p class="hint" style="margin-top:14px">Confluence, Notion and Google sign in through the browser: after setup, start <code>claude</code> on this computer and run <code>/mcp</code> once. Then choose each server's tools under Settings &gt; Tools.</p>
       <div class="out" id="docsOut"></div>
@@ -426,7 +426,7 @@ function drawDocs() {
 $('docsGrid').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-docadd]'); if (!b) return;
   b.disabled = true;
-  try { await post('server-quick', { id: b.dataset.docadd }); await load(); drawDocs(); say('docsOut', 'ok', 'Added. It reaches the Help Desk agents after the restart at the end.'); }
+  try { await post('server-quick', { id: b.dataset.docadd }); await load(); drawDocs(); say('docsOut', 'ok', 'Added. It reaches the Helpdesk agents after the restart at the end.'); }
   catch (err) { b.disabled = false; say('docsOut', 'bad', err.message); }
 });
 $('docsNext').onclick = async (e) => {

@@ -63,7 +63,7 @@ export function createJiraCopy({ env, dataDir, sd, log = () => {}, nameOf = () =
   // How a message reads in Jira. Everything is written with one Jira account, so each message says who it's really from.
   // Someone who wrote in from Jira gets the team's replies as they are.
   const person = (who) => { const e = String(who || '').replace(/^user:/, ''); try { return nameOf(e) || e; } catch { return e; } };
-  const inJira = (m, t, c) => (isUserComment(m, t) ? `**${person(m.author)} (customer):**\n\n${m.body}` : c.origin === 'jira' ? m.body : `**IT Help Desk:**\n\n${m.body}`).slice(0, 30000);
+  const inJira = (m, t, c) => (isUserComment(m, t) ? `**${person(m.author)} (customer):**\n\n${m.body}` : c.origin === 'jira' ? m.body : `**IT Helpdesk:**\n\n${m.body}`).slice(0, 30000);
   async function create(jsm, s, t, c) {
     const d = await target(jsm, s);
     // it stopped halfway last time: Jira may already have the request
