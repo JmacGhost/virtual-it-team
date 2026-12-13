@@ -665,6 +665,18 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       try { fs.mkdirSync(path.dirname(files.audit), { recursive: true }); fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'ai', detail: `Claude sign-in started on this computer${sso ? ' (single sign-on)' : ''}` }) + '\n'); } catch {}
       return { ...this.claudeSignInStatus(), started: true };
     },
+    // Signs this computer out of its Claude account (claude auth logout). A saved token or API key is not touched.
+    claudeSignOut(by = 'settings') {
+      if (signIn.child) { try { signIn.child.kill(); } catch {} }
+      signIn = { running: false, url: '', error: '', started: 0, child: null };
+      const r = spawnSync(process.env.CLAUDE_BIN || 'claude', ['auth', 'logout'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 20000 });
+      if (r.error) throw new Error(/ENOENT/.test(r.error.message) ? 'Claude Code isn\'t installed on this computer.' : r.error.message);
+      loginSeen.at = 0;
+      try { fs.mkdirSync(path.dirname(files.audit), { recursive: true }); fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'ai', detail: 'Claude account signed out on this computer' }) + '\n'); } catch {}
+      const s = this.claudeSignInStatus();
+      if (s.loggedIn) throw new Error('Claude Code is still signed in. Try again, or run claude auth logout in a terminal.');
+      return { ...s, signedOut: true };
+    },
     claudeSignInStatus() {
       const s = authStatus();
       if (s.loggedIn && signIn.child) { try { signIn.child.kill(); } catch {} }
