@@ -4,7 +4,7 @@
     "remote": {
       "vendor": "Remote support (built in)",
       "docs": "REMOTE-SUPPORT.md",
-      "enabled": true,
+      "enabled": false,
       "command": "node",
       "args": [
         "mcp/remote/server.mjs"
@@ -32,7 +32,7 @@
     "microsoft": {
       "vendor": "Microsoft (Entra groups, built in)",
       "docs": "SETUP-CONNECTIONS.md",
-      "enabled": true,
+      "enabled": false,
       "command": "node",
       "args": [
         "mcp/microsoft/server.mjs"
@@ -43,7 +43,7 @@
         "MS_CLIENT_SECRET": "${MS_CLIENT_SECRET:-}"
       },
       "access": {
-        "help-desk-access-manager": "lead",
+        "help-desk-access-manager": "editor",
         "help-desk-lead": "viewer",
         "people-tech": "viewer"
       },
@@ -51,10 +51,10 @@
         "viewer": [
           "ms_status",
           "ms_find_user",
-          "ms_find_groups"
+          "ms_find_groups",
+          "ms_group_members"
         ],
         "editor": [
-          "ms_group_members",
           "ms_request_change",
           "ms_apply_change"
         ],
@@ -64,7 +64,7 @@
     "jsm": {
       "vendor": "Jira Service Management (Atlassian, built in)",
       "docs": "SETUP-CONNECTIONS.md",
-      "enabled": true,
+      "enabled": false,
       "command": "node",
       "args": [
         "mcp/jsm/server.mjs"
@@ -75,18 +75,32 @@
         "ATLASSIAN_API_TOKEN": "${ATLASSIAN_API_TOKEN:-}"
       },
       "access": {
-        "help-desk-triage": "editor",
-        "help-desk-tech": "editor",
+        "help-desk-triage": "viewer",
+        "help-desk-tech": "viewer",
         "help-desk-lead": "viewer",
-        "help-desk-access-manager": "editor",
-        "incident-manager": "editor"
+        "help-desk-access-manager": "viewer",
+        "incident-manager": "viewer"
       },
       "tools": {
-        "viewer": [],
-        "editor": [
+        "viewer": [
           "jsm_status",
-          "addOrEditJiraIssueComment",
-          "createJsmRequest"
+          "searchJsmRequests",
+          "getJsmRequest",
+          "getJsmRequestActionMetadata",
+          "getJsmRequestCreationOptions",
+          "getJsmRequestTypeFields",
+          "getJsmAgentAvailability",
+          "getJsmOpsAlerts",
+          "getJsmOpsScheduleInfo",
+          "getJsmOpsTeamInfo",
+          "getJiraIssue",
+          "listJiraIssueComments",
+          "searchJiraIssuesUsingJql"
+        ],
+        "editor": [
+          "createJsmRequest",
+          "transitionJsmRequest",
+          "addOrEditJiraIssueComment"
         ],
         "lead": []
       }
