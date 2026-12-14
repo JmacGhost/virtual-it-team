@@ -200,6 +200,13 @@ function box(w, h, d, material, x, y, z, parent = scene) {
   return m;
 }
 
+const zones = []; // { el, x0, x1, z0, z1, area }: a sign and the floor area it names
+function zoneLabel(html, cls, obj, x0, x1, z0, z1) {
+  const el = label(html, cls, obj, 0);
+  el.classList.add('zone-hidden');
+  zones.push({ el, x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), area: Math.abs((x1 - x0) * (z1 - z0)) });
+  return el;
+}
 function label(html, cls, obj, y) {
   const el = document.createElement('div');
   el.className = cls;
@@ -356,7 +363,7 @@ async function buildRevolvingDoor(x, z, W) {
   }
   // entrance sign above, a mat inside and a path out to the street
   const anchor = new THREE.Object3D(); anchor.position.set(x, H + 0.5, z); scene.add(anchor);
-  label('Entrance', 'room-label', anchor, 0);
+  zoneLabel('Entrance', 'room-label', anchor, x - 2.5, x + 2.5, z - 2.5, z + 3);
   const matIn = box(2.4, 0.012, 1.0, mat('#334155', { roughness: 1 }), x, 0.075, z - DOOR_R - 0.6); matIn.castShadow = false;
   const path = box(2.6, 0.03, 9, mat('#cbd5e1', { roughness: 0.8 }), x, 0.02, z + DOOR_R + 4.5); path.castShadow = false;
   for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) await place('pottedPlant', x + sx * 1.8, z + DOOR_R + 1.5 + k * 2.6, 0, 2.2);
@@ -388,7 +395,7 @@ async function buildRoom(r) {
   const anchor = new THREE.Object3D();
   if (r.row === 0) anchor.position.set(r.x, 3.2, r.z - r.d / 2 + 0.6); else anchor.position.set(r.id === 'team' || r.id === 'hall' ? r.x - r.w / 2 + 3.5 : r.x, 0.25, zBack - 0.15); // team label off to the side, clear of the theatre screen
   scene.add(anchor);
-  label(esc(r.name), 'room-label', anchor, 0);
+  zoneLabel(esc(r.name), 'room-label', anchor, r.x - r.w / 2, r.x + r.w / 2, r.z - r.d / 2, r.z + r.d / 2);
   await place('pottedPlant', x0 + 0.45, zBack + (r.row === 0 ? 0.5 : -0.5));
 }
 
@@ -695,7 +702,7 @@ function deptZone(d, cx, cz, w, signZ) {
   const anchor = new THREE.Object3D();
   anchor.position.set(cx, 0.2, signZ);
   scene.add(anchor);
-  label(esc(d.name), 'dept-label', anchor, 0);
+  zoneLabel(esc(d.name), 'dept-label', anchor, cx - w / 2, cx + w / 2, cz - POD_DEPTH / 2, cz + POD_DEPTH / 2);
 }
 // departments either side of the town hall: walk down a team-floor aisle, along the hall walkway, into the pod
 async function buildSideDepts() {
@@ -1287,7 +1294,7 @@ function shortName(n) {
   return s || n;
 }
 function tagRank(el) {
-  if (el.classList.contains('room-label') || el.classList.contains('dept-label')) return 9; // signs never move
+  if (el.classList.contains('room-label') || el.classList.contains('dept-label')) return el.classList.contains('zone-hidden') ? -1 : 9; // signs never move; hidden ones take no space
   const id = el.dataset.id;
   if (id) {
     if (id === selected || id === hoverId) return 8;
@@ -1313,6 +1320,7 @@ function declutter() {
   const overlap = (x0, y0, x1, y1) => placed.reduce((n, p) => n + Math.max(0, Math.min(x1, p.x1) - Math.max(x0, p.x0)) * Math.max(0, Math.min(y1, p.y1) - Math.max(y0, p.y0)), 0);
   for (const it of items) {
     const curDx = Number(it.el.dataset.dx || 0), curDy = Number(it.el.dataset.dy || 0);
+    if (it.rank === -1) continue;
     if (it.rank === 9) { placed.push(it); continue; }
     // the tag under the pointer never moves, or it would slip out from under it
     if (it.el.dataset.id && it.el.dataset.id === hoverId) { if (it.el.classList.contains('hide')) it.el.classList.remove('hide'); placed.push({ x0: it.x0 + curDx, x1: it.x1 + curDx, y0: it.y0 - curDy, y1: it.y1 - curDy }); continue; }
@@ -1408,6 +1416,30 @@ document.addEventListener('click', (e) => {
   if (el) select(el.dataset.id);
 });
 const ray = new THREE.Raycaster();
+// room and area signs show only while the pointer is over that part of the floor
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.07), floorHit = new THREE.Vector3();
+let zoneShown = null, zonePending = null;
+function showZone(z) {
+  if (z === zoneShown) return;
+  zoneShown?.el.classList.add('zone-hidden');
+  z?.el.classList.remove('zone-hidden');
+  zoneShown = z;
+}
+function zoneAt(clientX, clientY) {
+  ray.setFromCamera(new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1), camera);
+  if (!ray.ray.intersectPlane(floorPlane, floorHit)) return null;
+  let best = null; // the smallest area under the pointer wins (a team's patch inside the team floor)
+  for (const z of zones) if (floorHit.x >= z.x0 && floorHit.x <= z.x1 && floorHit.z >= z.z0 && floorHit.z <= z.z1 && (!best || z.area < best.area)) best = z;
+  return best;
+}
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return;
+  const onScene = e.target === renderer.domElement || e.target.closest?.('.tag');
+  const tagZone = e.target.closest?.('.room-label,.dept-label') ? zoneShown : undefined; // over the sign itself: keep it
+  if (zonePending) cancelAnimationFrame(zonePending);
+  zonePending = requestAnimationFrame(() => { zonePending = null; showZone(tagZone !== undefined ? tagZone : onScene && !e.buttons ? zoneAt(e.clientX, e.clientY) : null); });
+});
+document.documentElement.addEventListener('mouseleave', () => showZone(null)); // pointer left the window
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (e.button !== 0 || moved > 6) return;
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);

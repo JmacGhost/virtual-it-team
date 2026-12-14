@@ -66,6 +66,9 @@ aside.folded{bottom:auto!important;overflow:hidden}aside.folded>*:not(h2){displa
 .tag .bubble:after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-top-color:#fff;border-bottom:0}
 .tag.planned .name{opacity:.6;border-style:dashed}
 .tag{transition:opacity .2s}.tag.hide{opacity:0;pointer-events:none}
+/* room and area signs: shown when the pointer is over that area (always shown on touch screens) */
+.room-label,.dept-label{transition:opacity .15s}.zone-hidden{opacity:0;pointer-events:none}
+@media (hover:none){.zone-hidden{opacity:1}}
 .tag .name.starter{background:var(--blue);border-color:rgba(255,255,255,.35)}
 .tag .name.emp{font-size:9.5px;padding:1px 6px;opacity:.85;background:rgba(11,16,32,.72);border-color:rgba(255,255,255,.18)}
 .room-label{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#E9EDF7;background:rgba(5,7,15,.88);padding:3px 10px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.18)}.room-label::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--blue-ink)}
