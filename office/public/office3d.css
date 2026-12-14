@@ -134,3 +134,4 @@ body.live #chatDemos,body.live #btn-demo,body.live #btn-demo-off{display:none!im
 @media (max-width:1250px){nav>button.quiet{display:none}}
 @media (max-width:1100px){aside{display:none}#chatBox{width:calc(100vw - 24px)}}
 @media (max-width:700px){#company{display:none}}
+img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;display:block;flex:none}
