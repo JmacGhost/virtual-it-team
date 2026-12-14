@@ -54,7 +54,7 @@
 <body>
 <header><h1>Set up your Virtual IT Team</h1><a href="#" id="skip">Skip setup and open the office</a></header>
 <div class="wrap">
-  <nav><ol id="steps"></ol></nav>
+  <nav><ol id="steps"></ol><button class="btn primary" id="completeNow" style="margin-top:16px;width:100%" type="button">✓ Complete setup</button></nav>
   <main>
 
     <section data-step="ai" data-title="AI engine">
@@ -268,6 +268,7 @@ function show(i) {
   window.scrollTo(0, 0);
 }
 const next = () => show(at + 1);
+$('completeNow').onclick = () => show(sections.findIndex((x) => x.dataset.step === 'finish')); // finish from any step without walking the optional ones
 document.addEventListener('click', (e) => {
   const go = e.target.closest('[data-go]'); if (go) show(Number(go.dataset.go));
   if (e.target.matches('[data-back]')) show(at - 1);
