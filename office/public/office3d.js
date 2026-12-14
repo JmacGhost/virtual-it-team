@@ -44,7 +44,7 @@ const COMPANY_DEPTS = [
 const FACE_TOWARD_CAMERA = 0;          // character yaw that faces +z
 const FURNITURE_FRONT = Math.PI;       // rotation so Kenney furniture fronts face +z
 const STATUSES = ['idle', 'briefing', 'working', 'reporting', 'done', 'meeting', 'problem'];
-const STATUS_COLOR = { idle: '#8a96a6', briefing: '#4cc3ff', working: '#f5b942', reporting: '#a78bfa', done: '#3fcf8e', meeting: '#2dd4bf', problem: '#ff5c5c' };
+const STATUS_COLOR = { idle: '#8E98B3', briefing: '#4D8CFF', working: '#1F6BFF', reporting: '#4D8CFF', done: '#3FCF8E', meeting: '#4D8CFF', problem: '#FF6B6B' };
 const CHARACTERS = ['character-female-a', 'character-male-b', 'character-female-c', 'character-male-d', 'character-female-e', 'character-male-a', 'character-female-b', 'character-male-c', 'character-female-d', 'character-male-e', 'character-female-f', 'character-male-f'];
 
 const $ = (s) => document.querySelector(s);
@@ -872,7 +872,7 @@ function hallSlides() {
 function startAllHands() {
   if (allHands.on || !hallSeats.length) return;
   allHands.on = true;
-  $('#btn-hall').textContent = '🚪 End all hands';
+  $('#btn-hall').textContent = 'End all hands';
   const pid = presenterId();
   for (const v of agents.values()) {
     if (!v.root) continue;
@@ -914,7 +914,7 @@ function endAllHands() {
   if (!allHands.on) return;
   allHands.on = false;
   clearInterval(allHands.timer);
-  $('#btn-hall').textContent = '📣 All hands';
+  $('#btn-hall').textContent = 'All hands';
   drawSlide('📣 All hands', ['Next one: Friday, 4 pm', 'Everyone welcome'], 'Town Hall');
   for (const v of agents.values()) {
     if (!v.inHall) continue;
@@ -1260,22 +1260,22 @@ function updateLabel(view, a) {
 }
 
 // ---------- panels ----------
-$('.legend').innerHTML = STATUSES.map((s) => `<span><i class="dot" style="background:${STATUS_COLOR[s]}"></i>${s}</span>`).join('');
+$('.legend').innerHTML = [['idle', 'Idle'], ['working', 'Working'], ['done', 'Done'], ['problem', 'Problem']].map(([s, l]) => `<span><i class="dot" style="background:${STATUS_COLOR[s]}"></i>${l}</span>`).join('');
 let STATE = null;
 
 function renderPanels() {
   if (!STATE) return;
   $('#company').textContent = STATE.company;
   $('#team').innerHTML = STATE.agents.filter((a) => !a.planned).map((a) =>
-    `<li data-id="${esc(a.id)}" class="${selected === a.id ? 'sel' : ''}"><i class="dot" style="background:${STATUS_COLOR[a.status]}"></i><div>${esc(a.emoji)} ${esc(a.name)}<small>${esc(a.status)}</small></div></li>`).join('');
+    `<li data-id="${esc(a.id)}" class="${selected === a.id ? 'sel' : ''}"><i class="dot" style="background:${STATUS_COLOR[a.status]}"></i><div>${esc(a.name)}<small>${esc(a.status)}</small></div></li>`).join('');
   if (!STATE.feed.length && STATE.cleared_at) $('#feed').innerHTML = '<li class="muted">Cleared. New activity shows here.</li>';
   if (STATE.feed.length)
     $('#feed').innerHTML = STATE.feed.slice().reverse().map((f) => {
       const a = STATE.agents.find((x) => x.id === f.agent);
-      return `<li><time>${hhmm(f.at)}</time><b>${esc(a ? a.emoji + ' ' + a.name : f.agent || '')}</b> ${esc(f.text)}</li>`;
+      return `<li><time>${hhmm(f.at)}</time><b>${esc(a ? a.name : f.agent || '')}</b> ${esc(f.text)}</li>`;
     }).join('');
   const a = STATE.agents.find((x) => x.id === selected);
-  if (a) $('#detail').innerHTML = `<b>${esc(a.emoji)} ${esc(a.name)}</b><p>${esc(a.role)}</p><p>Status: <b style="color:${STATUS_COLOR[a.status]}">${esc(a.status)}</b></p>
+  if (a) $('#detail').innerHTML = `<b>${esc(a.name)}</b><p>${esc(a.role)}</p><p>Status: <b style="color:${STATUS_COLOR[a.status]}">${esc(a.status)}</b></p>
     <div class="muted">Recent activity</div><ul>${a.activity.slice().reverse().map((x) => `<li>${hhmm(x.at)} ${esc(x.text)}</li>`).join('') || '<li>Nothing yet.</li>'}</ul>`;
   aiTotal(STATE.tickets);
   if ($('#board').open) renderBoard();
@@ -1287,7 +1287,7 @@ const aiUse = (t) => t.ai_usage ? `<div class="meta" title="${t.ai_usage.runs} A
 function aiTotal(tickets) {
   const el = document.getElementById('ai-total'); if (!el) return;
   const u = (tickets || []).map((t) => t.ai_usage).filter(Boolean), tok = u.reduce((n, x) => n + x.tokens, 0), usd = u.reduce((n, x) => n + x.cost_usd, 0);
-  el.textContent = u.length ? `🪙 ${kTok(tok)} tokens · $${usd.toFixed(2)}` : '🪙 0 tokens';
+  el.textContent = u.length ? `${kTok(tok)} tokens · $${usd.toFixed(2)}` : '0 tokens';
   el.title = `AI used on ${u.length} ticket(s) so far, ${u.reduce((n, x) => n + x.runs, 0)} agent run(s). Cost is Claude's estimate at API prices.`;
 }
 function steps(t) {
@@ -1309,7 +1309,7 @@ function renderBoard() {
     const ts = main.filter((t) => sts.includes(t.status) && (showCleared || !isCleared(t)));
     return `<div class="col"><h4>${title} ${ts.length}</h4>${ts.map((t) => `<div class="card ${esc(t.priority)}"><b>${esc(t.id)}</b> ${esc(t.summary)}
       <div class="meta">${esc(t.priority)} · ${esc(t.category)} · ${esc(t.status.replace(/_/g, ' '))} · ${esc(t.assignee)}</div>
-      ${steps(t)}${aiUse(t)}${t.approval_needed ? '<div class="flag">⚠ Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
+      ${steps(t)}${aiUse(t)}${t.approval_needed ? '<div class="flag">Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
   }).join('');
 }
 
@@ -1340,16 +1340,16 @@ renderer.domElement.addEventListener('pointermove', (e) => { if (downAt) moved =
 $('#btn-board').onclick = () => { $('#board').showModal(); renderBoard(); };
 $('#close-board').onclick = () => $('#board').close();
 let night = false;
-$('#btn-time').onclick = () => { night = !night; $('#btn-time').textContent = night ? '☀️ Day' : '🌙 Night'; };
+$('#btn-time').onclick = () => { night = !night; $('#btn-time').textContent = night ? 'Day' : 'Night'; };
 $('#btn-tour').onclick = () => { controls.autoRotate = !controls.autoRotate; };
 $('#btn-clear').onclick = clearBubbles;
 if (STATIC) $('#btn-clear-all').remove();
 else $('#btn-clear-all').onclick = async () => {
-  const b = $('#btn-clear-all'), was = '🧽 Clear all';
+  const b = $('#btn-clear-all'), was = 'Clear chat, feed and board';
   b.disabled = true;
   let ok = false;
   try { ok = (await fetch('/api/clear', { method: 'POST', headers: { 'x-vit-office': '1' } })).ok; } catch { /* restarting */ }
-  b.textContent = ok ? '✓ Cleared' : 'Didn\'t work, try again'; b.disabled = false;
+  b.textContent = ok ? 'Cleared' : 'Didn\'t work, try again'; b.disabled = false;
   setTimeout(() => { b.textContent = was; }, 2500);
 };
 $('#btn-hall').onclick = () => (allHands.on ? endAllHands() : startAllHands());
@@ -1373,7 +1373,7 @@ function showDemos(off) {
   document.body.classList.toggle('live', off);
   $('#chatLive').hidden = !off;
   $('#btn-stop-demos').classList.toggle('off', off);
-  $('#btn-stop-demos').textContent = off ? '▶ Turn demos on' : '⏹ Stop demos';
+  $('#btn-stop-demos').textContent = off ? 'Turn demos on' : 'Stop demos';
 }
 async function checkDemos() { try { const r = await fetch('/chat/api/demos'); if (r.ok) showDemos((await r.json()).off); } catch { /* restarting */ } }
 if (STATIC) $('#btn-stop-demos').remove();
@@ -1395,7 +1395,7 @@ const nTasks = (n) => `${n} task${n === 1 ? '' : 's'}`;
 function showTasks(t, pressed = false) {
   const b = $('#btn-push'), note = $('#tasksNote');
   b.classList.toggle('waiting', t.waiting > 0);
-  b.textContent = t.waiting ? `🚀 Push tasks (${t.waiting})` : '🚀 Push tasks';
+  b.textContent = t.waiting ? `Push tasks (${t.waiting})` : 'Push tasks';
   const at = t.retry_at && new Date(t.retry_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   let text = '';
   if (pressed) { pushSaid = Date.now() + 5000; text = t.working || t.waiting ? `Pushed. ${nTasks(t.working)} running, ${t.waiting} waiting.` : 'Nothing is waiting. The team is up to date.'; }
@@ -1702,7 +1702,7 @@ async function startWalk() {
   walker = { root, model, mixer, clips, current: null, heading: Math.PI, near: null, saved: { cam: camera.position.clone(), target: controls.target.clone(), rotate: controls.autoRotate } };
   play(walker, 'idle');
   tween = null; controls.autoRotate = false; controls.enabled = false;
-  $('#btn-walk').classList.add('on'); $('#btn-walk').textContent = '🚶 Stop walking';
+  $('#btn-walk').classList.add('on'); $('#btn-walk').textContent = 'Stop walking';
   $('#walkHud').hidden = false; $('#walkNear').innerHTML = '';
 }
 function stopWalk() {
@@ -1712,7 +1712,7 @@ function stopWalk() {
   controls.target.set(p.x, 0.8, p.z);
   controls.enabled = true; controls.autoRotate = walker.saved.rotate;
   walker = null; walkKeys.clear();
-  $('#btn-walk').classList.remove('on'); $('#btn-walk').textContent = '🚶 Walk';
+  $('#btn-walk').classList.remove('on'); $('#btn-walk').textContent = 'Walk';
   $('#walkHud').hidden = true;
 }
 $('#btn-walk').onclick = () => (walker ? stopWalk() : startWalk());
@@ -1989,8 +1989,8 @@ connect();
     });
     const flow = $('#chatFlow');
     const who2 = (a) => (a ? String(a).replace(/^(user|it):/, '').replace(/@.*/, '').split(/[-._]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : 'unassigned');
-    const ICON = { new: '○', triaged: '◔', in_progress: '⏳', waiting_on_user: '💬', escalated: '⬆️', resolved: '✅', closed: '✅' };
-    const KIND = { handoff: '↪ handoff', change: '🔐 change request', project: '🗂️ project', subtask: 'step' };
+    const ICON = { new: '○', triaged: '◔', in_progress: '◑', waiting_on_user: '…', escalated: '↑', resolved: '✓', closed: '✓' };
+    const KIND = { handoff: '↪ handoff', change: 'change request', project: 'project', subtask: 'step' };
     let flowTicket = '', lastFlow = '';
     async function loadFlow() {
       try {
@@ -2004,9 +2004,9 @@ connect();
         const t = w.ticket;
         flow.hidden = false;
         // testing as senior IT: the change requests waiting for you, with approve / reject
-        const approvals = w.waiting?.length ? `<h4>🔐 Waiting for your approval (${w.waiting.length})</h4><ul class="steps approvals">${w.waiting.map((c) => `<li><span>${esc(c.id)} ${esc(c.summary)} <small>${esc(who2(c.raised_by))}${c.risk ? ' · ' + esc(c.risk) + ' risk' : ''}${c.from ? ' · from ' + esc(c.from) : ''}</small></span><button type="button" data-approve="${esc(c.id)}">Approve</button><button type="button" data-reject="${esc(c.id)}">Reject</button></li>`).join('')}</ul>` : '';
+        const approvals = w.waiting?.length ? `<h4>Waiting for your approval (${w.waiting.length})</h4><ul class="steps approvals">${w.waiting.map((c) => `<li><span>${esc(c.id)} ${esc(c.summary)} <small>${esc(who2(c.raised_by))}${c.risk ? ' · ' + esc(c.risk) + ' risk' : ''}${c.from ? ' · from ' + esc(c.from) : ''}</small></span><button type="button" data-approve="${esc(c.id)}">Approve</button><button type="button" data-reject="${esc(c.id)}">Reject</button></li>`).join('')}</ul>` : '';
         if (!t) { flow.innerHTML = approvals; return; }
-        flow.innerHTML = approvals + `<div class="fhead"><b>🔎 Workflow · ${esc(t.id)}</b><span class="tag">${esc((t.itil || t.type || 'ticket').replace(/_/g, ' '))}</span><span class="tag">${esc(t.priority || '')}</span><span class="tag">owner: ${esc(who2(t.assignee))}</span></div>
+        flow.innerHTML = approvals + `<div class="fhead"><b>${esc(t.id)}</b><span class="tag">${esc((t.itil || t.type || 'ticket').replace(/_/g, ' '))}</span><span class="tag">${esc(t.priority || '')}</span><span class="tag">owner: ${esc(who2(t.assignee))}</span></div>
           <div>${esc(t.summary)}</div>
           <ol class="stages">${w.stages.map((s) => `<li class="${s.state}">${s.state === 'done' ? '✓ ' : s.state === 'blocked' ? '✕ ' : ''}${esc(s.label)}</li>`).join('')}</ol>
           ${t.approval ? `<div>Approval: <b>${esc(t.approval.status)}</b> by ${esc(t.approval.approver || 'manager')}${t.approval.status === 'pending' ? ' (test as them and reply "approve")' : ''}</div>` : ''}

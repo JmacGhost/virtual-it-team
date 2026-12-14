@@ -148,7 +148,7 @@ setInterval(() => {
 
 // Changes when the pages do. An open page that reconnects after an update sees a new one and reloads itself.
 const PAGE_VERSION = ['3d.html', 'office3d.js', 'office3d.css', 'index.html', 'office.js', 'office.css'].reduce((h, f) => h.update(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'public', f))), crypto.createHash('sha256')).digest('hex').slice(0, 12);
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.png': 'image/png', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' };
 const THREE_DIR = path.join(root, 'node_modules', 'three');
 
 // The test chat lives in the chat gateway (started by npm run listen); the office page talks to it through here.

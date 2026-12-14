@@ -5,28 +5,28 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 let S = null, selected = null;
 
-$('.legend').innerHTML = STATUSES.map((s) => `<span><i class="dot" style="background:${color(s)}"></i>${s}</span>`).join('');
+$('.legend').innerHTML = [['idle', 'Idle'], ['working', 'Working'], ['done', 'Done'], ['problem', 'Problem']].map(([s, l]) => `<span><i class="dot" style="background:${color(s)}"></i>${l}</span>`).join('');
 
 function render() {
   if (!S) return;
   $('#company').textContent = S.company;
   const byDept = (d) => S.agents.filter((a) => a.department === d.id);
   $('#floor').innerHTML = S.departments.map((d) => `
-    <div class="room"><h3><i style="background:${d.color}"></i>${esc(d.name)}</h3><div class="desks">
+    <div class="room"><h3>${esc(d.name)}</h3><div class="desks">
     ${byDept(d).map((a) => {
       const last = a.activity.at(-1);
       return `<div class="desk ${a.status} ${a.planned ? 'planned' : ''} ${selected === a.id ? 'sel' : ''}" data-id="${esc(a.id)}">
-        <div class="avatar" style="border-color:${color(a.status)}">${esc(a.emoji)}</div>
+        <div class="avatar" style="box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px ${color(a.status)}">${esc(a.name.split(/\s+/).filter((w) => /^[A-Z]/.test(w)).map((w) => w[0]).join('').slice(0, 2))}</div>
         ${last && a.status !== 'idle' ? `<div class="bubble">${esc(last.text)}</div>` : ''}
         <div class="name">${esc(a.name)}</div><div class="st">${a.planned ? 'Coming soon' : esc(a.status)}</div></div>`;
     }).join('')}</div></div>`).join('');
   $('#team').innerHTML = S.agents.filter((a) => !a.planned).map((a) =>
-    `<li data-id="${esc(a.id)}"><i class="dot" style="background:${color(a.status)}"></i><div>${esc(a.emoji)} ${esc(a.name)}<small>${esc(a.status)}</small></div></li>`).join('');
+    `<li data-id="${esc(a.id)}"><i class="dot" style="background:${color(a.status)}"></i><div>${esc(a.name)}<small>${esc(a.status)}</small></div></li>`).join('');
   if (!S.feed.length && S.cleared_at) $('#feed').innerHTML = '<li class="muted">Cleared. New activity shows here.</li>';
   if (S.feed.length)
     $('#feed').innerHTML = S.feed.slice().reverse().map((f) => {
       const a = S.agents.find((x) => x.id === f.agent);
-      return `<li><time>${hhmm(f.at)}</time><b>${esc(a ? a.emoji + ' ' + a.name : f.agent || '')}</b> ${esc(f.text)}</li>`;
+      return `<li><time>${hhmm(f.at)}</time><b>${esc(a ? a.name : f.agent || '')}</b> ${esc(f.text)}</li>`;
     }).join('');
   renderDetail();
   aiTotal(S.tickets);
@@ -35,7 +35,7 @@ function render() {
 function renderDetail() {
   const a = S.agents.find((x) => x.id === selected);
   if (!a) return;
-  $('#detail').innerHTML = `<b>${esc(a.emoji)} ${esc(a.name)}</b><p>${esc(a.role)}</p><p>Status: <b style="color:${color(a.status)}">${esc(a.status)}</b></p>
+  $('#detail').innerHTML = `<b>${esc(a.name)}</b><p>${esc(a.role)}</p><p>Status: <b style="color:${color(a.status)}">${esc(a.status)}</b></p>
     <div class="muted">Recent activity</div><ul>${a.activity.slice().reverse().map((x) => `<li>${hhmm(x.at)} ${esc(x.text)}</li>`).join('') || '<li>Nothing yet.</li>'}</ul>`;
 }
 const COLS = [
@@ -49,7 +49,7 @@ const aiUse = (t) => t.ai_usage ? `<div class="meta" title="${t.ai_usage.runs} A
 function aiTotal(tickets) {
   const el = document.getElementById('ai-total'); if (!el) return;
   const u = (tickets || []).map((t) => t.ai_usage).filter(Boolean), tok = u.reduce((n, x) => n + x.tokens, 0), usd = u.reduce((n, x) => n + x.cost_usd, 0);
-  el.textContent = u.length ? `🪙 ${kTok(tok)} tokens · $${usd.toFixed(2)}` : '🪙 0 tokens';
+  el.textContent = u.length ? `${kTok(tok)} tokens · $${usd.toFixed(2)}` : '0 tokens';
   el.title = `AI used on ${u.length} ticket(s) so far, ${u.reduce((n, x) => n + x.runs, 0)} agent run(s). Cost is Claude's estimate at API prices.`;
 }
 function steps(t) {
@@ -57,7 +57,7 @@ function steps(t) {
   if (!subs.length) return '';
   const done = subs.filter((x) => ['resolved', 'closed'].includes(x.status)).length;
   return `<div class="meta">Subtasks ${done}/${subs.length}</div><ol class="subs">${subs.map((x) =>
-    `<li class="${['resolved', 'closed'].includes(x.status) ? 'ok' : x.status}">${esc(x.summary.replace(/^\[\d+\/\d+\] /, ''))} <span class="muted">· ${esc(x.assignee)}</span>${x.approval_needed ? ' ⚠' : ''}</li>`).join('')}</ol>`;
+    `<li class="${['resolved', 'closed'].includes(x.status) ? 'ok' : x.status}">${esc(x.summary.replace(/^\[\d+\/\d+\] /, ''))} <span class="muted">· ${esc(x.assignee)}</span>${x.approval_needed ? ' · needs approval' : ''}</li>`).join('')}</ol>`;
 }
 // "Clear all" hides what was on the board; a ticket (or one of its steps) that changes after that shows again
 let showCleared = false;
@@ -71,7 +71,7 @@ function renderBoard() {
     const ts = main.filter((t) => sts.includes(t.status) && (showCleared || !isCleared(t)));
     return `<div class="col"><h4>${title} ${ts.length}</h4>${ts.map((t) => `<div class="card ${esc(t.priority)}"><b>${esc(t.id)}</b> ${esc(t.summary)}
       <div class="meta">${esc(t.priority)} · ${esc(t.category)} · ${esc(t.status.replace(/_/g, ' '))} · ${esc(t.assignee)}</div>
-      ${steps(t)}${aiUse(t)}${t.approval_needed ? '<div class="flag">⚠ Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
+      ${steps(t)}${aiUse(t)}${t.approval_needed ? '<div class="flag">Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
   }).join('');
 }
 document.addEventListener('click', (e) => {
@@ -96,7 +96,7 @@ $('#btn-demo').onclick = async () => {
     { type: 'status', agent: 'main', status: 'idle', text: 'Waiting for the next request' },
   ];
   const off = async () => { try { return (await (await fetch('/chat/api/demos')).json()).off; } catch { return false; } }; // "Stop demos" in the 3D office
-  for (const s of steps) { if (await off()) { $('#btn-demo').textContent = 'Demos are off'; setTimeout(() => { $('#btn-demo').textContent = '▶ Play demo'; }, 4000); break; } await post(s); await new Promise((r) => setTimeout(r, 1200)); }
+  for (const s of steps) { if (await off()) { $('#btn-demo').textContent = 'Demos are off'; setTimeout(() => { $('#btn-demo').textContent = 'Play demo'; }, 4000); break; } await post(s); await new Promise((r) => setTimeout(r, 1200)); }
 };
 
 function connect() {
