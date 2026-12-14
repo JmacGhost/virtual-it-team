@@ -281,6 +281,26 @@ img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;di
       <a class="chip-btn" href="/auth/logout">Sign out</a>
     </header>
     <main>
+      <div id="sandboxBanner" class="banner" role="status" hidden><div class="grow"><b>This is a sandbox.</b> <span id="sandboxText"></span></div><button type="button" class="btn" id="sandboxReset">Reset now</button></div>
+      <script>
+      (async () => {
+        const b = document.getElementById('sandboxBanner');
+        try {
+          const s = await (await fetch('/api/state')).json();
+          if (!s.sandbox) return;
+          const d = new Date(s.sandbox.next_wipe);
+          document.getElementById('sandboxText').textContent = `It wipes its tickets, chat and simulated company every ${s.sandbox.days} days and starts again with the demo company. Next fresh start: ${d.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Sign-ins and Settings are kept.`;
+          b.hidden = false;
+          document.getElementById('sandboxReset').onclick = async (e) => {
+            if (!confirm('Wipe this sandbox now? Tickets, chat and the simulated company start again. Sign-ins and Settings are kept.')) return;
+            e.target.disabled = true;
+            const r = await fetch('/api/sandbox/reset', { method: 'POST', headers: { 'x-vit-office': '1' } });
+            const j = await r.json().catch(() => ({}));
+            document.getElementById('sandboxText').textContent = r.ok ? j.detail : (j.error || 'Could not reset it');
+          };
+        } catch { /* office restarting */ }
+      })();
+      </script>
       <div id="restartBanner" class="banner" role="status" hidden>
         <div class="grow"><b>Some changes need a restart.</b> <span id="restartWhy" class="sub"></span></div>
         <button class="btn primary" id="restartBtn">Restart the team</button>

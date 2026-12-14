@@ -1,0 +1,12 @@
+{
+  "TCP": { "443": { "HTTPS": true } },
+  "Web": {
+    "${TS_CERT_DOMAIN}:443": {
+      "Handlers": {
+        "/webhook/": { "Proxy": "http://{{NAME}}:4318/webhook/" },
+        "/": { "Proxy": "http://{{NAME}}:4317" }
+      }
+    }
+  },
+  "AllowFunnel": { "${TS_CERT_DOMAIN}:443": false }
+}

@@ -136,6 +136,14 @@ Settings > **Update & restart** shows this server's version and the latest on Gi
 
 Docker: the update lives in the running container, so it survives restarts but not a rebuild or `docker compose down`. Pull the new code on the host (`git pull`) before you next rebuild.
 
+## Sandboxes (test copies)
+
+Like Shadow Manager, keep one live copy and test in sandboxes: separate copies that wipe themselves every 10 days
+(`VIT_SANDBOX_DAYS`) and start again with the demo company, with simulated connections. Set one up with
+`node deploy/sandbox/setup.mjs` in a new folder: see [deploy/sandbox/README.md](deploy/sandbox/README.md).
+Changes go master (GitHub `main`) first; the Release workflow publishes each new version, and every copy installs it
+from Settings > Update & restart.
+
 ## Backups
 
 Everything that matters is in three places: `data/` (tickets, people, assets, chat), `config/` and

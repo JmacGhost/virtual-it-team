@@ -52,3 +52,6 @@ img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;di
 .brand .usage{display:inline-flex;align-items:center;gap:8px;height:26px;margin-left:6px;padding:0 10px;border-radius:7px;background:var(--panel);border:1px solid var(--line);font:12px var(--mono);color:var(--muted);white-space:nowrap}
 .brand .usage b{font-weight:500;color:var(--blue-ink)}.brand .usage .cost{color:var(--text)}
 #chatFlow .tag.cost{background:rgba(31,107,255,.18);color:var(--text);font-family:var(--mono)}
+/* sandbox copy */
+.sandbox-chip{display:inline-flex;align-items:center;height:26px;margin-left:6px;padding:0 10px;border-radius:7px;background:rgba(240,180,76,.14);border:1px solid rgba(240,180,76,.4);color:#F0B44C;font:500 12px var(--sans);white-space:nowrap}
+.sandbox-chip[hidden]{display:none}
