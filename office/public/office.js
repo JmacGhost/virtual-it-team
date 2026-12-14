@@ -49,6 +49,9 @@ const kTok = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.r
 // for it, change requests raised for it). The top bar shows the ticket you're watching, never the running total.
 function ticketCost(id, tickets) {
   const all = tickets || [], seen = new Set([id]), queue = [id];
+  const root = all.find((t) => t.id === id), named = new RegExp(`\\b${id}\\b`);
+  // tickets opened for this one that name it in their title (a senior IT task "... for HD-1055"), and their handoffs
+  for (const c of all) if (c.id !== id && !c.parent && (c.created_at || '') >= (root?.created_at || '') && named.test(c.summary || '')) { seen.add(c.id); queue.push(c.id); }
   while (queue.length) {
     const k = queue.shift(), from = new RegExp(`\\bFrom ${k}\\b`);
     for (const c of all) if (!seen.has(c.id) && (c.parent === k || c.meta?.change?.related_ticket === k || (c.type === 'project' && from.test(c.description || '')))) { seen.add(c.id); queue.push(c.id); }

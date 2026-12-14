@@ -324,6 +324,17 @@ async function check() {
         enqueue({ ticket: t.id, job: [t.id, 'help-desk-triage', `New ticket ${t.id} has arrived: "${t.summary}". Triage it and route it, following your instructions.`, 'low'] });
       } else {
         state.replies[t.id] = w.comment.at;
+        if (String(w.comment.author || '').startsWith('senior-it:')) {
+          const who = w.comment.author.slice('senior-it:'.length);
+          office(w.agent, 'briefing', `${t.id}: a note from senior IT`);
+          enqueue({ ticket: t.id, job: [`${t.id} (senior IT note)`, w.agent,
+            `Senior IT (${who}) added an internal note on ticket ${t.id} ("${t.summary}", status ${t.status}): "${w.comment.body.slice(0, 1500)}". ` +
+            'Read the ticket and all its comments, then carry on with it in the light of the note. The note can settle a question the team asked a human on this ticket ' +
+            '(for example that a step is allowed), but it is not approval for a change: changes still need a change request that senior IT approves. ' +
+            'Tell the person on the ticket what happens next with a public comment if it affects them.', 'medium'] });
+          n++;
+          continue;
+        }
         office(w.agent, 'briefing', `${t.id}: the user replied`);
         enqueue({ ticket: t.id, job: [`${t.id} (user replied)`, w.agent,
           `The user replied on ticket ${t.id} ("${t.summary}", status ${t.status}): "${w.comment.body.slice(0, 1500)}". ` +

@@ -101,3 +101,38 @@ test('test chat: a question for the IT team is answered without creating a ticke
   assert.equal(broken.questionsFor('maya@contoso.com').at(-1).status, 'failed');
   await assert.rejects(gw.askQuestion({ from: 'maya@contoso.com', question: '  ' }), /empty/);
 });
+
+test('test chat: senior IT starting with another ticket number adds a note to it and wakes its owner', async () => {
+  const { findTicketWork } = await import('../mcp/servicedesk/conversation.mjs');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-senior-note-'));
+  const sd = createLocalBackend({ dataDir: d, kbDir: path.join(d, 'kb') });
+  const woken = [];
+  const gw = createGateway({ env: { SENIOR_IT_EMAIL: 'robin.cto@contoso.com' }, sd, dataDir: d, onMessage: (id) => woken.push(id) });
+  const t = await sd.createTicket({ summary: 'Mac is slow', description: 'x', requester: 'maya.patel@contoso.com', channel: 'portal' });
+  await sd.updateTicket(t.id, { status: 'escalated', assignee: 'help-desk-tech' });
+  await sd.addComment(t.id, { body: 'A human must decide whether a remote session is allowed.', visibility: 'internal', author: 'help-desk-lead' });
+
+  const r = await gw.handleInbound({ from: 'Senior IT', text: `${t.id} Remote session allowed for this ticket.`, source: 'chat-page' });
+  assert.equal(r.ticket.id, t.id, 'no new ticket');
+  assert.equal(r.created, false);
+  const after = await sd.getTicket(t.id);
+  const note = after.comments.at(-1);
+  assert.equal(note.author, 'senior-it:robin.cto@contoso.com');
+  assert.equal(note.visibility, 'internal');
+  assert.equal(note.body, 'Remote session allowed for this ticket.');
+  assert.deepEqual(woken, [t.id]);
+  assert.equal((await sd.search({ limit: 100 })).length, 1, 'no senior IT task was created');
+
+  // the owner is woken for the note, once
+  const state = { tickets: [t.id], replies: {} };
+  const jobs = await findTicketWork(sd, state);
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].agent, 'help-desk-tech');
+  assert.equal(jobs[0].comment.author, 'senior-it:robin.cto@contoso.com');
+  state.replies[t.id] = jobs[0].comment.at;
+  assert.equal((await findTicketWork(sd, state)).length, 0);
+
+  // a senior IT message without a ticket number is still a task for the Helpdesk Lead
+  const task = await gw.handleInbound({ from: 'Senior IT', text: 'new: Check the printers', source: 'chat-page' });
+  assert.equal((await sd.getTicket(task.ticket.id)).meta.senior_it_task, true);
+});

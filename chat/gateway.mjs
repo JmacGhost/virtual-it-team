@@ -152,6 +152,23 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     }
     const forceNew = force_new || /^new[:\s]/i.test(text);
     if (forceNew) text = text.replace(/^new[:\s]+/i, '');
+    // senior IT starting with another ticket's number ("HD-1055 remote session allowed"): a note from senior IT on
+    // that ticket, which wakes its owner, instead of a new task for the Helpdesk Lead
+    const named = !forceNew && isSenior(from) && text.match(/^\s*([A-Z][A-Z0-9]*-\d+)\b[\s:,.-]*/i);
+    if (named) {
+      let target = null;
+      try { target = await sd.getTicket(named[1].toUpperCase()); } catch {}
+      if (target && target.requester !== from && !target.parent && !['demo', 'change'].includes(target.type)) {
+        const body = text.slice(named[0].length).trim() || text;
+        await sd.addComment(target.id, { body, visibility: 'internal', author: `senior-it:${from}` });
+        record({ ticket: target.id, user: from, from: 'user', text, source });
+        office({ type: 'comment', ticketId: target.id, comment: { author: from, visibility: 'internal', body } });
+        onMessage(target.id);
+        const reply = `Added your note to ${target.id} and let its owner know.`;
+        record({ ticket: target.id, user: from, from: 'it', text: reply });
+        return { ticket: { id: target.id }, created: false };
+      }
+    }
     if (!forceNew && !ticket_id && !thread) ticket_id = await namedTicket(from, text);
     // an approver answering an access request
     let existing = null;

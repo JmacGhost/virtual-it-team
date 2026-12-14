@@ -23,6 +23,18 @@ export function pendingUserReply(t) {
   return lastUser > lastAgentPublic ? cs[lastUser] : null;
 }
 
+// A note senior IT added on the ticket (author "senior-it:<email>") that no agent has acted on since.
+export const isSeniorNote = (c) => String(c.author || '').startsWith('senior-it:');
+export function pendingSeniorNote(t) {
+  const cs = t.comments || [];
+  let lastNote = -1, lastAgent = -1;
+  cs.forEach((c, i) => {
+    if (isSeniorNote(c)) lastNote = i;
+    else if (!isUserComment(c, t)) lastAgent = i;
+  });
+  return lastNote > lastAgent ? cs[lastNote] : null;
+}
+
 // Agent replies the user hasn't been sent yet (for chat delivery). `since` is an ISO time.
 export const undeliveredAgentReplies = (t, since) =>
   (t.comments || []).filter((c) => c.visibility === 'public' && !isUserComment(c, t) && (!since || c.at > since));
@@ -43,7 +55,7 @@ export async function findTicketWork(sd, state, { limit = 100 } = {}) {
     if (!OPEN.includes(t.status) || t.status === 'new') continue;
     if (t.comment_count === 0) continue;
     const full = await sd.getTicket(t.id);
-    const c = pendingUserReply(full);
+    const c = pendingUserReply(full) || pendingSeniorNote(full);
     if (!c || (state.replies[t.id] && c.at <= state.replies[t.id])) continue;
     jobs.push({ kind: 'reply', ticket: full, comment: c, agent: [full.meta?.user_contact, full.assignee].find((a) => WORKERS.includes(a) || customAgents().includes(a)) || 'help-desk-tech' });
   }
