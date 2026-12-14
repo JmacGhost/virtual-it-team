@@ -45,12 +45,34 @@ const COLS = [
 ];
 // AI tokens and cost used on tickets (all agent runs), per ticket and in total at the top of the page
 const kTok = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n);
-const aiUse = (t) => t.ai_usage ? `<div class="meta" title="${t.ai_usage.runs} AI run(s): ${t.ai_usage.input + t.ai_usage.output} new in/out, ${t.ai_usage.cache_read + t.ai_usage.cache_write} cached">AI used: ${kTok(t.ai_usage.tokens)} tokens · $${t.ai_usage.cost_usd.toFixed(2)} · ${t.ai_usage.runs} run${t.ai_usage.runs === 1 ? '' : 's'}</div>` : '';
+// AI cost of fixing one ticket: its own agent runs plus the work it caused (subtasks, handoffs, projects opened
+// for it, change requests raised for it). The top bar shows the ticket you're watching, never the running total.
+function ticketCost(id, tickets) {
+  const all = tickets || [], seen = new Set([id]), queue = [id];
+  while (queue.length) {
+    const k = queue.shift(), from = new RegExp(`\\bFrom ${k}\\b`);
+    for (const c of all) if (!seen.has(c.id) && (c.parent === k || c.meta?.change?.related_ticket === k || (c.type === 'project' && from.test(c.description || '')))) { seen.add(c.id); queue.push(c.id); }
+  }
+  const u = all.filter((t) => seen.has(t.id) && t.ai_usage).map((t) => t.ai_usage);
+  return { tokens: u.reduce((n, x) => n + x.tokens, 0), usd: u.reduce((n, x) => n + x.cost_usd, 0), runs: u.reduce((n, x) => n + x.runs, 0), linked: seen.size - 1 };
+}
+const costText = (c) => `$${c.usd.toFixed(2)} · ${kTok(c.tokens)} tokens`;
+const aiUse = (t) => {
+  if (t.parent) return t.ai_usage ? `<div class="meta">AI: $${t.ai_usage.cost_usd.toFixed(2)} · ${kTok(t.ai_usage.tokens)} tokens</div>` : '';
+  const c = ticketCost(t.id, S?.tickets);
+  return c.runs ? `<div class="meta" title="${c.runs} agent run(s)${c.linked ? ` on this ticket and ${c.linked} linked` : ''}. Claude's estimate at API prices.">AI cost to fix: ${costText(c)} · ${c.runs} run${c.runs === 1 ? '' : 's'}</div>` : '';
+};
+let watchingTicket = null; // the ticket open in the chat's progress panel (3D office)
 function aiTotal(tickets) {
   const el = document.getElementById('ai-total'); if (!el) return;
-  const u = (tickets || []).map((t) => t.ai_usage).filter(Boolean), tok = u.reduce((n, x) => n + x.tokens, 0), usd = u.reduce((n, x) => n + x.cost_usd, 0);
-  el.textContent = u.length ? `${kTok(tok)} tokens · $${usd.toFixed(2)}` : '0 tokens';
-  el.title = `AI used on ${u.length} ticket(s) so far, ${u.reduce((n, x) => n + x.runs, 0)} agent run(s). Cost is Claude's estimate at API prices.`;
+  const list = tickets || [], cut = S?.cleared_at || '';
+  const top = list.filter((t) => !t.parent && !t.meta?.change?.related_ticket && (t.created_at || '') > cut).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  const id = watchingTicket && list.some((t) => t.id === watchingTicket) ? watchingTicket : top[0]?.id;
+  const u = list.map((t) => t.ai_usage).filter(Boolean), all = u.reduce((n, x) => n + x.cost_usd, 0);
+  if (!id) { el.innerHTML = '<span class="cost-none">No ticket yet</span>'; el.title = `All tickets so far: $${all.toFixed(2)}`; return; }
+  const c = ticketCost(id, list);
+  el.innerHTML = `<b>${esc(id)}</b><span class="cost">${c.runs ? costText(c) : '$0.00 so far'}</span>`;
+  el.title = `AI cost to fix ${id}: ${c.runs} agent run(s)${c.linked ? ` across it and ${c.linked} linked ticket(s)` : ''}. Claude's estimate at API prices. All tickets so far: $${all.toFixed(2)}.`;
 }
 function steps(t) {
   const subs = S.tickets.filter((x) => x.parent === t.id).sort((a, b) => a.step - b.step);

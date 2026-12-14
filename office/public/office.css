@@ -46,5 +46,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}.board-head{display:flex;gap:10px;ali
 .P1::before{background:var(--problem)}.P2::before{background:var(--warn)}.P3::before{background:var(--blue-ink)}.P4::before{background:var(--idle)}
 .flag{color:var(--warn);font-size:11px}
 .subs{margin:6px 0 0;padding-left:18px;font-size:11.5px}.subs li{margin:2px 0;color:var(--muted)}.subs li.ok{color:var(--done);text-decoration:line-through}.subs li.triaged,.subs li.in_progress{color:var(--blue-ink)}.subs li.waiting_on_user{color:var(--warn)}.subs li.escalated{color:var(--problem)}
-@media (max-width:1100px){main{grid-template-columns:1fr}aside{display:none}.usage{display:none}}
+@media (max-width:1100px){main{grid-template-columns:1fr}aside{display:none}}
 img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;display:block;flex:none}
+/* the AI cost of the ticket you're watching, next to Live */
+.brand .usage{display:inline-flex;align-items:center;gap:8px;height:26px;margin-left:6px;padding:0 10px;border-radius:7px;background:var(--panel);border:1px solid var(--line);font:12px var(--mono);color:var(--muted);white-space:nowrap}
+.brand .usage b{font-weight:500;color:var(--blue-ink)}.brand .usage .cost{color:var(--text)}
+#chatFlow .tag.cost{background:rgba(31,107,255,.18);color:var(--text);font-family:var(--mono)}

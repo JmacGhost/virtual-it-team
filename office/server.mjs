@@ -138,7 +138,8 @@ function applyEvent(ev) {
 let lastMtime = 0;
 setInterval(() => {
   try {
-    const m = fs.statSync(TICKETS).mtimeMs;
+    let m = fs.statSync(TICKETS).mtimeMs;
+    try { m += fs.statSync(path.join(path.dirname(TICKETS), 'ai-usage.json')).mtimeMs; } catch {} // AI use per ticket, written by the listener
     if (m !== lastMtime) {
       lastMtime = m;
       broadcast();
