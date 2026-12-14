@@ -874,7 +874,8 @@ function hallSlides() {
   const projects = t.filter((x) => x.type === 'project' && !['resolved', 'closed'].includes(x.status)).map((x) => x.summary.replace(/^\[[^\]]*\]\s*/, ''));
   const company = $('#company')?.textContent || 'the company';
   return [
-    ['📣 All hands', [`Welcome to ${company}`, `${employees.length} colleagues + ${[...agents.values()].filter((v) => v.root).length} IT agents`]],
+    // Source of Truth (main) is the HR and equipment record, not an agent: count the same as Settings
+    ['📣 All hands', [`Welcome to ${company}`, `${employees.length} colleagues + ${[...agents.values()].filter((v) => v.root && v.data?.id !== 'main').length} IT agents`]],
     ['🎫 Service desk', [`${done} tickets resolved`, `${open} open right now`]],
     ['🗂️ Projects', projects.length ? projects.slice(0, 3) : ['Nothing in flight']],
     ['🛡️ Stay safe', ['Report anything phishy to IT', 'Never share an MFA code']],
