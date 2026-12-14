@@ -1979,10 +1979,14 @@ connect();
       if (!Array.isArray(list)) return;
       $('#chatPeople').innerHTML = '<option value="Senior IT">Senior IT · approves changes and gives the team tasks</option>' + list.map((p) => `<option value="${esc(p.first_name)}">${esc(p.name)} · ${esc(p.job_title || '')}, ${esc(p.department || '')}</option>`).join('');
     }).catch(() => {});
-    who.onchange = () => { localStorage.setItem('vit-chat-user-name', who.value.trim()); lastChat = ''; loadChat(); };
+    who.onchange = () => { localStorage.setItem('vit-chat-user-name', who.value.trim()); lastChat = ''; prevMsgs = []; justClosed.clear(); loadChat(); };
     $('#chatToggle').onclick = () => { box.classList.toggle('min'); $('#chatToggle').textContent = box.classList.contains('min') ? '+' : '–'; };
     let lastChat = '';
     let cleared = null, shown = 0; // "Clear all": only newer messages show
+    // When a ticket closes, the service drops its messages from the chat. Keep the conversation on screen for
+    // 10 more minutes, so you can read how it ended (and it stays in a screen recording).
+    let prevMsgs = [];
+    const justClosed = new Map(); // ticket id -> { msgs, until }
     async function loadChat() {
       try {
         const r = await fetch('/chat/api/messages?user=' + encodeURIComponent(who.value.trim()));
@@ -1990,6 +1994,12 @@ connect();
         if (!r.ok) { log.innerHTML = `<li class="muted">${esc(msgs.error || 'Chat is off')}</li>`; lastChat = ''; return; }
         const at = STATE?.cleared_at || null;
         if (at) msgs = msgs.filter((m) => m.at > at);
+        const live = new Set(msgs.map((m) => m.ticket));
+        for (const m of prevMsgs) if (m.ticket && !live.has(m.ticket) && !justClosed.has(m.ticket)) justClosed.set(m.ticket, { msgs: prevMsgs.filter((x) => x.ticket === m.ticket), until: Date.now() + 10 * 60e3 });
+        for (const [k, v] of justClosed) if (v.until < Date.now() || live.has(k)) justClosed.delete(k);
+        const kept = [...justClosed.values()].flatMap((v) => v.msgs).filter((m) => !at || m.at > at);
+        if (kept.length) msgs = [...kept, ...msgs].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+        prevMsgs = msgs;
         shown = msgs.length;
         if (at !== cleared) { if (cleared !== null || at) { flowTicket = ''; lastFlow = ''; lastChat = ''; } cleared = at; loadFlow(); }
         const sig = JSON.stringify(msgs);
@@ -2111,7 +2121,9 @@ connect();
       try {
         const r = await fetch('/chat/api/workflow?user=' + encodeURIComponent(who.value.trim()) + (flowTicket ? '&ticket=' + encodeURIComponent(flowTicket) : ''));
         const w = await r.json();
-        if (cleared && !shown && !flowTicket) w.ticket = null; // cleared, and nothing new since
+        // cleared: hide a ticket only if nothing has happened on it since; one worked after the clear stays, to the end (Closed)
+        const lastAct = w.activity?.at(-1)?.at;
+        if (cleared && !shown && !flowTicket && !(lastAct && lastAct > cleared)) w.ticket = null;
         if (!r.ok || (!w.ticket && !w.waiting?.length)) { flow.hidden = true; lastFlow = ''; return; }
         const sig = JSON.stringify(w);
         if (sig === lastFlow) return;
