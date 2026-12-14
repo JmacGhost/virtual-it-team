@@ -266,9 +266,31 @@ function show(i) {
   $('steps').innerHTML = sections.map((s, k) => `<li class="${k === at ? 'on' : ''} ${okSteps.has(s.dataset.step) ? 'ok' : ''} ${s.dataset.optional ? 'opt' : ''}" data-go="${k}"><span class="n">${okSteps.has(s.dataset.step) ? '✓' : k + 1}</span>${s.dataset.title}</li>`).join('');
   if (sections[at].dataset.step === 'finish') summary();
   window.scrollTo(0, 0);
+  keepSteps();
+}
+// the ticks are kept on the office (data/setup.json), so coming back later shows what is done
+let keptSteps = null;
+function keepSteps() {
+  const key = [...okSteps].sort().join(',');
+  if (key === keptSteps) return;
+  keptSteps = key;
+  post('setup-steps', { steps: [...okSteps] }).catch(() => { keptSteps = null; });
 }
 const next = () => show(at + 1);
-$('completeNow').onclick = () => show(sections.findIndex((x) => x.dataset.step === 'finish')); // finish from any step without walking the optional ones
+// Complete setup from any step: save the step you are on first (its own Save and continue), then go to the last step
+const SAVE_BTN = { ai: 'aiNext', company: 'companyNext', idp: 'idpNext', desk: 'deskNext', chat: 'chatNext', docs: 'docsNext' };
+$('completeNow').onclick = async (e) => {
+  e.target.disabled = true;
+  try {
+    const step = sections[at].dataset.step, btn = SAVE_BTN[step] && $(SAVE_BTN[step]);
+    if (btn && !btn.disabled) {
+      const before = at; btn.click();
+      const t0 = Date.now(); while (btn.disabled && Date.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 200)); // the save re-enables its button when it is done
+      if (at === before && !okSteps.has(step)) return; // the save failed or needs a decision: its message is on the step
+    }
+    show(sections.findIndex((x) => x.dataset.step === 'finish'));
+  } finally { e.target.disabled = false; }
+};
 document.addEventListener('click', (e) => {
   const go = e.target.closest('[data-go]'); if (go) show(Number(go.dataset.go));
   if (e.target.matches('[data-back]')) show(at - 1);
@@ -316,7 +338,7 @@ document.querySelectorAll('input[name=aimode]').forEach((r) => r.addEventListene
 // Sign in with Claude: the office starts Claude's own sign-in on this computer and watches until it is done
 function signInText(s) {
   if (!s.installed) return ['bad', 'Claude Code isn\'t installed on this computer, so it can\'t sign in here. Install it, or pick a token instead.'];
-  if (s.loggedIn) return ['ok', `Signed in to Claude${s.account ? ' as ' + s.account : ''}${s.org ? ' (' + s.org + ')' : ''}. Press Save and continue.`];
+  if (s.loggedIn) return ['ok', `Signed in to Claude${s.account ? ' as ' + s.account : ''}${s.org ? ' (' + s.org + ')' : ''}.`];
   if (s.running) return ['wait', 'Finish signing in in the browser window that just opened. This page updates by itself.'];
   if (s.error) return ['bad', `The sign-in didn't finish: ${s.error}`];
   return ['', 'Not signed in yet. Press Sign in with Claude: a browser window opens where you sign in (with your company\'s single sign-on if you tick the box).'];
@@ -330,8 +352,18 @@ function paintSignIn(s) {
   $('aiSignOut').style.display = s.loggedIn ? '' : 'none';
   const a = $('aiSignInLink'); a.style.display = s.running && s.url ? '' : 'none'; if (s.url) a.href = s.url;
 }
+// signed in with the Claude account: that is the AI engine, so save it and tick the step without a separate Save
+let aiSaved = false;
+async function saveAiLogin(s) {
+  if (!s.loggedIn || aiSaved || document.querySelector('input[name=aimode]:checked')?.value !== 'login') return;
+  aiSaved = true;
+  try {
+    await post('key', { key: 'CLAUDE_CODE_OAUTH_TOKEN', value: '' }); await post('key', { key: 'ANTHROPIC_API_KEY', value: '' }); await post('ai', { provider: 'claude' });
+    okSteps.add('ai'); say('aiOut', 'ok', 'Saved: the agents use this Claude account. Press Save and continue, or Complete setup.'); show(at);
+  } catch (err) { aiSaved = false; say('aiOut', 'bad', err.message); }
+}
 async function showSignIn() {
-  try { paintSignIn(await post('claude-signin-status')); } catch (err) { say('aiOut', 'bad', err.message); }
+  try { const s = await post('claude-signin-status'); paintSignIn(s); saveAiLogin(s); } catch (err) { say('aiOut', 'bad', err.message); }
 }
 function watchSignIn() {
   clearInterval(signInTimer);
@@ -339,7 +371,7 @@ function watchSignIn() {
   signInTimer = setInterval(async () => {
     let s; try { s = await post('claude-signin-status'); } catch { return; }
     paintSignIn(s);
-    if (s.loggedIn) { clearInterval(signInTimer); okSteps.add('ai'); say('aiOut', 'ok', 'Signed in. The agents will use this Claude account.'); }
+    if (s.loggedIn) { clearInterval(signInTimer); okSteps.add('ai'); say('aiOut', 'ok', 'Signed in. The agents will use this Claude account.'); saveAiLogin(s); }
     else if (!s.running || Date.now() > until) clearInterval(signInTimer);
   }, 2000);
 }
@@ -499,8 +531,10 @@ function summary() {
     line(okSteps.has('chat'), okSteps.has('chat') ? `${name('chatPick')} connected` : 'Chat: test chat in the office only'),
     line(okSteps.has('docs') && S.docs.app !== 'none', S.docs.app !== 'none' ? `Fixes documented in ${S.docs.app}: ${S.docs.folder || 'IT Documentation'}` : 'Documentation: team knowledge base only'),
   ].join('');
+  if (S.done) say('finishOut', 'ok', `Setup is complete${S.doneAt ? ' (' + new Date(S.doneAt).toLocaleString() + ')' : ''}. Everything you set is saved; press Complete setup again after any change.`);
 }
 async function finish(open) {
+  okSteps.add('finish'); keepSteps();
   await post('setup-done');
   if (!open) return;
   const r = await post('restart', { force: true }).catch((err) => ({ detail: err.message }));
@@ -545,6 +579,8 @@ async function load() {
   $('chatPick').value = c.chat || (S.teams.keys && !S.slack.keys ? 'teams' : 'slack');
   Object.values(PICK).forEach((id) => syncPick($(id)));
   if (S.company.senior) okSteps.add('company');
+  for (const st of S.steps || []) okSteps.add(st);
+  keptSteps = [...okSteps].sort().join(',');
   show(0);
 })();
 </script>

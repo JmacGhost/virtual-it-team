@@ -255,6 +255,7 @@ async function handleSettings(req, res, url) {
       'sso-local-remove': () => settings.removeLocalAccount(j.user, by),
       'setup-test': () => settings.setupTest(j.what),
       'setup-done': () => settings.setupDone(by),
+      'setup-steps': () => settings.setupSteps(j.steps, by),
       'setup-save': () => settings.setupSave(j, by),
       'update-check': () => updater.check(),
       update: async () => {

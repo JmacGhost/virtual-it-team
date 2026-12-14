@@ -988,7 +988,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     setupView() {
       const e = env(), extras = readJson(files.extras).servers || {}, has = (...k) => k.every((x) => !!e[x]);
       return {
-        done: !!readJson(p('data/setup.json')).done,
+        done: !!readJson(p('data/setup.json')).done, doneAt: readJson(p('data/setup.json')).at || '', steps: readJson(p('data/setup.json')).steps || [],
         ai: { provider: e.VIT_AI_PROVIDER || 'claude', tokenSet: !!e.CLAUDE_CODE_OAUTH_TOKEN, apiKeySet: !!e.ANTHROPIC_API_KEY, keySet: !!e.VIT_AI_API_KEY },
         company: { idp: e.VIT_IDENTITY_PROVIDER || 'microsoft', domain: e.VIT_COMPANY_DOMAIN || '', senior: e.SENIOR_IT_EMAIL || '', approver: e.CHANGE_APPROVER || '' },
         microsoft: { on: !!extras.microsoft?.enabled, keys: has('MS_TENANT_ID', 'MS_CLIENT_ID', 'MS_CLIENT_SECRET'), tenant: e.MS_TENANT_ID || '', client: e.MS_CLIENT_ID || '' },
@@ -1064,6 +1064,14 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       } catch (err) { return { ok: false, detail: String(err.message || err).slice(0, 300) }; }
     },
     // the wizard's plain (non-secret) values and its picks; secrets go through setKey / setChat
+    // the steps ticked so far, kept on the office so coming back to /setup shows them
+    setupSteps(steps, by) {
+      const STEPS = ['ai', 'company', 'idp', 'desk', 'chat', 'docs', 'finish'];
+      const list = [...new Set((Array.isArray(steps) ? steps : []).map(String).filter((x) => STEPS.includes(x)))];
+      fs.mkdirSync(p('data'), { recursive: true });
+      fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...readJson(p('data/setup.json')), steps: list }, null, 2) + '\n');
+      return { ok: true, steps: list };
+    },
     setupSave({ values = {}, choices } = {}, by) {
       const ALLOWED = { OKTA_ORG_URL: /^https:\/\/[a-z0-9.-]+$/i, OKTA_MODE: /^(live|simulated)$/, GOOGLE_MODE: /^(live|simulated)$/, GOOGLE_SERVICE_ACCOUNT_FILE: /^[\w./ -]{1,200}$/, GOOGLE_ADMIN_EMAIL: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
         FRESHDESK_DOMAIN: /^[a-z0-9.-]+\.freshdesk\.com$/i, MS_TENANT_ID: /^[\w.-]{1,100}$/, MS_CLIENT_ID: /^[\w-]{1,100}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, ATLASSIAN_EMAIL: /^([^@\s]+@[^@\s]+\.[^@\s]+)?$/,
