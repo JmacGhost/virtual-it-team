@@ -59,7 +59,7 @@
 <body>
 <header><h1>Set up your Virtual IT Team</h1><a href="#" id="skip">Skip setup and open the office</a></header>
 <div class="wrap">
-  <nav><ol id="steps"></ol></nav>
+  <nav><ol id="steps"></ol><button class="btn primary" id="toFinish" type="button" style="width:100%;margin-top:14px">✓ Complete setup</button></nav>
   <main>
 
     <section data-step="ai" data-title="AI engine">
@@ -228,10 +228,10 @@
 
     <section data-step="finish" data-title="Start the team">
       <h2>7. Start the team</h2>
-      <p class="lead">Restart once so every agent picks up your connections. It takes about 30 seconds.</p>
+      <p class="lead">Press Complete setup to finish. The team restarts once so every agent picks up your connections (about 30 seconds), then the office opens.</p>
       <ul class="done-list" id="summary"></ul>
       <div class="out" id="finishOut"></div>
-      <div class="row"><button class="btn" data-back>Back</button><span class="spacer"></span><button class="btn primary" id="finish">Restart and open the office</button></div>
+      <div class="row"><button class="btn" data-back>Back</button><span class="spacer"></span><button class="btn primary" id="finish">✓ Complete setup</button></div>
       <p class="hint" style="margin-top:18px">Then try it: send "My laptop won't connect to the Wi-Fi" to IT Help in Slack, or use the test chat in the office. You can change everything later in Settings.</p>
     </section>
 
@@ -259,6 +259,7 @@ function show(i) {
   sections.forEach((s, k) => s.classList.toggle('on', k === at));
   $('steps').innerHTML = sections.map((s, k) => `<li class="${k === at ? 'on' : ''} ${okSteps.has(s.dataset.step) ? 'ok' : ''} ${s.dataset.optional ? 'opt' : ''}" data-go="${k}"><span class="n">${okSteps.has(s.dataset.step) ? '✓' : k + 1}</span>${s.dataset.title}</li>`).join('');
   if (sections[at].dataset.step === 'finish') summary();
+  $('toFinish').hidden = sections[at].dataset.step === 'finish';
   window.scrollTo(0, 0);
 }
 const next = () => show(at + 1);
@@ -463,6 +464,7 @@ async function finish(open) {
   for (;;) { try { if ((await fetch('/api/state', { cache: 'no-store' })).ok) break; } catch {} if (Date.now() - t0 > 120000) break; await new Promise((res) => setTimeout(res, 2000)); }
   location.href = '/?office';
 }
+$('toFinish').onclick = () => show(sections.findIndex((x) => x.dataset.step === 'finish'));
 $('finish').onclick = (e) => { e.target.disabled = true; finish(true).catch((err) => { say('finishOut', 'bad', err.message); e.target.disabled = false; }); };
 $('skip').onclick = (e) => { e.preventDefault(); finish(false).then(() => { location.href = '/?office'; }).catch((err) => alert(err.message)); };
 
