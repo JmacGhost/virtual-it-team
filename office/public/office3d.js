@@ -231,6 +231,7 @@ let Z_BACK = 0, Z_FRONT = 0; // building extent
 const hotspots = []; // places the starter bots hang out: { pos, look, anim, say }
 const lamps = [];
 let selected = null;
+let hoverId = null; // the agent whose tag is under the pointer
 
 function layout(departments, agentList) {
   const deptRooms = departments.map((d) => {
@@ -385,7 +386,7 @@ async function buildRoom(r) {
   }
   // hanging zone sign
   const anchor = new THREE.Object3D();
-  if (r.row === 0) anchor.position.set(r.x, 2.55, r.z - r.d / 2 + 0.6); else anchor.position.set(r.id === 'team' || r.id === 'hall' ? r.x - r.w / 2 + 3.5 : r.x, 0.25, zBack - 0.15); // team label off to the side, clear of the theatre screen
+  if (r.row === 0) anchor.position.set(r.x, 3.2, r.z - r.d / 2 + 0.6); else anchor.position.set(r.id === 'team' || r.id === 'hall' ? r.x - r.w / 2 + 3.5 : r.x, 0.25, zBack - 0.15); // team label off to the side, clear of the theatre screen
   scene.add(anchor);
   label(esc(r.name), 'room-label', anchor, 0);
   await place('pottedPlant', x0 + 0.45, zBack + (r.row === 0 ? 0.5 : -0.5));
@@ -1071,6 +1072,9 @@ async function makeCharacter(view, idx) {
   root.add(ring);
   const el = label('', 'tag', root, CHAR_H + 0.25 + (view.tagY || 0));
   el.dataset.id = a.id;
+  // hovering a tag shows the agent's full name
+  el.addEventListener('pointerenter', () => { hoverId = a.id; updateLabel(view, view.data || a); });
+  el.addEventListener('pointerleave', () => { if (hoverId === a.id) hoverId = null; updateLabel(view, view.data || a); });
   model.traverse((c) => (c.userData.agentId = a.id));
   Object.assign(view, { root, model, mixer, clips, ring, el, current: null, path: [], status: 'idle', pose: 'stand' });
   play(view, 'idle');
@@ -1260,7 +1264,62 @@ function updateLabel(view, a) {
   if (!view.el) return;
   const last = a.activity?.at(-1);
   const bubble = last && atMs(last.at) > bubblesClearedAt && a.status !== 'idle' && !view.inHall ? `<div class="bubble">${esc(plain(last.text))}</div>` : ''; // quiet in the audience
-  view.el.innerHTML = `${bubble}<div class="name"><i class="dot" style="background:${STATUS_COLOR[a.status] || STATUS_COLOR.idle}"></i>${esc(a.name)}</div>`;
+  const full = bubble || a.id === selected || a.id === hoverId || a.status === 'problem';
+  view.el.innerHTML = `${bubble}<div class="name" title="${esc(a.name)}"><i class="dot" style="background:${STATUS_COLOR[a.status] || STATUS_COLOR.idle}"></i>${esc(full ? a.name : shortName(a.name))}</div>`;
+}
+
+// ---------- tidy name tags ----------
+// Idle agents show a short name ("Triage", "Access"); the full name shows on hover, when selected,
+// and while they have something to say. Then, every frame, tags that would sit on top of each other
+// are moved up or down a line, most important first; colleagues' tags that still don't fit fade out.
+function shortName(n) {
+  const s = String(n).replace(/^(help ?desk|it)\s+/i, '').replace(/\s+(manager|engineer|coordinator|specialist|analyst)$/i, '').trim();
+  return s || n;
+}
+function tagRank(el) {
+  if (el.classList.contains('room-label') || el.classList.contains('dept-label')) return 9; // signs never move
+  const id = el.dataset.id;
+  if (id) {
+    if (id === selected || id === hoverId) return 8;
+    const st = agents.get(id)?.data?.status;
+    if (st === 'problem' || el.querySelector('.bubble')) return 6;
+    return st && st !== 'idle' ? 5 : 3;
+  }
+  if (el.querySelector('.starter')) return 4;
+  return el.querySelector('.bubble') ? 2 : 1; // colleagues on the team floor
+}
+// moves to try, in px, nearest first: stay, up or down a line, then sideways, then up two lines
+const TAG_STEPS = [[0, 0], [0, 24], [0, -22], ['L', 0], ['R', 0], ['L', 24], ['R', 24], [0, 48], ['L', -22], ['R', -22]];
+function declutter() {
+  const items = [];
+  for (const el of labels.domElement.children) {
+    if (el.style.display === 'none') continue;
+    const dx = Number(el.dataset.dx || 0), dy = Number(el.dataset.dy || 0), r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    items.push({ el, rank: tagRank(el), x0: r.left - dx + 2, x1: r.right - dx - 2, y0: r.top + dy + 1, y1: r.bottom + dy - 1 });
+  }
+  items.sort((a, b) => b.rank - a.rank);
+  const placed = [];
+  const overlap = (x0, y0, x1, y1) => placed.reduce((n, p) => n + Math.max(0, Math.min(x1, p.x1) - Math.max(x0, p.x0)) * Math.max(0, Math.min(y1, p.y1) - Math.max(y0, p.y0)), 0);
+  for (const it of items) {
+    if (it.rank === 9) { placed.push(it); continue; }
+    const w = it.x1 - it.x0 + 6;
+    let best = null;
+    for (const [sx, dy] of TAG_STEPS) {
+      const dx = sx === 'L' ? -w / 2 : sx === 'R' ? w / 2 : 0;
+      const o = overlap(it.x0 + dx, it.y0 - dy, it.x1 + dx, it.y1 - dy);
+      if (!best || o < best.o) best = { dx, dy, o };
+      if (!o) break;
+    }
+    const hide = best.o > 0 && it.rank <= 2; // only colleagues' tags fade; agents always stay visible
+    const { dx, dy } = hide ? { dx: 0, dy: 0 } : best;
+    if (Number(it.el.dataset.dx || 0) !== dx || Number(it.el.dataset.dy || 0) !== dy) {
+      it.el.dataset.dx = dx; it.el.dataset.dy = dy;
+      it.el.style.translate = dx || dy ? `${dx}px ${-dy}px` : '';
+    }
+    it.el.classList.toggle('hide', hide);
+    if (!hide) placed.push({ x0: it.x0 + dx, x1: it.x1 + dx, y0: it.y0 - dy, y1: it.y1 - dy });
+  }
 }
 
 // ---------- panels ----------
@@ -1318,7 +1377,9 @@ function renderBoard() {
 }
 
 function select(id) {
+  const prev = selected;
   selected = id;
+  for (const k of [prev, id]) { const v2 = agents.get(k); if (v2?.el && v2.data) updateLabel(v2, v2.data); }
   const v = agents.get(id);
   if (v?.root) {
     const p = v.root.position;
@@ -1823,6 +1884,7 @@ function tick() {
   if (walker) walkStep(dt); else controls.update();
   renderer.render(scene, camera);
   labels.render(scene, camera);
+  declutter();
   requestAnimationFrame(tick);
 }
 

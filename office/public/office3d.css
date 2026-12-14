@@ -65,6 +65,7 @@ aside.folded{bottom:auto!important;overflow:hidden}aside.folded>*:not(h2){displa
 .tag .bubble{margin:0 auto 4px;max-width:190px;white-space:normal;background:#fff;color:#0B1020;border-radius:10px;padding:4px 8px;font-size:11px;box-shadow:0 4px 12px rgba(0,0,0,.2);position:relative}
 .tag .bubble:after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-top-color:#fff;border-bottom:0}
 .tag.planned .name{opacity:.6;border-style:dashed}
+.tag{transition:opacity .2s}.tag.hide{opacity:0;pointer-events:none}
 .tag .name.starter{background:var(--blue);border-color:rgba(255,255,255,.35)}
 .tag .name.emp{font-size:9.5px;padding:1px 6px;opacity:.85;background:rgba(11,16,32,.72);border-color:rgba(255,255,255,.18)}
 .room-label{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#E9EDF7;background:rgba(5,7,15,.88);padding:3px 10px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.18)}.room-label::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--blue-ink)}
