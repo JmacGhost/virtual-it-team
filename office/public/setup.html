@@ -234,10 +234,10 @@
 
     <section data-step="finish" data-title="Start the team">
       <h2>7. Start the team</h2>
-      <p class="lead">Restart once so every agent picks up your connections. It takes about 30 seconds.</p>
+      <p class="lead">Check the summary, then press <b>Complete setup</b>. The team restarts once so every agent picks up your connections (about 30 seconds), and the office opens.</p>
       <ul class="done-list" id="summary"></ul>
       <div class="out" id="finishOut"></div>
-      <div class="row"><button class="btn" data-back>Back</button><span class="spacer"></span><button class="btn primary" id="finish">Restart and open the office</button></div>
+      <div class="row"><button class="btn" data-back>Back</button><span class="spacer"></span><button class="btn" id="finishLater">Complete without restarting</button><button class="btn primary" id="finish">Complete setup</button></div>
       <p class="hint" style="margin-top:18px">Then try it: send "My laptop won't connect to the Wi-Fi" to IT Help in Slack, or use the test chat in the office. You can change everything later in Settings.</p>
     </section>
 
@@ -510,6 +510,7 @@ async function finish(open) {
   location.href = '/?office';
 }
 $('finish').onclick = (e) => { e.target.disabled = true; finish(true).catch((err) => { say('finishOut', 'bad', err.message); e.target.disabled = false; }); };
+$('finishLater').onclick = (e) => { e.target.disabled = true; finish(false).then(() => { say('finishOut', 'ok', 'Setup complete. Restart later under Settings > Update & restart so the agents pick up new connections.'); setTimeout(() => { location.href = '/?office'; }, 1500); }).catch((err) => { say('finishOut', 'bad', err.message); e.target.disabled = false; }); };
 $('skip').onclick = (e) => { e.preventDefault(); finish(false).then(() => { location.href = '/?office'; }).catch((err) => alert(err.message)); };
 
 async function load() {
