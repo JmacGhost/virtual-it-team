@@ -1073,8 +1073,18 @@ async function makeCharacter(view, idx) {
   const el = label('', 'tag', root, CHAR_H + 0.25 + (view.tagY || 0));
   el.dataset.id = a.id;
   // hovering a tag shows the agent's full name
-  el.addEventListener('pointerenter', () => { hoverId = a.id; updateLabel(view, view.data || a); });
-  el.addEventListener('pointerleave', () => { if (hoverId === a.id) hoverId = null; updateLabel(view, view.data || a); });
+  el.addEventListener('pointerenter', () => {
+    clearTimeout(view.leaveT);
+    if (hoverId === a.id) return;
+    const prev = agents.get(hoverId); // straight from one tag to the next: the last one goes back to its short name
+    hoverId = a.id;
+    if (prev?.el && prev.data) updateLabel(prev, prev.data);
+    updateLabel(view, view.data || a);
+  });
+  el.addEventListener('pointerleave', () => {
+    clearTimeout(view.leaveT);
+    view.leaveT = setTimeout(() => { if (hoverId === a.id) { hoverId = null; updateLabel(view, view.data || a); } }, 300);
+  });
   model.traverse((c) => (c.userData.agentId = a.id));
   Object.assign(view, { root, model, mixer, clips, ring, el, current: null, path: [], status: 'idle', pose: 'stand' });
   play(view, 'idle');
@@ -1302,10 +1312,16 @@ function declutter() {
   const placed = [];
   const overlap = (x0, y0, x1, y1) => placed.reduce((n, p) => n + Math.max(0, Math.min(x1, p.x1) - Math.max(x0, p.x0)) * Math.max(0, Math.min(y1, p.y1) - Math.max(y0, p.y0)), 0);
   for (const it of items) {
+    const curDx = Number(it.el.dataset.dx || 0), curDy = Number(it.el.dataset.dy || 0);
     if (it.rank === 9) { placed.push(it); continue; }
+    // the tag under the pointer never moves, or it would slip out from under it
+    if (it.el.dataset.id && it.el.dataset.id === hoverId) { if (it.el.classList.contains('hide')) it.el.classList.remove('hide'); placed.push({ x0: it.x0 + curDx, x1: it.x1 + curDx, y0: it.y0 - curDy, y1: it.y1 - curDy }); continue; }
     const w = it.x1 - it.x0 + 6;
     let best = null;
-    for (const [sx, dy] of TAG_STEPS) {
+    // home spot if it's free; otherwise stay put while the current spot is still free, so tags don't hop about
+    if (!overlap(it.x0, it.y0, it.x1, it.y1)) best = { dx: 0, dy: 0, o: 0 };
+    else if (!it.el.classList.contains('hide') && (curDx || curDy) && !overlap(it.x0 + curDx, it.y0 - curDy, it.x1 + curDx, it.y1 - curDy)) best = { dx: curDx, dy: curDy, o: 0 };
+    if (!best) for (const [sx, dy] of TAG_STEPS) {
       const dx = sx === 'L' ? -w / 2 : sx === 'R' ? w / 2 : 0;
       const o = overlap(it.x0 + dx, it.y0 - dy, it.x1 + dx, it.y1 - dy);
       if (!best || o < best.o) best = { dx, dy, o };
@@ -1317,7 +1333,7 @@ function declutter() {
       it.el.dataset.dx = dx; it.el.dataset.dy = dy;
       it.el.style.translate = dx || dy ? `${dx}px ${-dy}px` : '';
     }
-    it.el.classList.toggle('hide', hide);
+    if (it.el.classList.contains('hide') !== hide) it.el.classList.toggle('hide', hide);
     if (!hide) placed.push({ x0: it.x0 + dx, x1: it.x1 + dx, y0: it.y0 - dy, y1: it.y1 - dy });
   }
 }
