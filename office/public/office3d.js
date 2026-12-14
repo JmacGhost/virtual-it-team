@@ -49,6 +49,10 @@ const CHARACTERS = ['character-female-a', 'character-male-b', 'character-female-
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// text shown in the office scene and panels without emoji (Shadow Manager look)
+const plain = (s) => String(s ?? '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{20E3}]/gu, '').replace(/\s{2,}/g, ' ').trim();
+// zones share one look: a cool grey floor and a blue edge, instead of a colour per team
+const ZONE_EDGE = '#1F6BFF', ZONE_TINT = '#8E98B3', ZONE_DIVIDER = '#2B3243';
 const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 // ---------- renderer / scene ----------
@@ -351,7 +355,7 @@ async function buildRevolvingDoor(x, z, W) {
   }
   // entrance sign above, a mat inside and a path out to the street
   const anchor = new THREE.Object3D(); anchor.position.set(x, H + 0.5, z); scene.add(anchor);
-  label('<span style="border-left:4px solid #94a3b8;padding-left:7px">Entrance</span>', 'room-label', anchor, 0);
+  label('Entrance', 'room-label', anchor, 0);
   const matIn = box(2.4, 0.012, 1.0, mat('#334155', { roughness: 1 }), x, 0.075, z - DOOR_R - 0.6); matIn.castShadow = false;
   const path = box(2.6, 0.03, 9, mat('#cbd5e1', { roughness: 0.8 }), x, 0.02, z + DOOR_R + 4.5); path.castShadow = false;
   for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) await place('pottedPlant', x + sx * 1.8, z + DOOR_R + 1.5 + k * 2.6, 0, 2.2);
@@ -365,8 +369,8 @@ const FRONT_LANE = () => Z_FRONT - DOOR_R - 0.6; // along the inside of the glas
 // A zone on the open floor: tinted floor inlay, colour edge, hanging sign. Only the meeting pod is enclosed.
 async function buildRoom(r) {
   const x0 = r.x - r.w / 2, x1 = r.x + r.w / 2, zBack = r.row === 0 ? r.z - r.d / 2 : r.z + r.d / 2, zFront = r.row === 0 ? r.z + r.d / 2 : r.z - r.d / 2;
-  const c = new THREE.Color(r.color);
-  const inlay = box(r.w, 0.01, r.d, mat(new THREE.Color('#e9e6df').lerp(c, 0.14), { roughness: 0.55 }), r.x, 0.066, r.z);
+  const c = new THREE.Color(ZONE_EDGE);
+  const inlay = box(r.w, 0.01, r.d, mat(new THREE.Color('#e9e6df').lerp(new THREE.Color(ZONE_TINT), 0.14), { roughness: 0.55 }), r.x, 0.066, r.z);
   inlay.castShadow = false;
   const edge = box(r.w, 0.012, 0.08, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.25 }), r.x, 0.07, zFront);
   edge.castShadow = false;
@@ -383,7 +387,7 @@ async function buildRoom(r) {
   const anchor = new THREE.Object3D();
   if (r.row === 0) anchor.position.set(r.x, 2.55, r.z - r.d / 2 + 0.6); else anchor.position.set(r.id === 'team' || r.id === 'hall' ? r.x - r.w / 2 + 3.5 : r.x, 0.25, zBack - 0.15); // team label off to the side, clear of the theatre screen
   scene.add(anchor);
-  label(`<span style="border-left:4px solid ${esc(r.color)};padding-left:7px">${esc(r.name)}</span>`, 'room-label', anchor, 0);
+  label(esc(r.name), 'room-label', anchor, 0);
   await place('pottedPlant', x0 + 0.45, zBack + (r.row === 0 ? 0.5 : -0.5));
 }
 
@@ -399,7 +403,7 @@ async function buildDeskBank(r, list) {
     const bx = r.x + (b - (banks - 1) / 2) * 4.8, bz = r.z + 0.1;
     box(3.2, 0.05, 0.14, M.light, bx, 2.35, bz);
     for (const dx of [-1.4, 1.4]) box(0.01, 0.4, 0.01, M.frame, bx + dx, 2.58, bz);
-    box(3.0, 0.32, 0.05, mat(r.color, { roughness: 0.6 }), bx, 0.9, bz); // low divider between the two rows, in the team colour
+    box(3.0, 0.32, 0.05, mat(ZONE_DIVIDER, { roughness: 0.6 }), bx, 0.9, bz); // low divider between the two rows
     for (let k = 0; k < 4; k++) {
       const a = list[b * 4 + k];
       const dx = k % 2 ? 0.8 : -0.8, front = k >= 2; // seats 0,1: back row (faces you); 2,3: front row
@@ -579,10 +583,10 @@ async function buildLounge(r) {
     bb.scale.y = 0.6; bb.position.set(cx - 1.3 + i * 0.75, 0.25, cz - 1.5); bb.castShadow = true; scene.add(bb);
     loungeSeats.push(new THREE.Vector3(cx - 1.3 + i * 0.75, 0.12, cz - 1.45));
   });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.035, 10, 48), glow('#ec4899', 2.2));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.035, 10, 48), glow('#4D8CFF', 2.2));
   ring.rotation.x = Math.PI / 2; ring.position.set(cx, 2.35, cz); scene.add(ring);
   for (let i = 0; i < 3; i++) box(0.01, 0.3, 0.01, M.frame, cx + Math.cos(i * 2.1) * 0.75, 2.5, cz + Math.sin(i * 2.1) * 0.75);
-  neonLight('#ec4899', cx, 2.0, cz);
+  neonLight('#4D8CFF', cx, 2.0, cz);
   await place('speaker', x0 + 0.4, r.z + r.d / 2 - 0.4);
   await place('lampRoundFloor', x0 + 0.45, r.z - 0.4);
   lamps.push(addLamp(x0 + 0.45, 1.6, r.z - 0.4));
@@ -605,8 +609,8 @@ async function buildLounge(r) {
   await pingPongTable(x1 - 1.3, r.z + 0.1);
   neonLight('#22d3ee', x1 - 1.3, 2.0, r.z + 0.1, 4);
   // LED strips along the floor edges of the zone (cyan + pink)
-  box(0.05, 0.03, r.d - 0.4, glow('#22d3ee', 2.2), x1 - 0.12, 0.08, r.z);
-  box(0.05, 0.03, r.d - 0.4, glow('#ec4899', 2.2), x0 + 0.12, 0.08, r.z);
+  box(0.05, 0.03, r.d - 0.4, glow('#4D8CFF', 2.2), x1 - 0.12, 0.08, r.z);
+  box(0.05, 0.03, r.d - 0.4, glow('#4D8CFF', 2.2), x0 + 0.12, 0.08, r.z);
   // scoreboard on a stand
   const board = box(0.9, 0.5, 0.05, glow('#0f172a', 0.2), r.x + 0.9, 1.45, r.z + r.d / 2 - 0.25);
   box(0.6, 0.05, 0.06, glow('#a3e635', 2), r.x + 0.9, 1.5, r.z + r.d / 2 - 0.22);
@@ -685,12 +689,12 @@ async function buildPod(px, pz, p, dept, route) {
 }
 // a department's patch of floor: a tinted carpet under its pods and a sign
 function deptZone(d, cx, cz, w, signZ) {
-  const rug = box(w, 0.01, POD_DEPTH - 0.3, mat(d.color, { transparent: true, opacity: 0.2, roughness: 0.95 }), cx, 0.066, cz);
+  const rug = box(w, 0.01, POD_DEPTH - 0.3, mat(ZONE_TINT, { transparent: true, opacity: 0.2, roughness: 0.95 }), cx, 0.066, cz);
   rug.castShadow = false;
   const anchor = new THREE.Object3D();
   anchor.position.set(cx, 0.2, signZ);
   scene.add(anchor);
-  label(`<span style="border-left:4px solid ${esc(d.color)};padding-left:6px">${esc(d.name)}</span>`, 'dept-label', anchor, 0);
+  label(esc(d.name), 'dept-label', anchor, 0);
 }
 // departments either side of the town hall: walk down a team-floor aisle, along the hall walkway, into the pod
 async function buildSideDepts() {
@@ -767,15 +771,15 @@ function drawSlide(title, lines = [], foot = '') {
   if (!hallScreen) return;
   const { ctx, canvas, tex } = hallScreen, W = canvas.width, H = canvas.height;
   const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, '#1e1b4b'); g.addColorStop(1, '#4c1d95');
+  g.addColorStop(0, '#05070F'); g.addColorStop(1, '#0F1629');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#a855f7'; ctx.fillRect(0, H - 14, W, 14);
+  ctx.fillStyle = '#1F6BFF'; ctx.fillRect(0, H - 14, W, 14);
   ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = 'bold 78px system-ui, -apple-system, Segoe UI, sans-serif';
-  ctx.fillText(title, W / 2, lines.length ? H * 0.3 : H * 0.45);
-  ctx.font = '38px system-ui, -apple-system, Segoe UI, sans-serif'; ctx.fillStyle = '#e9d5ff';
+  ctx.fillText(plain(title), W / 2, lines.length ? H * 0.3 : H * 0.45);
+  ctx.font = '38px system-ui, -apple-system, Segoe UI, sans-serif'; ctx.fillStyle = '#E9EDF7';
   lines.slice(0, 3).forEach((l, i) => ctx.fillText(l.length > 44 ? l.slice(0, 42) + '…' : l, W / 2, H * 0.52 + i * 54, W - 80));
-  if (foot) { ctx.font = '30px system-ui, sans-serif'; ctx.fillStyle = '#c4b5fd'; ctx.fillText(foot, W / 2, H - 50); }
+  if (foot) { ctx.font = '30px system-ui, sans-serif'; ctx.fillStyle = '#8E98B3'; ctx.fillText(foot, W / 2, H - 50); }
   tex.needsUpdate = true;
 }
 async function buildHall(r) {
@@ -783,7 +787,7 @@ async function buildHall(r) {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const x0 = r.x - r.w / 2, x1 = r.x + r.w / 2, zb = r.z - r.d / 2, zf = r.z + r.d / 2;
   // carpet, and frosted glass down both sides
-  const carpet = box(r.w - 0.2, 0.012, r.d - 0.2, mat('#3b2f55', { roughness: 0.95 }), r.x, 0.075, r.z); carpet.castShadow = false;
+  const carpet = box(r.w - 0.2, 0.012, r.d - 0.2, mat('#1A2236', { roughness: 0.95 }), r.x, 0.075, r.z); carpet.castShadow = false;
   const frost = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, roughness: 0.9 });
   for (const x of [x0 + 0.03, x1 - 0.03]) {
     box(0.04, 2.3, r.d - 2.4, M.glass, x, 1.21, r.z + 0.6);
@@ -793,13 +797,13 @@ async function buildHall(r) {
   // stage with steps, a lectern and a big screen
   const SW = Math.min(9, r.w - 5), SD = 2.6, SH = 0.42, sz = zb + 0.3 + SD / 2;
   box(SW, SH, SD, mat('#1f2937', { roughness: 0.6 }), r.x, SH / 2 + 0.06, sz);
-  box(SW, 0.03, 0.05, glow('#a855f7', 2.2), r.x, SH + 0.05, sz + SD / 2 + 0.01);
+  box(SW, 0.03, 0.05, glow('#1F6BFF', 2.2), r.x, SH + 0.05, sz + SD / 2 + 0.01);
   const top = SH + 0.06, stairX = r.x + SW / 2 - 0.7;
   for (let i = 0; i < 3; i++) box(1.0, (SH * (i + 1)) / 3, 0.3, mat('#374151'), stairX, (SH * (i + 1)) / 6 + 0.06, sz + SD / 2 + 0.75 - i * 0.3);
   const lecX = r.x + 2.2, lecZ = sz + 0.5;
   const lec = new THREE.Group(); lec.position.set(lecX, top, lecZ); scene.add(lec);
   box(0.6, 1.0, 0.45, mat('#111827', { roughness: 0.4 }), 0, 0.5, 0, lec);
-  box(0.7, 0.05, 0.55, mat('#a855f7'), 0, 1.02, 0.02, lec);
+  box(0.7, 0.05, 0.55, mat('#1F6BFF'), 0, 1.02, 0.02, lec);
   shadows(lec);
   hallStage = { pos: V(lecX - 0.75, top, lecZ - 0.1), route: [V(x1 - 1.0, 0.06, ZT), V(x1 - 1.0, 0.06, sz + SD / 2 + 1.3), V(stairX, 0.06, sz + SD / 2 + 1.3), V(stairX, top, sz + SD / 2 - 0.3), V(lecX - 0.75, top, lecZ - 0.1)] };
   // the screen: a canvas we draw slides on
@@ -812,16 +816,16 @@ async function buildHall(r) {
   scr.position.set(r.x, top + 0.55 + scrH / 2, zb + 0.37); scene.add(scr);
   for (const sx of [-1, 1]) {
     await place('speaker', r.x + sx * (scrW / 2 + 0.7), zb + 0.6, 0, 2.4).then((p) => (p.position.y = top));
-    neonLight('#c084fc', r.x + sx * (SW / 2 - 0.4), 2.3, sz, 6);
+    neonLight('#4D8CFF', r.x + sx * (SW / 2 - 0.4), 2.3, sz, 6);
   }
   drawSlide('📣 All hands', ['Next one: Friday, 4 pm', 'Everyone welcome'], 'Town Hall');
   // tiered benches, rising towards the back of the room
   const benchW = HALL_SEATS * SEAT_PITCH, rz0 = zb + 0.3 + SD + 1.4;
-  const wood = mat('#b7835a', { roughness: 0.55 }), riser = mat('#2a2140', { roughness: 0.9 });
+  const wood = mat('#b7835a', { roughness: 0.55 }), riser = mat('#1A2236', { roughness: 0.9 });
   for (let i = 0; i < HALL_ROWS; i++) {
     const rz = rz0 + i * ROW_DEPTH + ROW_DEPTH / 2, y = 0.06 + i * TIER_H;
     if (i) box(benchW + 0.5, i * TIER_H, ROW_DEPTH, riser, r.x, (i * TIER_H) / 2 + 0.06, rz);
-    if (i) box(benchW + 0.5, 0.02, 0.04, glow('#a855f7', 1.6), r.x, y + 0.005, rz - ROW_DEPTH / 2 + 0.03);
+    if (i) box(benchW + 0.5, 0.02, 0.04, glow('#1F6BFF', 1.6), r.x, y + 0.005, rz - ROW_DEPTH / 2 + 0.03);
     box(benchW, 0.07, 0.42, wood, r.x, y + BENCH_SEAT, rz + BENCH_BACK);         // seat
     box(benchW, 0.36, 0.05, wood, r.x, y + BENCH_SEAT + 0.3, rz + BENCH_BACK + 0.22); // back rest
     for (let k = 0; k <= 4; k++) box(0.06, BENCH_SEAT, 0.34, M.frame, r.x - benchW / 2 + 0.1 + (k * (benchW - 0.2)) / 4, y + BENCH_SEAT / 2, rz + BENCH_BACK);
@@ -906,7 +910,7 @@ function startAllHands() {
     const pv = agents.get(pid);
     if (pv?.root && pv.inHall && !pv.path.length) {
       play(pv, i % 2 ? 'interact-left' : 'interact-right');
-      pv.el.innerHTML = `<div class="bubble">${esc(s[i][0])}</div><div class="name">${esc(pv.data.emoji)} ${esc(pv.data.name)}</div>`;
+      pv.el.innerHTML = `<div class="bubble">${esc(plain(s[i][0]))}</div><div class="name">${esc(pv.data.name)}</div>`;
     }
   }, 9000);
 }
@@ -951,7 +955,7 @@ function employeeFromHall(v, now) {
 const EMPLOYEE_NAMES = ['Amir', 'Maya', 'Tom', 'Zara', 'Ben', 'Chloe', 'Omar', 'Lucy', 'Raj', 'Ella', 'Jack', 'Nina', 'Sean', 'Aisha', 'Dan', 'Grace', 'Kofi', 'Mia', 'Luis', 'Hana', 'Owen', 'Ivy', 'Theo', 'Freya', 'Yusuf', 'Isla', 'Kai', 'Ruby', 'Femi', 'Lena', 'Max', 'Anya', 'Joel', 'Esme', 'Arjun', 'Cleo'];
 const DESK_SAYS = ['💻 Heads down', '📞 On a call', '📧 Clearing emails', '📊 Updating the deck', '⌨️ Typing away', '🎧 In the zone', '🤔 Thinking…', '✅ Ticked one off'];
 function empSay(v, text) {
-  v.el.innerHTML = `${text ? `<div class="bubble">${esc(text)}</div>` : ''}<div class="name emp">${esc(v.name)}</div>`;
+  v.el.innerHTML = `${text ? `<div class="bubble">${esc(plain(text))}</div>` : ''}<div class="name emp">${esc(v.name)}</div>`;
   if (text) setTimeout(() => { if (v.saying === text) empSay(v, ''); }, 3500);
   v.saying = text;
 }
@@ -1168,7 +1172,7 @@ async function spawnStarters(ready = false) {
 }
 // starters keep moving: pool, table tennis, the kitchen for drinks, the lounge
 function starterSay(v, text) {
-  v.el.innerHTML = `${text ? `<div class="bubble">${esc(text)}</div>` : ''}<div class="name starter">🆕 ${esc(v.name)}</div>`;
+  v.el.innerHTML = `${text ? `<div class="bubble">${esc(plain(text))}</div>` : ''}<div class="name starter">New · ${esc(v.name)}</div>`;
 }
 function wanderStep(v, now) {
   if (!v.wander || v.inHall || v.path.length || now < v.nextMove || !hotspots.length) return;
@@ -1255,8 +1259,8 @@ function clearBubbles() {
 function updateLabel(view, a) {
   if (!view.el) return;
   const last = a.activity?.at(-1);
-  const bubble = last && atMs(last.at) > bubblesClearedAt && a.status !== 'idle' && !view.inHall ? `<div class="bubble">${esc(last.text)}</div>` : ''; // quiet in the audience
-  view.el.innerHTML = `${bubble}<div class="name"><i class="dot" style="background:${STATUS_COLOR[a.status] || STATUS_COLOR.idle}"></i>${esc(a.emoji)} ${esc(a.name)}</div>`;
+  const bubble = last && atMs(last.at) > bubblesClearedAt && a.status !== 'idle' && !view.inHall ? `<div class="bubble">${esc(plain(last.text))}</div>` : ''; // quiet in the audience
+  view.el.innerHTML = `${bubble}<div class="name"><i class="dot" style="background:${STATUS_COLOR[a.status] || STATUS_COLOR.idle}"></i>${esc(a.name)}</div>`;
 }
 
 // ---------- panels ----------
@@ -1272,7 +1276,7 @@ function renderPanels() {
   if (STATE.feed.length)
     $('#feed').innerHTML = STATE.feed.slice().reverse().map((f) => {
       const a = STATE.agents.find((x) => x.id === f.agent);
-      return `<li><time>${hhmm(f.at)}</time><b>${esc(a ? a.name : f.agent || '')}</b> ${esc(f.text)}</li>`;
+      return `<li><time>${hhmm(f.at)}</time><b>${esc(a ? a.name : f.agent || '')}</b> ${esc(plain(f.text))}</li>`;
     }).join('');
   const a = STATE.agents.find((x) => x.id === selected);
   if (a) $('#detail').innerHTML = `<b>${esc(a.name)}</b><p>${esc(a.role)}</p><p>Status: <b style="color:${STATUS_COLOR[a.status]}">${esc(a.status)}</b></p>

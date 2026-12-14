@@ -67,8 +67,8 @@ aside.folded{bottom:auto!important;overflow:hidden}aside.folded>*:not(h2){displa
 .tag.planned .name{opacity:.6;border-style:dashed}
 .tag .name.starter{background:var(--blue);border-color:rgba(255,255,255,.35)}
 .tag .name.emp{font-size:9.5px;padding:1px 6px;opacity:.85;background:rgba(11,16,32,.72);border-color:rgba(255,255,255,.18)}
-.room-label{font-size:13px;font-weight:600;color:#0B1020;background:rgba(255,255,255,.9);padding:3px 10px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
-.dept-label{font-size:11px;font-weight:600;color:#0B1020;background:rgba(255,255,255,.82);padding:2px 8px;border-radius:7px;box-shadow:0 1px 5px rgba(0,0,0,.1);white-space:nowrap}
+.room-label{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#E9EDF7;background:rgba(5,7,15,.88);padding:3px 10px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.18)}.room-label::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--blue-ink)}
+.dept-label{font-size:11px;font-weight:500;color:#0B1020;background:rgba(255,255,255,.88);padding:2px 8px;border-radius:7px;box-shadow:0 1px 5px rgba(0,0,0,.1);white-space:nowrap}
 
 /* ticket board */
 dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;width:min(1000px,94vw);max-height:84vh;padding:16px}
