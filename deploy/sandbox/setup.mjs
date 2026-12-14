@@ -19,7 +19,9 @@ if (!fs.existsSync(path.join(root, 'office/server.mjs')) || !fs.existsSync(path.
   process.exit(1);
 }
 const name = path.basename(root).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'vit-sandbox';
-const fill = (t) => t.replaceAll('{{NAME}}', name);
+// --funnel: open it to the internet through Tailscale Funnel (the office's own sign-in, with 2FA for senior IT, still guards it)
+const funnel = process.argv.includes('--funnel');
+const fill = (t) => t.replaceAll('{{NAME}}', name).replace('"AllowFunnel": { "${TS_CERT_DOMAIN}:443": false }', `"AllowFunnel": { "\${TS_CERT_DOMAIN}:443": ${funnel} }`);
 const rnd = (n = 32) => crypto.randomBytes(n).toString('base64url');
 
 // 1. docker-compose.yaml and tailscale/serve.json, named after this folder
@@ -66,7 +68,7 @@ Next:
   1. Paste a Tailscale auth key into TS_AUTHKEY in docker-compose.yaml.${hasClaude ? '' : `
   2. So agents can work: add CLAUDE_CODE_OAUTH_TOKEN (from: claude setup-token) or ANTHROPIC_API_KEY to .env.`}
   ${hasClaude ? 2 : 3}. Create the Docker project from this folder (UGOS: Docker > Project > Create, path ${root}).
-  Then open https://${name}.<your-tailnet>.ts.net and sign in.`);
+  Then open https://${name}.<your-tailnet>.ts.net and sign in.${funnel ? ' Funnel is on: the address works from anywhere, not only on your tailnet.' : ''}`);
 
 function askHidden(q) {
   return new Promise((resolve) => {
