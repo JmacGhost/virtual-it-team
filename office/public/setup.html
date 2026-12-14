@@ -229,6 +229,7 @@
     <section data-step="finish" data-title="Start the team">
       <h2>7. Start the team</h2>
       <p class="lead">Press Complete setup to finish. The team restarts once so every agent picks up your connections (about 30 seconds), then the office opens.</p>
+      <div class="out ok" id="doneNote" hidden></div>
       <ul class="done-list" id="summary"></ul>
       <div class="out" id="finishOut"></div>
       <div class="row"><button class="btn" data-back>Back</button><span class="spacer"></span><button class="btn primary" id="finish">✓ Complete setup</button></div>
@@ -244,6 +245,9 @@ const SLACK_MANIFEST = { display_information: { name: 'IT Help', description: 'A
 $('slackApp').href = 'https://api.slack.com/apps?new_app=1&manifest_json=' + encodeURIComponent(JSON.stringify(SLACK_MANIFEST));
 let S = {}, at = 0;
 const okSteps = new Set();
+// a step counts as done once it is tested or saved, and that is saved on the office so it stays done
+const _add = okSteps.add.bind(okSteps);
+okSteps.add = (step) => { if (!okSteps.has(step)) post('setup-step', { step }).catch(() => {}); return _add(step); };
 
 async function post(action, body = {}) {
   const r = await fetch('/api/settings/' + action, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify(body) });
@@ -258,7 +262,7 @@ function show(i) {
   at = Math.max(0, Math.min(sections.length - 1, i));
   sections.forEach((s, k) => s.classList.toggle('on', k === at));
   $('steps').innerHTML = sections.map((s, k) => `<li class="${k === at ? 'on' : ''} ${okSteps.has(s.dataset.step) ? 'ok' : ''} ${s.dataset.optional ? 'opt' : ''}" data-go="${k}"><span class="n">${okSteps.has(s.dataset.step) ? '✓' : k + 1}</span>${s.dataset.title}</li>`).join('');
-  if (sections[at].dataset.step === 'finish') summary();
+  if (sections[at].dataset.step === 'finish') { summary(); if (S.done) { $('doneNote').hidden = false; $('doneNote').textContent = 'Setup is complete' + (S.doneAt ? ' (' + new Date(S.doneAt).toLocaleString() + ')' : '') + '. Everything you set is saved; you can change it here or in Settings.'; } }
   $('toFinish').hidden = sections[at].dataset.step === 'finish';
   window.scrollTo(0, 0);
 }
@@ -317,6 +321,7 @@ function signInText(s) {
 }
 let signInTimer = null;
 function paintSignIn(s) {
+  if (s && s.loggedIn && (S.ai || {}).provider !== 'openrouter') okSteps.add('ai');
   const [kind, text] = signInText(s);
   const el = $('aiLoginState'); el.className = 'hint ' + kind; el.textContent = text;
   $('aiSignIn').textContent = s.loggedIn ? 'Sign in again' : 'Sign in with Claude';
@@ -456,6 +461,8 @@ function summary() {
 }
 async function finish(open) {
   await post('setup-done');
+  S.done = true; S.doneAt = new Date().toISOString(); okSteps.add('finish');
+  say('finishOut', 'ok', 'Setup complete and saved.');
   if (!open) return;
   const r = await post('restart', { force: true }).catch((err) => ({ detail: err.message }));
   say('finishOut', 'wait', (r.detail || 'Restarting…') + ' The office opens by itself.');
@@ -496,6 +503,13 @@ async function load() {
   $('deskPick').value = c.desk || (S.jira.keys ? 'jira' : S.freshdesk.keys ? 'freshdesk' : 'jira');
   $('chatPick').value = c.chat || (S.teams.keys && !S.slack.keys ? 'teams' : 'slack');
   Object.values(PICK).forEach((id) => syncPick($(id)));
+  for (const st of S.steps || []) _add(st);
+  // steps already set up before progress was saved
+  if (S.ai.tokenSet || S.ai.apiKeySet || S.ai.keySet) _add('ai');
+  if (S.microsoft.keys || S.okta.keys) _add('idp');
+  if (S.jira.keys || S.freshdesk.keys) _add('desk');
+  if (S.slack.keys || S.teams.keys) _add('chat');
+  if (S.done) _add('finish');
   drawDocs(); if ((S.docs || []).some((q) => q.added)) okSteps.add('docs');
   if (S.company.senior) okSteps.add('company');
   show(0);

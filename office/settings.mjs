@@ -906,7 +906,8 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     setupView() {
       const e = env(), extras = readJson(files.extras).servers || {}, has = (...k) => k.every((x) => !!e[x]);
       return {
-        done: !!readJson(p('data/setup.json')).done,
+        done: !!readJson(p('data/setup.json')).done, doneAt: readJson(p('data/setup.json')).at || '',
+        steps: readJson(p('data/setup.json')).steps || [],
         ai: { provider: e.VIT_AI_PROVIDER || 'claude', tokenSet: !!e.CLAUDE_CODE_OAUTH_TOKEN, apiKeySet: !!e.ANTHROPIC_API_KEY, keySet: !!e.VIT_AI_API_KEY },
         company: { idp: e.VIT_IDENTITY_PROVIDER || 'microsoft', domain: e.VIT_COMPANY_DOMAIN || '', senior: e.SENIOR_IT_EMAIL || '', approver: e.CHANGE_APPROVER || '' },
         microsoft: { on: !!extras.microsoft?.enabled, keys: has('MS_TENANT_ID', 'MS_CLIENT_ID', 'MS_CLIENT_SECRET'), tenant: e.MS_TENANT_ID || '', client: e.MS_CLIENT_ID || '' },
@@ -1000,6 +1001,15 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
         fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...s0, choices: { ...(s0.choices || {}), ...Object.fromEntries(Object.entries(choices).filter(([k, v]) => ['idp', 'desk', 'chat'].includes(k) && /^[a-z]{1,20}$/.test(v))) } }, null, 2) + '\n');
       }
       return done(by, 'setup', `setup: ${Object.keys(up).join(', ') || 'choices saved'}`, { installAgents: false, restart: !!Object.keys(up).length });
+    },
+    // a wizard step that was tested or saved, remembered so the wizard still shows it done next time
+    setupStep(step, by) {
+      if (!/^[a-z]{2,12}$/.test(step || '')) throw new Error('Unknown step');
+      fs.mkdirSync(p('data'), { recursive: true });
+      const cur = readJson(p('data/setup.json'));
+      const steps = [...new Set([...(cur.steps || []), step])];
+      fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...cur, steps }, null, 2) + '\n');
+      return { ok: true, detail: `setup step ${step} done`, steps };
     },
     setupDone(by) {
       fs.mkdirSync(p('data'), { recursive: true });
