@@ -1155,7 +1155,7 @@ async function spawnStarters(ready = false) {
     const mixer = new THREE.AnimationMixer(model);
     const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)]));
     const [full, dept] = starterSet()[i];
-    const el = label(`<div class="name starter">🆕 ${esc(full.split(' ')[0])}</div>`, 'tag', root, CHAR_H + 0.2);
+    const el = label(`<div class="name starter">New · ${esc(full.split(' ')[0])}</div>`, 'tag', root, CHAR_H + 0.2);
     const v = { root, model, mixer, clips, el, current: null, path: [], status: 'idle', starter: true, name: full.split(' ')[0], dept, wander: true, nextMove: performance.now() + 800 + i * 1500 };
     starters.push(v);
     play(v, 'idle');
