@@ -247,8 +247,17 @@ img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;di
     <section data-step="docs" data-title="Documentation" data-optional="1">
       <h2>6. Connect your IT documentation</h2>
       <p class="lead">Add the server for wherever your IT docs live, so the Helpdesk can search them. These are the same quick adds as Settings &gt; API keys &amp; MCP servers, where you can add more later.</p>
+      <div id="docsTrust"></div>
+      <div class="hint" style="margin:0 0 14px"><b>Confluence and Notion sign in with your own account, not a key.</b> The agents can't read them until all of these are done:
+        <ol class="how" style="margin:8px 0 6px;padding-left:20px">
+          <li><b>Add</b> it below.</li>
+          <li>Press <b>Sign in</b> on its tile, then <b>Open the sign-in page</b>.</li>
+          <li>Sign in (single sign-on works) and press <b>Accept</b> or <b>Allow</b>.</li>
+          <li>On a server or NAS the browser then ends on a page that <b>can't be reached</b>, with an address starting <code>http://localhost</code>. That's expected: copy that whole address, paste it in the box on the tile and press <b>Send</b>.</li>
+          <li>When the tile says <b>Signed in</b>, choose which of its tools the Helpdesk may use: after setup, under Settings &gt; Tools &gt; Choose tools.</li>
+        </ol>
+        Google Workspace and Microsoft 365 use keys instead: paste them on the tile.</div>
       <div class="qgrid" id="docsGrid"></div>
-      <p class="hint" style="margin-top:14px">Confluence, Notion and Google sign in through the browser: after setup, start <code>claude</code> on this computer and run <code>/mcp</code> once. Then choose each server's tools under Settings &gt; Tools.</p>
       <div class="out" id="docsOut"></div>
       <div class="row"><button class="btn" data-back>Back</button><button class="btn" data-skip>Skip</button><span class="spacer"></span><button class="btn primary" id="docsNext">Save and continue</button></div>
     </section>
@@ -456,13 +465,57 @@ $('chatNext').onclick = (e) => saveStep('chat', async () => {
 
 // 6. Documentation: quick add the docs servers, then paste the keys the ones with keys need
 const escH = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// sign-in on a docs tile (Confluence, Notion): the same browser sign-in as Settings > API keys & MCP servers
+const docAuth = {};
+function docSignIn(q) {
+  const st = docAuth[q.name] || {};
+  if (S.claudeTrusted === false) return '<p class="hint bad">Trust this folder first (above), then sign in.</p>';
+  if (st.state === 'done' || st.connected) return '<p class="hint ok">Signed in. Choose its tools under Settings &gt; Tools after setup.</p>';
+  return `<div class="docsi" data-docname="${escH(q.name)}"><button class="btn primary" data-docsignin="${escH(q.name)}">${st.state ? 'Sign in again' : 'Sign in'}</button>
+    ${st.url ? `<a href="${escH(st.url)}" target="_blank" rel="noopener" style="margin-left:8px">Open the sign-in page</a>` : ''}
+    ${st.detail ? `<p class="hint">${escH(st.detail)}</p>` : '<p class="hint">Not signed in yet.</p>'}
+    ${st.state ? `<input type="text" data-docpaste="${escH(q.name)}" placeholder="Paste the http://localhost… address here" style="margin-top:6px"><button class="btn" data-docsend="${escH(q.name)}" style="margin-top:6px">Send</button>` : ''}</div>`;
+}
+async function docStatus(name) {
+  try { docAuth[name] = { ...(docAuth[name] || {}), ...(await post('mcp-signin-status', { name })) }; } catch {}
+}
+async function docConnected() {
+  try { const r = await post('mcp-auth'); for (const [n, st] of Object.entries(r.servers || {})) docAuth[n] = { ...(docAuth[n] || {}), connected: st === 'connected' }; } catch {}
+}
+let docTimer = null;
+function watchDoc(name) {
+  clearInterval(docTimer);
+  const until = Date.now() + 10 * 60e3;
+  docTimer = setInterval(async () => {
+    await docStatus(name); drawDocs();
+    const st = docAuth[name] || {};
+    if (st.state === 'done' || st.state === 'failed' || Date.now() > until) { clearInterval(docTimer); if (st.state === 'done') { await docConnected(); drawDocs(); } }
+  }, 2000);
+}
 function drawDocs() {
+  $('docsTrust').innerHTML = S.claudeTrusted === false ? `<div class="out bad" style="display:block"><b>First: let Claude Code trust this folder.</b> Until it does, it ignores the servers you add here: Confluence and Notion stay "awaiting approval" and can't sign in. This is the same as answering yes to Claude Code's "Do you trust the files in this folder?" question, for this folder only. <button class="btn primary" id="docsTrustBtn" style="margin-left:8px">Trust this folder</button></div>` : '';
+  if ($('docsTrustBtn')) $('docsTrustBtn').onclick = async () => {
+    try { await post('claude-trust'); S.claudeTrusted = true; await docConnected(); drawDocs(); } catch (err) { say('docsOut', 'bad', err.message); }
+  };
   $('docsGrid').innerHTML = (S.docs || []).map((q) => `<div class="qtile"><div class="top">${q.site ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(q.site)}&sz=64" alt="">` : `<span class="ini">${escH(q.vendor[0])}</span>`}<b>${escH(q.vendor)}</b></div>
     <p>${escH(q.about.split('. ')[0])}.</p>
-    ${q.added ? `<span class="set">Added</span>${q.keys.length ? `<div class="keys">${q.keys.map((k) => `<label>${escH(k.key)} <span class="set">${k.set ? 'saved' : ''}</span></label><input type="password" autocomplete="off" data-dockey="${escH(k.key)}" placeholder="${k.set ? 'Leave empty to keep the saved one' : 'Paste it here'}">`).join('')}</div>` : q.oauth ? '<p>Sign in once with /mcp after setup.</p>' : ''}`
+    ${q.added ? `<span class="set">Added</span>${q.keys.length ? `<div class="keys">${q.keys.map((k) => `<label>${escH(k.key)} <span class="set">${k.set ? 'saved' : ''}</span></label><input type="password" autocomplete="off" data-dockey="${escH(k.key)}" placeholder="${k.set ? 'Leave empty to keep the saved one' : 'Paste it here'}">`).join('')}</div>` : q.oauth && !q.family ? docSignIn(q) : q.oauth ? '<p>Then sign in to each under Settings &gt; API keys &amp; MCP servers.</p>' : ''}`
       : `<button class="btn" data-docadd="${escH(q.id)}">Add</button>`}</div>`).join('');
 }
 $('docsGrid').addEventListener('click', async (e) => {
+  const si = e.target.closest('button[data-docsignin]');
+  if (si) {
+    const name = si.dataset.docsignin; si.disabled = true;
+    try { docAuth[name] = await post('mcp-signin', { name }); drawDocs(); watchDoc(name); } catch (err) { si.disabled = false; say('docsOut', 'bad', err.message); }
+    return;
+  }
+  const sd = e.target.closest('button[data-docsend]');
+  if (sd) {
+    const name = sd.dataset.docsend, address = document.querySelector(`[data-docpaste="${CSS.escape(name)}"]`)?.value.trim();
+    if (!address) return say('docsOut', 'bad', 'Paste the address of the page that couldn\'t be reached first.');
+    try { docAuth[name] = await post('mcp-signin-paste', { name, address }); drawDocs(); watchDoc(name); } catch (err) { say('docsOut', 'bad', err.message); }
+    return;
+  }
   const b = e.target.closest('button[data-docadd]'); if (!b) return;
   b.disabled = true;
   try { await post('server-quick', { id: b.dataset.docadd }); await load(); drawDocs(); say('docsOut', 'ok', 'Added. It reaches the Helpdesk agents after the restart at the end.'); }
@@ -544,6 +597,7 @@ async function load() {
   if (S.slack.keys || S.teams.keys) _add('chat');
   if (S.done) _add('finish');
   drawDocs(); if ((S.docs || []).some((q) => q.added)) okSteps.add('docs');
+  if ((S.docs || []).some((q) => q.added && q.oauth && !q.family)) docConnected().then(drawDocs);
   if (S.company.senior) okSteps.add('company');
   show(0);
 })();

@@ -135,12 +135,40 @@
       <div class="body"><div class="actions"><span class="left">Then set each agent's level under Access.</span><button class="btn primary" id="toolSave" data-server="${esc(name)}">Save tools</button></div></div>`;
     box.scrollIntoView({ block: 'nearest' });
   }
+  // Keys column: the keys a server needs, and for servers that sign in through the browser (Confluence, Notion...)
+  // whether Claude Code is signed in to it, since those have no key here to show
+  function keysCell(s) {
+    const keys = (s.keys || []).map((k) => tag(k.set ? 'ok' : 'warn', `${k.key} ${k.set ? 'set' : 'not set'}`));
+    if (isOauth(s)) {
+      const st = mcpAuth?.servers?.[s.name];
+      keys.push(!s.enabled ? '<span class="sub">Signs in through the browser</span>'
+        : !S.claudeTrusted ? tag('warn', 'Needs this folder trusted first')
+        : !mcpAuth ? '<span class="sub">Browser sign-in: checking…</span>'
+        : st === 'connected' ? tag('ok', 'Signed in (browser)')
+        : `${tag('warn', 'Needs sign-in')} <a href="#keys">Sign in</a>`);
+      if (!mcpAuth && s.enabled) setTimeout(() => loadMcpAuth(), 0);
+    }
+    return keys.length ? keys.join('') : `<span class="sub">${s.builtIn || s.where?.startsWith('node ') ? 'No keys needed' : 'None'}</span>`;
+  }
+  // a warning (with the fix) when Claude Code doesn't trust this folder: it then ignores the team's own settings
+  function trustNote() {
+    if (S.claudeTrusted !== false) return '';
+    return `<div class="panel" style="border-color:#F0B44C"><h3>Claude Code doesn't trust this folder yet</h3><div class="body"><p class="note">Until it does, Claude Code ignores this team's own settings here: the MCP servers you added (Confluence, Notion…) stay "awaiting approval" and can't sign in, and the agents' tool permissions aren't applied. Trusting it is the same as answering yes to Claude Code's "Do you trust the files in this folder?" question, for this folder only.</p><div class="actions"><span class="left"></span><button class="btn primary" data-claudetrust>Trust this folder</button></div></div></div>`;
+  }
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-claudetrust]'); if (!b) return;
+    if (!confirm('Let Claude Code trust this folder? It then applies this team\'s own settings here: the MCP servers you added and the agents\' tool permissions.')) return;
+    b.disabled = true;
+    try { await quiet('claude-trust'); S.claudeTrusted = true; mcpAuth = null; renderServers(); drawAdded(); loadMcpAuth(true); }
+    catch (err) { b.disabled = false; alert(err.message); }
+  });
   function renderServers() {
+    if ($('toolsTrust')) $('toolsTrust').innerHTML = trustNote();
     const mine = S.servers.filter((s) => !s.builtIn);
     $('serverList').innerHTML = !mine.length ? '<tr><td colspan="4" class="sub">No MCP servers yet. Add your own below.</td></tr>' : mine.map((s) => `
       <tr><td><b>${esc(s.name)}</b> ${s.builtIn ? tag('info', 'Built in') : ''}
-          <span class="where">${s.builtIn ? 'Part of the team. Always on.' : esc(s.vendor)}${s.where ? `, ${esc(s.where)}` : ''}${s.auth ? `, ${esc(s.auth)}` : ''}</span></td>
-        <td><div class="keys">${s.keys?.length ? s.keys.map((k) => tag(k.set ? 'ok' : 'warn', `${k.key} ${k.set ? 'set' : 'not set'}`)).join('') : '<span class="sub">None</span>'}</div></td>
+          <span class="where">${s.builtIn ? 'Part of the team. Always on.' : esc(s.vendor)}${s.where ? `, ${esc(s.where)}` : ''}${s.auth ? `, ${esc(/oauth/i.test(s.auth) ? 'signs in through the browser' : s.auth)}` : ''}</span></td>
+        <td><div class="keys">${keysCell(s)}</div></td>
         <td>${s.builtIn ? tag('ok', 'On') : `<label class="switch"><input type="checkbox" data-toggle="${esc(s.name)}"${s.enabled ? ' checked' : ''} aria-label="${esc(s.name)} on"><i></i></label>`}</td>
         <td class="end">${s.builtIn ? '' : `<button class="btn" data-tools="${esc(s.name)}">${toolCount(s) ? `Tools (${toolCount(s)})` : 'Choose tools'}</button> `}${s.removable ? `<button class="btn danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</td></tr>`).join('');
     const base = (S.devicePublicUrl || location.origin).replace(/\/+$/, '');
@@ -403,7 +431,7 @@
     mcpAuthBusy = true;
     try { mcpAuth = await quiet('mcp-auth'); } catch (err) { mcpAuth = { servers: {}, error: err.message }; }
     mcpAuthBusy = false;
-    drawAdded();
+    drawAdded(); renderServers();
   }
   function drawAdded() {
     const el = $('keyAdded'); if (!el) return;
@@ -421,7 +449,7 @@
       return tag('warn', st ? `Not connected (${esc(st)})` : 'Unknown') + (mcpAuth.error ? ` <span class="note">${esc(mcpAuth.error)}</span>` : '');
     };
     const act = (s) => (s.enabled && isOauth(s) ? `<button class="btn${mcpAuth?.servers?.[s.name] === 'connected' ? '' : ' primary'}" data-mcpsignin="${esc(s.name)}">${mcpAuth?.servers?.[s.name] === 'connected' ? 'Sign in again' : 'Sign in'}</button>` : '');
-    el.innerHTML = `<div class="panel"><h3>MCP servers you added<span class="grow"></span><button class="btn" id="mcpAuthRefresh">Check again</button></h3>
+    el.innerHTML = trustNote() + `<div class="panel"><h3>MCP servers you added<span class="grow"></span><button class="btn" id="mcpAuthRefresh">Check again</button></h3>
       <div class="wrap"><table><thead><tr><th>Server</th><th>Status</th><th><span class="sr">Sign in</span></th></tr></thead><tbody>${mine.map((s) => `<tr><td><b>${esc(s.vendor)}</b><div class="note">${esc(s.name)}</div></td><td>${status(s)}</td><td>${act(s)}</td></tr>
         <tr id="mcpsi-${esc(s.name)}" hidden><td colspan="3"><div class="note" data-mcpsimsg></div><div style="display:flex;gap:8px;margin-top:6px"><input type="text" placeholder="If the browser ends on a page that can't be reached, paste that page's address here" data-mcpsipaste style="flex:1"><button class="btn" data-mcpsisend="${esc(s.name)}">Send</button></div></td></tr>`).join('')}</tbody></table></div>
       <div class="body"><p class="note">Servers that sign in through the browser (Confluence, Notion, Google…) keep that sign-in in Claude Code on this computer, where the agents run. After signing in, pick each server's tools under Tools.</p></div></div>`;

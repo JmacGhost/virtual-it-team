@@ -9,6 +9,7 @@ import { createDeviceStore } from '../mcp/remote/store.mjs';
 import { createEntra } from '../mcp/microsoft/entra.mjs';
 import { createJsm } from '../mcp/jsm/jsm.mjs';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -117,29 +118,29 @@ export const QUICK_SERVERS = {
     about: 'Addigy\'s own hosted MCP server for the Endpoint Engineer: Macs, iPhones, policies and benchmarks. In Addigy > Account > Integrations, make an API key with view permissions only (e.g. View Devices). Key: that API key.',
     url: 'https://mcp.addigy.com/mcp', roles: ['endpoint'], headers: { 'x-api-key': '${ADDIGY_API_KEY:-}' }, keys: [{ key: 'ADDIGY_API_KEY' }] },
   'atlassian-assets': { name: 'atlassian-assets', vendor: 'Atlassian Assets (JSM)', docs: 'https://support.atlassian.com/atlassian-rovo-mcp-server/docs/supported-tools/',
-    about: 'Atlassian\'s official Rovo MCP server, given only its 13 read-only Assets tools (objects, schemas, object types, AQL search), for IT Assets and People & Onboarding. Nothing to paste: sign in once with an Atlassian account that can see Assets (start claude and run /mcp).',
+    about: 'Atlassian\'s official Rovo MCP server, given only its 13 read-only Assets tools (objects, schemas, object types, AQL search), for IT Assets and People & Onboarding. Nothing to paste: sign in once with an Atlassian account that can see Assets (press Sign in under Settings > API keys & MCP servers).',
     url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['assets', 'people'], allow: ['getAssetsObject', 'getAssetsObjectsById', 'getAssetsObjectSchema', 'getAssetsObjectType', 'getAssetsServiceObjectsById', 'listAssetsObjectSchemas', 'listAssetsObjectTypeAttributes', 'queryAssetsObjects', 'queryAssetsObjectSchemaAttributes', 'queryAssetsObjectsUsingAql', 'queryAssetsObjectTypes', 'queryAssetsReferenceTypes', 'searchAssetsObjects'] },
   confluence: { name: 'confluence', vendor: 'Confluence', docs: 'https://developer.atlassian.com/cloud/rovo-mcp/guides/getting-started/',
-    about: 'Atlassian\'s official Rovo MCP server for Confluence, so the Helpdesk can read your IT docs and runbooks. Nothing to paste: sign in once with an Atlassian account (start claude and run /mcp). It also has write tools: choose read-only tools (get and search) under Tools.',
+    about: 'Atlassian\'s official Rovo MCP server for Confluence, so the Helpdesk can read your IT docs and runbooks. Nothing to paste: sign in once with an Atlassian account (press Sign in under Settings > API keys & MCP servers). It also has write tools: choose read-only tools (get and search) under Tools.',
     url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['helpdesk'] },
   notion: { name: 'notion', vendor: 'Notion', docs: 'https://developers.notion.com/guides/mcp/get-started-with-mcp',
-    about: 'Notion\'s own hosted MCP server, so the Helpdesk can read your IT docs and runbooks in Notion. Nothing to paste: sign in once with a Notion account (start claude and run /mcp). It also has write tools: choose read-only tools (search and fetch) under Tools.',
+    about: 'Notion\'s own hosted MCP server, so the Helpdesk can read your IT docs and runbooks in Notion. Nothing to paste: sign in once with a Notion account (press Sign in under Settings > API keys & MCP servers). It also has write tools: choose read-only tools (search and fetch) under Tools.',
     url: 'https://mcp.notion.com/mcp', oauth: true, roles: ['helpdesk'] },
   github: { name: 'github', vendor: 'GitHub', docs: 'https://github.com/github/github-mcp-server',
     about: 'GitHub\'s official hosted MCP server, read-only, for the Endpoint Engineer and Security: your IT scripts, config repos, issues, pull requests and security alerts. In GitHub > Settings > Developer settings, make a fine-grained personal access token with read-only access to the repos IT uses. Key: that token.',
     url: 'https://api.githubcopilot.com/mcp/readonly', roles: ['endpoint', 'security'], keys: [{ key: 'GITHUB_MCP_TOKEN' }] },
   salesforce: { name: 'salesforce', vendor: 'Salesforce', docs: 'https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/index.html',
-    about: 'Salesforce\'s own hosted MCP server, for the Access Manager and Onboarding to look up users, profiles, permission sets and licences. In Setup > MCP Servers, activate the server and copy its Server URL. In External Client App Manager, make an app with OAuth on, callback http://localhost:38000/callback, scopes mcp_api, refresh_token and offline_access, PKCE on. Keys: the Server URL and the Consumer Key (add the Consumer Secret too if the app requires one). Then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
+    about: 'Salesforce\'s own hosted MCP server, for the Access Manager and Onboarding to look up users, profiles, permission sets and licences. In Setup > MCP Servers, activate the server and copy its Server URL. In External Client App Manager, make an app with OAuth on, callback http://localhost:38000/callback, scopes mcp_api, refresh_token and offline_access, PKCE on. Keys: the Server URL and the Consumer Key (add the Consumer Secret too if the app requires one). Then sign in once: press Sign in under Settings > API keys & MCP servers. Choose read-only tools under Tools.',
     url: '${SALESFORCE_MCP_URL}', oauth: true, roles: ['identity', 'people'], oauthClient: { id: 'SALESFORCE_MCP_CLIENT_ID', secret: 'SALESFORCE_MCP_CLIENT_SECRET', port: 38000 },
     keys: [{ key: 'SALESFORCE_MCP_URL' }, { key: 'SALESFORCE_MCP_CLIENT_ID' }] },
   netsuite: { name: 'netsuite', vendor: 'NetSuite', docs: 'https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/section_0714082142.html',
-    about: 'NetSuite\'s own MCP server (the AI Connector Service), for the Access Manager and Onboarding to look up employees, roles and records. Install the MCP Standard Tools SuiteApp and give the IT user a role with the NetSuite AI Connector Service permission. Key: the address, https://<accountid>.suitetalk.api.netsuite.com/services/mcp/v1/suiteapp/com.netsuite.mcpstandardtools. Then sign in once: start claude and run /mcp (an admin may need to enable the integration record). Choose read-only tools under Tools.',
+    about: 'NetSuite\'s own MCP server (the AI Connector Service), for the Access Manager and Onboarding to look up employees, roles and records. Install the MCP Standard Tools SuiteApp and give the IT user a role with the NetSuite AI Connector Service permission. Key: the address, https://<accountid>.suitetalk.api.netsuite.com/services/mcp/v1/suiteapp/com.netsuite.mcpstandardtools. Then sign in once: press Sign in under Settings > API keys & MCP servers (an admin may need to enable the integration record). Choose read-only tools under Tools.',
     url: '${NETSUITE_MCP_URL}', oauth: true, roles: ['identity', 'people'], keys: [{ key: 'NETSUITE_MCP_URL' }] },
   splunk: { name: 'splunk', vendor: 'Splunk', docs: 'https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform',
     about: 'Splunk\'s own MCP Server app (Splunkbase 7931, Splunk Cloud and Enterprise) for Security and Network: search logs, alerts and saved searches. Install the app, turn off any tools you don\'t want under its Settings > Tools, and make an encrypted token for a read-only role under Settings > Encrypted Tokens. Keys: the token and the MCP address the app shows.',
     url: '${SPLUNK_MCP_URL}', roles: ['security', 'network'], keys: [{ key: 'SPLUNK_MCP_TOKEN' }, { key: 'SPLUNK_MCP_URL' }] },
   datadog: { name: 'datadog', vendor: 'Datadog', docs: 'https://docs.datadoghq.com/mcp_server/setup/?tab=claude',
-    about: 'Datadog\'s own hosted MCP server for Security and Network: logs, metrics, monitors and incidents. Key: the address for your site, e.g. https://mcp.datadoghq.com/v1/mcp (US1) or https://mcp.datadoghq.eu/v1/mcp (EU1). Then sign in once with a user that has mcp_read but not mcp_write: start claude and run /mcp.',
+    about: 'Datadog\'s own hosted MCP server for Security and Network: logs, metrics, monitors and incidents. Key: the address for your site, e.g. https://mcp.datadoghq.com/v1/mcp (US1) or https://mcp.datadoghq.eu/v1/mcp (EU1). Then sign in once with a user that has mcp_read but not mcp_write: press Sign in under Settings > API keys & MCP servers.',
     url: '${DATADOG_MCP_URL}', oauth: true, roles: ['security', 'network'], keys: [{ key: 'DATADOG_MCP_URL' }] },
   unifi: { builtInKeys: 'unifi', vendor: 'UniFi',
     about: 'The Network Engineer\'s built-in UniFi connection, read-only (sites, devices, clients, Wi-Fi). Make an API key at unifi.ui.com > Settings > API (Site Manager). For a local console, also set UNIFI_CONSOLE_URL and UNIFI_LOCAL_API_KEY. Key: the API key.' },
@@ -150,7 +151,7 @@ export const QUICK_SERVERS = {
   firstbase: { builtInKeys: 'firstbase', vendor: 'Firstbase',
     about: 'The built-in Firstbase connection for People & Onboarding: register new starters and leavers and track their equipment orders. Agents never place, change or cancel orders. Key: an API key from Firstbase > Settings > API. Until it is set, Firstbase stays simulated.' },
   'microsoft-defender': { vendor: 'Microsoft Defender (via Sentinel)', docs: 'https://learn.microsoft.com/azure/sentinel/datalake/sentinel-mcp-tools-overview',
-    about: 'Microsoft\'s hosted Sentinel MCP servers: triage (Defender XDR and Defender for Endpoint alerts and incidents) and data exploration, for the Security role. Needs Defender XDR or Defender for Endpoint with Microsoft Sentinel in the Defender portal (most tools need the Sentinel data lake), and the Security Reader role. Sign in once with Entra: start claude and run /mcp. Choose read-only tools under Tools.',
+    about: 'Microsoft\'s hosted Sentinel MCP servers: triage (Defender XDR and Defender for Endpoint alerts and incidents) and data exploration, for the Security role. Needs Defender XDR or Defender for Endpoint with Microsoft Sentinel in the Defender portal (most tools need the Sentinel data lake), and the Security Reader role. Sign in once with Entra: press Sign in under Settings > API keys & MCP servers. Choose read-only tools under Tools.',
     servers: [['defender-triage', 'Microsoft Defender triage (Sentinel)', 'https://sentinel.microsoft.com/mcp/triage'], ['sentinel-data', 'Microsoft Sentinel data exploration', 'https://sentinel.microsoft.com/mcp/data-exploration']], roles: ['security'] },
   'jamf-protect': { name: 'jamf-protect', vendor: 'Jamf Protect', docs: 'https://github.com/Jamf-Concepts/mcp-hub',
     about: 'Jamf\'s open-source MCP Hub (Jamf Concepts, beta), with only its Jamf Protect tools switched on: alerts, enrolled computers and analytics, for the Security role. Its Jamf Pro tools (which can lock or wipe devices) are left off. In Jamf Protect > Administrative > API Clients, make a client with read-only access. Keys: your Protect URL (yourorg.protect.jamfcloud.com), client ID and password. Needs uv (uvx).',
@@ -158,7 +159,7 @@ export const QUICK_SERVERS = {
     command: 'uvx --from git+https://github.com/Jamf-Concepts/mcp-hub@eb041c64517739f01db31d00acee2f92b71da30e jamf-mcp --products protect', roles: ['security'],
     keys: [{ key: 'JAMF_PROTECT_URL' }, { key: 'JAMF_PROTECT_CLIENT_ID' }, { key: 'JAMF_PROTECT_PASSWORD' }] },
   'google-apps': { vendor: 'Google Workspace apps (Drive, Calendar, Chat, People)', docs: 'https://developers.google.com/workspace/guides/configure-mcp-servers',
-    about: 'Google\'s own hosted MCP servers for Drive, Calendar, Chat and People (directory lookups), for the Helpdesk role. In Google Cloud make an OAuth client (Web application, "Use this client for an AI-powered agent" ticked, redirect URI http://localhost:8765/callback) with the read-only scopes. Keys: its client ID and secret. Then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
+    about: 'Google\'s own hosted MCP servers for Drive, Calendar, Chat and People (directory lookups), for the Helpdesk role. In Google Cloud make an OAuth client (Web application, "Use this client for an AI-powered agent" ticked, redirect URI http://localhost:8765/callback) with the read-only scopes. Keys: its client ID and secret. Then sign in once: press Sign in under Settings > API keys & MCP servers. Choose read-only tools under Tools.',
     servers: [['google-drive', 'Google Drive', 'https://drivemcp.googleapis.com/mcp/v1'], ['google-calendar', 'Google Calendar', 'https://calendarmcp.googleapis.com/mcp/v1'],
       ['google-chat', 'Google Chat', 'https://chatmcp.googleapis.com/mcp/v1'], ['google-people', 'Google People (directory)', 'https://people.googleapis.com/mcp/v1']], roles: ['helpdesk'], keys: [{ key: 'GOOGLE_MCP_CLIENT_ID' }, { key: 'GOOGLE_MCP_CLIENT_SECRET' }], oauthClient: { id: 'GOOGLE_MCP_CLIENT_ID', secret: 'GOOGLE_MCP_CLIENT_SECRET', port: 8765 } },
   'microsoft-365': { name: 'microsoft-365', vendor: 'Microsoft 365 apps (Outlook, OneDrive, SharePoint, Teams)', docs: 'https://github.com/Softeria/ms-365-mcp-server',
@@ -166,7 +167,7 @@ export const QUICK_SERVERS = {
     command: 'npx -y @softeria/ms-365-mcp-server@0.196.0 --org-mode --read-only', roles: ['helpdesk'],
     keys: [{ key: 'MS365_MCP_TENANT_ID' }, { key: 'MS365_MCP_CLIENT_ID' }, { key: 'MS365_MCP_CLIENT_SECRET' }] },
   'google-cloud': { vendor: 'Google Cloud', docs: 'https://docs.cloud.google.com/mcp/supported-products',
-    about: 'Google\'s managed MCP servers for Cloud Logging, Monitoring, Resource Manager, Compute Engine and Security Command Center, for the Network and Security roles (the Google version of Azure). Keys: a Google OAuth client ID and secret (redirect URI http://localhost:8765/callback; the same client as Google Workspace apps is fine). Then sign in once with a Google account that has Viewer roles: start claude and run /mcp. Choose read-only tools under Tools.',
+    about: 'Google\'s managed MCP servers for Cloud Logging, Monitoring, Resource Manager, Compute Engine and Security Command Center, for the Network and Security roles (the Google version of Azure). Keys: a Google OAuth client ID and secret (redirect URI http://localhost:8765/callback; the same client as Google Workspace apps is fine). Then sign in once with a Google account that has Viewer roles: press Sign in under Settings > API keys & MCP servers. Choose read-only tools under Tools.',
     servers: [['gcp-logging', 'Google Cloud Logging', 'https://logging.googleapis.com/mcp'], ['gcp-monitoring', 'Google Cloud Monitoring', 'https://monitoring.googleapis.com/mcp'],
       ['gcp-resource-manager', 'Google Cloud Resource Manager', 'https://cloudresourcemanager.googleapis.com/mcp'], ['gcp-compute', 'Google Compute Engine', 'https://compute.googleapis.com/mcp'],
       ['gcp-security-center', 'Google Security Command Center', 'https://securitycenter.googleapis.com/mcp/investigate']], roles: ['network', 'security'], keys: [{ key: 'GOOGLE_MCP_CLIENT_ID' }, { key: 'GOOGLE_MCP_CLIENT_SECRET' }], oauthClient: { id: 'GOOGLE_MCP_CLIENT_ID', secret: 'GOOGLE_MCP_CLIENT_SECRET', port: 8765 } },
@@ -177,13 +178,13 @@ export const QUICK_SERVERS = {
     about: 'A community Freshdesk MCP server (effytech, not made by Freshworks), for the Helpdesk role. Keys: your Freshdesk API key (Profile settings) and domain (yourcompany.freshdesk.com). Needs uv (uvx).',
     command: 'uvx freshdesk-mcp', roles: ['helpdesk'], keys: [{ key: 'FRESHDESK_API_KEY' }, { key: 'FRESHDESK_DOMAIN' }] },
   hibob: { vendor: 'HiBob (Bob)', docs: 'https://apidocs.hibob.com/docs/hibob-mcp-connector',
-    about: 'HiBob\'s own hosted Bob MCP server, for People & Onboarding (People Tech checks HR against the identity provider). A Bob admin turns on Bob MCP, and the person signing in needs the Bob MCP permission. Sign in once with your Bob account: start claude and run /mcp. Bob has write tools: choose read-only tools under Tools.',
+    about: 'HiBob\'s own hosted Bob MCP server, for People & Onboarding (People Tech checks HR against the identity provider). A Bob admin turns on Bob MCP, and the person signing in needs the Bob MCP permission. Sign in once with your Bob account: press Sign in under Settings > API keys & MCP servers. Bob has write tools: choose read-only tools under Tools.',
     servers: [['hibob', 'HiBob (Bob)', 'https://mcp.hibob.com/mcp/public']], roles: ['people'] },
   bamboohr: { name: 'bamboohr', vendor: 'BambooHR', docs: 'https://documentation.bamboohr.com/docs/mcp-server',
-    about: 'BambooHR\'s own hosted MCP server (beta), for People & Onboarding. A BambooHR admin turns on the AI Connectors app (Settings > Apps). Make an app in the BambooHR developer portal with the mcp scope and the scopes you need. Key: the address, https://yourcompany.bamboohr.com/api/mcp. Then sign in once: start claude and run /mcp. It has write and delete tools: choose read-only tools under Tools.',
+    about: 'BambooHR\'s own hosted MCP server (beta), for People & Onboarding. A BambooHR admin turns on the AI Connectors app (Settings > Apps). Make an app in the BambooHR developer portal with the mcp scope and the scopes you need. Key: the address, https://yourcompany.bamboohr.com/api/mcp. Then sign in once: press Sign in under Settings > API keys & MCP servers. It has write and delete tools: choose read-only tools under Tools.',
     url: '${BAMBOOHR_MCP_URL}', oauth: true, roles: ['people'], keys: [{ key: 'BAMBOOHR_MCP_URL' }] },
   workday: { name: 'workday', vendor: 'Workday', docs: 'https://doc.workday.com/admin-guide/en-us/workday-ai/agents/external-agents/connect-an-external-agent-with-workday-mcp.html',
-    about: 'Workday\'s own MCP server (Agent Gateway), for People & Onboarding. Needs Workday Extend Professional: set up the agent System of Record, register this team as an external agent and give its skills read-only security policies. Key: the address, https://<region>.agent.workday.com/<tenant>/mcp (for example us.agent.workday.com). Then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
+    about: 'Workday\'s own MCP server (Agent Gateway), for People & Onboarding. Needs Workday Extend Professional: set up the agent System of Record, register this team as an external agent and give its skills read-only security policies. Key: the address, https://<region>.agent.workday.com/<tenant>/mcp (for example us.agent.workday.com). Then sign in once: press Sign in under Settings > API keys & MCP servers. Choose read-only tools under Tools.',
     url: '${WORKDAY_MCP_URL}', oauth: true, roles: ['people'], keys: [{ key: 'WORKDAY_MCP_URL' }] },
 };
 const QUICK_BUILT_IN = QUICK_BUILT_IN_OF();
@@ -232,6 +233,11 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
   const readJson = (f) => JSON.parse(read(f, '{}'));
   const env = () => readEnv(read(files.env));
   const stamp = () => now().toISOString().replace(/[:.]/g, '-');
+  // Claude Code only applies this project's own settings (approved MCP servers such as Confluence, the agents'
+  // tool permissions) in a folder it trusts. That trust lives in Claude Code's own file (~/.claude.json), per folder.
+  const claudeFile = () => path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json');
+  const projectKey = () => { try { return fs.realpathSync(root); } catch { return path.resolve(root); } };
+  const claudeTrusted = () => { try { return !!JSON.parse(fs.readFileSync(claudeFile(), 'utf8')).projects?.[projectKey()]?.hasTrustDialogAccepted; } catch { return false; } };
 
   function backup(file) {
     if (!fs.existsSync(file)) return;
@@ -390,7 +396,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const needs = (q) => (q.builtIn ? envKeys(extras[q.builtIn]) : q.builtInKeys ? BUILT_IN_KEYS[q.builtInKeys].keys : (q.keys || []).map((k) => k.key)).filter((k) => !e[k]);
       const quick = Object.entries(QUICK_SERVERS).filter(([id, q]) => !added(id, q) || needs(q).length)
         .map(([id, q]) => ({ id, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', group: QUICK_GROUPS[id] || 'Other', pending: added(id, q), needs: added(id, q) ? needs(q) : [] }));
-      return { quick, toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
+      return { claudeTrusted: claudeTrusted(), quick, toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
         devices: Object.values(readJson(p('data/devices.json')).devices || {}).map((d) => ({ name: d.name, user: d.user, platform: d.platform, last_seen: d.last_seen, version: d.helper_version })), teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
     },
 
@@ -498,7 +504,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (q.servers) { // a family of hosted servers that sign in through the browser (OAuth), added together
         let last;
         for (const [name, vendor, url] of q.servers) last = this.addServer({ name, vendor, url, oauth: true, keys: q.keys, oauthClient: q.oauthClient, docs: q.docs, roles: q.roles.filter((r) => roles.includes(r)) }, by);
-        return { ...last, detail: `added ${q.vendor}`, note: 'Sign in once: start claude and run /mcp. Then choose their tools under Tools.' };
+        return { ...last, detail: `added ${q.vendor}`, note: 'Then sign in once: press Sign in next to each under Settings > API keys & MCP servers, and choose their tools under Tools.' };
       }
       return this.addServer({ ...q, roles: q.roles.filter((r) => roles.includes(r)) }, by, q.env); // fixed settings come only from here, never from the page
     },
@@ -711,6 +717,19 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     },
     mcpSignInPaste(name, address) { return mcpIn.paste(name, address); },
     mcpSignInStatus(name) { return mcpIn.status(name); },
+    // Senior IT confirms it in Settings: Claude Code then trusts this folder, as if someone had answered its
+    // "Do you trust the files in this folder?" question at the terminal. Only this folder, nothing else changes.
+    trustClaudeFolder(by = 'settings') {
+      const f = claudeFile();
+      let j = {};
+      try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (err) { if (err.code !== 'ENOENT') throw new Error(`Couldn't read Claude Code's settings (${f}): ${err.message}`); }
+      j.projects ||= {};
+      j.projects[projectKey()] = { ...(j.projects[projectKey()] || {}), hasTrustDialogAccepted: true };
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, JSON.stringify(j, null, 2));
+      record(by, 'ai', `Claude Code now trusts this folder (${projectKey()})`);
+      return { ok: true, claudeTrusted: claudeTrusted(), detail: 'Claude Code now trusts this folder: the MCP servers you added and the agents\' tool permissions apply.' };
+    },
     claudeSignInStatus() {
       const s = authStatus();
       if (s.loggedIn && signIn.child) { try { signIn.child.kill(); } catch {} }
@@ -918,6 +937,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const e = env(), extras = readJson(files.extras).servers || {}, has = (...k) => k.every((x) => !!e[x]);
       return {
         done: !!readJson(p('data/setup.json')).done, doneAt: readJson(p('data/setup.json')).at || '',
+        claudeTrusted: claudeTrusted(),
         steps: readJson(p('data/setup.json')).steps || [],
         ai: { provider: e.VIT_AI_PROVIDER || 'claude', tokenSet: !!e.CLAUDE_CODE_OAUTH_TOKEN, apiKeySet: !!e.ANTHROPIC_API_KEY, keySet: !!e.VIT_AI_API_KEY },
         company: { idp: e.VIT_IDENTITY_PROVIDER || 'microsoft', domain: e.VIT_COMPANY_DOMAIN || '', senior: e.SENIOR_IT_EMAIL || '', approver: e.CHANGE_APPROVER || '' },
@@ -932,7 +952,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
         // documentation servers the wizard offers as quick adds, the same ones as Settings > API keys & MCP servers
         docs: ['confluence', 'notion', 'google-apps', 'microsoft-365'].filter((id) => QUICK_SERVERS[id]).map((id) => {
           const q = QUICK_SERVERS[id], name = q.servers ? q.servers[0][0] : id;
-          return { id, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', added: !!extras[name], oauth: !!(q.oauth || q.servers), keys: (q.keys || []).map((k) => ({ key: k.key, set: !!e[k.key] })) };
+          return { id, name, family: !!q.servers, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', added: !!extras[name], oauth: !!(q.oauth || q.servers), keys: (q.keys || []).map((k) => ({ key: k.key, set: !!e[k.key] })) };
         }),
       };
     },
