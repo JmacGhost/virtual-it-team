@@ -258,6 +258,19 @@ img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;di
         </ol>
         Google Workspace and Microsoft 365 use keys instead: paste them on the tile.</div>
       <div class="qgrid" id="docsGrid"></div>
+      <div id="docsWhere" style="display:none">
+        <h3>Where the IT docs go</h3>
+        <div class="grid2">
+          <div><label for="docsApp">Write new docs to</label><select id="docsApp"></select></div>
+          <div><label for="docsFolder">IT folder name or path</label><input type="text" id="docsFolder" placeholder="IT Documentation (or IT/Infrastructure)"></div>
+        </div>
+        <label for="docsParent">Where the IT folder goes (optional)</label>
+        <input type="text" id="docsParent" placeholder="Confluence space key or page link, Notion page link, Drive folder or SharePoint site link">
+        <div class="grid2">
+          <div><label for="docsLayout">Inside the IT folder</label><select id="docsLayout"><option value="by-category">A sub-folder per ticket category</option><option value="flat">Everything in one folder</option></select></div>
+        </div>
+        <p class="hint">The agents make the folder the first time they write up a fix and only write inside it (nothing is deleted). Confluence and Notion pages are written through their MCP server, so leave their create and update page tools on under Settings &gt; Tools. Google Drive and SharePoint are searched only: new fixes stay in the team's own knowledge base.</p>
+      </div>
       <div class="out" id="docsOut"></div>
       <div class="row"><button class="btn" data-back>Back</button><button class="btn" data-skip>Skip</button><span class="spacer"></span><button class="btn primary" id="docsNext">Save and continue</button></div>
     </section>
@@ -501,6 +514,11 @@ function drawDocs() {
     <p>${escH(q.about.split('. ')[0])}.</p>
     ${q.added ? `<span class="set">Added</span>${q.keys.length ? `<div class="keys">${q.keys.map((k) => `<label>${escH(k.key)} <span class="set">${k.set ? 'saved' : ''}</span></label><input type="password" autocomplete="off" data-dockey="${escH(k.key)}" placeholder="${k.set ? 'Leave empty to keep the saved one' : 'Paste it here'}">`).join('')}</div>` : q.oauth && !q.family ? docSignIn(q) : q.oauth ? '<p>Then sign in to each under Settings &gt; API keys &amp; MCP servers.</p>' : ''}`
       : `<button class="btn" data-docadd="${escH(q.id)}">Add</button>`}</div>`).join('');
+  const added = (S.docs || []).filter((q) => q.added), w = S.docsWhere || {};
+  $('docsWhere').style.display = added.length ? '' : 'none';
+  const pick = added.some((q) => q.app === w.app) ? w.app : added[0]?.app;
+  $('docsApp').innerHTML = added.map((q) => `<option value="${escH(q.app)}">${escH(q.vendor)}</option>`).join('');
+  if (pick) $('docsApp').value = pick;
 }
 $('docsGrid').addEventListener('click', async (e) => {
   const si = e.target.closest('button[data-docsignin]');
@@ -525,6 +543,9 @@ $('docsNext').onclick = async (e) => {
   const btn = e.target; btn.disabled = true;
   try {
     for (const i of document.querySelectorAll('[data-dockey]')) if (i.value.trim()) await post('key', { key: i.dataset.dockey, value: i.value.trim() });
+    if ((S.docs || []).some((q) => q.added)) {
+      await post('setup-save', { values: { DOCS_APP: $('docsApp').value, DOCS_IT_FOLDER: $('docsFolder').value.trim().replace(/^\/+|\/+$/g, '') || 'IT Documentation', DOCS_PARENT: $('docsParent').value.trim(), DOCS_FOLDER_LAYOUT: $('docsLayout').value } });
+    }
     await load(); drawDocs();
     if ((S.docs || []).some((q) => q.added)) okSteps.add('docs');
     next();
@@ -596,6 +617,7 @@ async function load() {
   if (S.jira.keys || S.freshdesk.keys) _add('desk');
   if (S.slack.keys || S.teams.keys) _add('chat');
   if (S.done) _add('finish');
+  $('docsFolder').value = (S.docsWhere || {}).folder || ''; $('docsParent').value = (S.docsWhere || {}).parent || ''; $('docsLayout').value = (S.docsWhere || {}).layout || 'by-category';
   drawDocs(); if ((S.docs || []).some((q) => q.added)) okSteps.add('docs');
   if ((S.docs || []).some((q) => q.added && q.oauth && !q.family)) docConnected().then(drawDocs);
   if (S.company.senior) okSteps.add('company');
