@@ -23,6 +23,10 @@ const WALK_SPEED = 2.2;
 const POD_PITCH = 5.2;         // team floor: distance between desk pods
 const POD_DEPTH = 4.6;
 const BENCH_SEAT = 0.42, BENCH_BACK = 0.12; // bench seat height and offset behind a sitter
+// The characters' sit animation puts the hips at floor level, so a sitter is lifted onto the seat:
+// desk and meeting chairs or the town hall benches.
+const CHAIR_SCALE = 1.15; // office chairs sized to the characters (seat at about hip height)
+const CHAIR_LIFT = 0.32, BENCH_LIFT = 0.4;
 const HALL_ROWS = 5, HALL_SEATS = 14, SEAT_PITCH = 0.78, TIER_H = 0.22, ROW_DEPTH = 1.15; // all-hands theatre
 const EMPLOYEES = 32;          // people working at the company's desks
 // the made-up company's departments: desk pods on the team floor, and either side of the town hall.
@@ -40,11 +44,15 @@ const COMPANY_DEPTS = [
 const FACE_TOWARD_CAMERA = 0;          // character yaw that faces +z
 const FURNITURE_FRONT = Math.PI;       // rotation so Kenney furniture fronts face +z
 const STATUSES = ['idle', 'briefing', 'working', 'reporting', 'done', 'meeting', 'problem'];
-const STATUS_COLOR = { idle: '#8a96a6', briefing: '#4cc3ff', working: '#f5b942', reporting: '#a78bfa', done: '#3fcf8e', meeting: '#2dd4bf', problem: '#ff5c5c' };
+const STATUS_COLOR = { idle: '#8E98B3', briefing: '#4D8CFF', working: '#1F6BFF', reporting: '#4D8CFF', done: '#3FCF8E', meeting: '#4D8CFF', problem: '#FF6B6B' };
 const CHARACTERS = ['character-female-a', 'character-male-b', 'character-female-c', 'character-male-d', 'character-female-e', 'character-male-a', 'character-female-b', 'character-male-c', 'character-female-d', 'character-male-e', 'character-female-f', 'character-male-f'];
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// text shown in the office scene and panels without emoji (Shadow Manager look)
+const plain = (s) => String(s ?? '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{20E3}]/gu, '').replace(/\s{2,}/g, ' ').trim();
+// zones share one look: a cool grey floor and a blue edge, instead of a colour per team
+const ZONE_EDGE = '#1F6BFF', ZONE_TINT = '#8E98B3', ZONE_DIVIDER = '#2B3243';
 const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 // ---------- renderer / scene ----------
@@ -55,7 +63,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.95;
+renderer.toneMappingExposure = 1.02;
 host.appendChild(renderer.domElement);
 const labels = new CSS2DRenderer();
 labels.setSize(innerWidth, innerHeight);
@@ -65,11 +73,29 @@ host.appendChild(labels.domElement);
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-const DAY = { bg: new THREE.Color('#9fc4e6'), fog: new THREE.Color('#9fc4e6'), sun: 2.6, hemi: 0.55, env: 0.3, lamps: 0 };
-const NIGHT = { bg: new THREE.Color('#0d1626'), fog: new THREE.Color('#0d1626'), sun: 0.25, hemi: 0.25, env: 0.18, lamps: 7 };
+const DAY = { bg: new THREE.Color('#cfe4f5'), fog: new THREE.Color('#cfe4f5'), top: new THREE.Color('#3f8fe0'), sun: 2.9, hemi: 0.5, fill: 0.55, env: 0.42, lamps: 0 };
+const NIGHT = { bg: new THREE.Color('#16233d'), fog: new THREE.Color('#16233d'), top: new THREE.Color('#040816'), sun: 0.25, hemi: 0.25, fill: 0.12, env: 0.18, lamps: 7 };
 scene.background = DAY.bg.clone();
-scene.fog = new THREE.Fog(DAY.fog.clone(), 90, 200);
+scene.fog = new THREE.Fog(DAY.fog.clone(), 70, 175);
 scene.environmentIntensity = DAY.env;
+// a sky that fades from deep blue overhead to a pale horizon (the horizon colour is the fog colour, so the ground melts into it)
+const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { top: { value: DAY.top.clone() }, bottom: { value: DAY.bg.clone() } },
+  vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 p; void main() { float h = clamp(normalize(p).y * 1.7, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.65)), 1.0);\n#include <colorspace_fragment>\n}',
+}));
+sky.renderOrder = -1;
+scene.add(sky);
+// painted textures, so big surfaces aren't one flat colour
+function paint(size, draw) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+const speckle = (g, n, size, colors, r0, r1, alpha) => { for (let i = 0; i < n; i++) { g.globalAlpha = alpha * (0.4 + Math.random() * 0.6); g.fillStyle = colors[i % colors.length]; g.beginPath(); g.arc(Math.random() * size, Math.random() * size, r0 + Math.random() * (r1 - r0), 0, 7); g.fill(); } g.globalAlpha = 1; };
 
 const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 200);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -81,11 +107,16 @@ controls.autoRotateSpeed = 0.6;
 
 const hemi = new THREE.HemisphereLight('#ffffff', '#c9b79c', DAY.hemi);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff4e0', DAY.sun);
+// a cool fill from the far side, so shaded faces aren't flat grey
+const fill = new THREE.DirectionalLight('#bcd7ff', DAY.fill);
+fill.position.set(16, 12, -14);
+scene.add(fill);
+const sun = new THREE.DirectionalLight('#ffe9c4', DAY.sun);
 sun.position.set(-14, 22, 16);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-sun.shadow.bias = -0.0004;
+sun.shadow.bias = -0.0003;
+sun.shadow.radius = 3;
 sun.shadow.normalBias = 0.02;
 Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 46, bottom: -46, near: 1, far: 130 });
 scene.add(sun);
@@ -101,12 +132,27 @@ addEventListener('resize', () => {
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...extra });
 const M = {
   ground: mat('#d9cdb6'),
-  floor: mat('#dcdad5', { roughness: 0.38, metalness: 0.05 }),
+  // polished concrete: fine speckle, faint clouding and a saw-cut joint every tile
+  floor: mat('#ffffff', { roughness: 0.3, metalness: 0.05, map: paint(512, (g, n) => {
+    g.fillStyle = '#dddbd5'; g.fillRect(0, 0, n, n);
+    speckle(g, 60, n, ['#e6e4de', '#d3d1ca'], 30, 90, 0.25);
+    speckle(g, 2600, n, ['#c9c6be', '#ecebe6', '#bdbab2'], 0.5, 1.6, 0.5);
+    g.fillStyle = 'rgba(120,118,110,.55)'; g.fillRect(0, 0, n, 2); g.fillRect(0, 0, 2, n);
+  }) }),
   frame: mat('#6b7380', { roughness: 0.4, metalness: 0.5 }),
   white: mat('#f7f7f5', { roughness: 0.6 }),
   planter: mat('#3a3f48', { roughness: 0.7 }),
   light: new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fff1d6', emissiveIntensity: 0.6 }),
-  grass: mat('#7fb562'),
+  grass: mat('#ffffff', { roughness: 1, map: paint(512, (g, n) => {
+    g.fillStyle = '#6aa653'; g.fillRect(0, 0, n, n);
+    speckle(g, 40, n, ['#70ac58', '#659f50'], 40, 110, 0.16);
+    speckle(g, 6000, n, ['#5c9848', '#7bb562', '#64a04f', '#84bc6a'], 0.5, 1.6, 0.4);
+  }) }),
+  asphalt: mat('#ffffff', { roughness: 0.95, map: paint(256, (g, n) => {
+    g.fillStyle = '#474d57'; g.fillRect(0, 0, n, n);
+    speckle(g, 30, n, ['#515763', '#3f444d'], 15, 50, 0.3);
+    speckle(g, 2500, n, ['#5d636e', '#363a42', '#6b717c'], 0.5, 1.4, 0.6);
+  }) }),
   corridor: mat('#c9c2b4'),
   wood: mat('#d4b08a', { roughness: 0.7 }),
   wall: mat('#f4f1ea'),
@@ -154,6 +200,13 @@ function box(w, h, d, material, x, y, z, parent = scene) {
   return m;
 }
 
+const zones = []; // { el, x0, x1, z0, z1, area }: a sign and the floor area it names
+function zoneLabel(html, cls, obj, x0, x1, z0, z1) {
+  const el = label(html, cls, obj, 0);
+  el.classList.add('zone-hidden');
+  zones.push({ el, x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), area: Math.abs((x1 - x0) * (z1 - z0)) });
+  return el;
+}
 function label(html, cls, obj, y) {
   const el = document.createElement('div');
   el.className = cls;
@@ -185,6 +238,7 @@ let Z_BACK = 0, Z_FRONT = 0; // building extent
 const hotspots = []; // places the starter bots hang out: { pos, look, anim, say }
 const lamps = [];
 let selected = null;
+let hoverId = null; // the agent whose tag is under the pointer
 
 function layout(departments, agentList) {
   const deptRooms = departments.map((d) => {
@@ -228,7 +282,9 @@ function layout(departments, agentList) {
 async function buildBuilding(width) {
   const W = width + 2 * SIDE, D = Z_FRONT - Z_BACK, ZC = (Z_FRONT + Z_BACK) / 2, H = 2.7;
   // grounds
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(90, 64), M.grass);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(170, 64), M.grass);
+  M.grass.map.repeat.set(34, 34);
+  M.floor.map.repeat.set(W / 2.4, D / 2.4);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   ground.receiveShadow = true;
@@ -307,7 +363,7 @@ async function buildRevolvingDoor(x, z, W) {
   }
   // entrance sign above, a mat inside and a path out to the street
   const anchor = new THREE.Object3D(); anchor.position.set(x, H + 0.5, z); scene.add(anchor);
-  label('<span style="border-left:4px solid #94a3b8;padding-left:7px">Entrance</span>', 'room-label', anchor, 0);
+  zoneLabel('Entrance', 'room-label', anchor, x - 2.5, x + 2.5, z - 2.5, z + 3);
   const matIn = box(2.4, 0.012, 1.0, mat('#334155', { roughness: 1 }), x, 0.075, z - DOOR_R - 0.6); matIn.castShadow = false;
   const path = box(2.6, 0.03, 9, mat('#cbd5e1', { roughness: 0.8 }), x, 0.02, z + DOOR_R + 4.5); path.castShadow = false;
   for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) await place('pottedPlant', x + sx * 1.8, z + DOOR_R + 1.5 + k * 2.6, 0, 2.2);
@@ -321,8 +377,8 @@ const FRONT_LANE = () => Z_FRONT - DOOR_R - 0.6; // along the inside of the glas
 // A zone on the open floor: tinted floor inlay, colour edge, hanging sign. Only the meeting pod is enclosed.
 async function buildRoom(r) {
   const x0 = r.x - r.w / 2, x1 = r.x + r.w / 2, zBack = r.row === 0 ? r.z - r.d / 2 : r.z + r.d / 2, zFront = r.row === 0 ? r.z + r.d / 2 : r.z - r.d / 2;
-  const c = new THREE.Color(r.color);
-  const inlay = box(r.w, 0.01, r.d, mat(new THREE.Color('#e9e6df').lerp(c, 0.14), { roughness: 0.55 }), r.x, 0.066, r.z);
+  const c = new THREE.Color(ZONE_EDGE);
+  const inlay = box(r.w, 0.01, r.d, mat(new THREE.Color('#e9e6df').lerp(new THREE.Color(ZONE_TINT), 0.14), { roughness: 0.55 }), r.x, 0.066, r.z);
   inlay.castShadow = false;
   const edge = box(r.w, 0.012, 0.08, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.25 }), r.x, 0.07, zFront);
   edge.castShadow = false;
@@ -337,9 +393,9 @@ async function buildRoom(r) {
   }
   // hanging zone sign
   const anchor = new THREE.Object3D();
-  if (r.row === 0) anchor.position.set(r.x, 2.55, r.z - r.d / 2 + 0.6); else anchor.position.set(r.id === 'team' || r.id === 'hall' ? r.x - r.w / 2 + 3.5 : r.x, 0.25, zBack - 0.15); // team label off to the side, clear of the theatre screen
+  if (r.row === 0) anchor.position.set(r.x, 3.2, r.z - r.d / 2 + 0.6); else anchor.position.set(r.id === 'team' || r.id === 'hall' ? r.x - r.w / 2 + 3.5 : r.x, 0.25, zBack - 0.15); // team label off to the side, clear of the theatre screen
   scene.add(anchor);
-  label(`<span style="border-left:4px solid ${esc(r.color)};padding-left:7px">${esc(r.name)}</span>`, 'room-label', anchor, 0);
+  zoneLabel(esc(r.name), 'room-label', anchor, r.x - r.w / 2, r.x + r.w / 2, r.z - r.d / 2, r.z + r.d / 2);
   await place('pottedPlant', x0 + 0.45, zBack + (r.row === 0 ? 0.5 : -0.5));
 }
 
@@ -355,7 +411,7 @@ async function buildDeskBank(r, list) {
     const bx = r.x + (b - (banks - 1) / 2) * 4.8, bz = r.z + 0.1;
     box(3.2, 0.05, 0.14, M.light, bx, 2.35, bz);
     for (const dx of [-1.4, 1.4]) box(0.01, 0.4, 0.01, M.frame, bx + dx, 2.58, bz);
-    box(3.0, 0.32, 0.05, mat(r.color, { roughness: 0.6 }), bx, 0.9, bz); // low divider between the two rows, in the team colour
+    box(3.0, 0.32, 0.05, mat(ZONE_DIVIDER, { roughness: 0.6 }), bx, 0.9, bz); // low divider between the two rows
     for (let k = 0; k < 4; k++) {
       const a = list[b * 4 + k];
       const dx = k % 2 ? 0.8 : -0.8, front = k >= 2; // seats 0,1: back row (faces you); 2,3: front row
@@ -370,7 +426,7 @@ async function buildDeskBank(r, list) {
       scene.add(screen);
       const spot = new THREE.Vector3(x, 0.06, zDesk - s1 * (sz / 2 + 0.28));
       if (a) agents.set(a.id, { data: a, x, seat: spot, stand: spot, face: front ? Math.PI : FACE_TOWARD_CAMERA, tagY: k === 0 || k === 2 ? 0.55 : 0, screen, chair: desk, room: r });
-      else await place('chairDesk', spot.x, spot.z, front ? 0 : Math.PI, 1.8); // a free seat
+      else await place('chairDesk', spot.x, spot.z, front ? 0 : Math.PI, CHAIR_SCALE); // a free seat
     }
   }
 }
@@ -449,7 +505,7 @@ async function buildMeeting(r) {
   }
   seats.push({ x: tx - L / 2 - 0.5, z: tz, chair: -Math.PI / 2, face: Math.PI / 2 });
   for (const st of seats) {
-    await place('chairDesk', st.x, st.z, st.chair, 1.8);
+    await place('chairDesk', st.x, st.z, st.chair, CHAIR_SCALE);
     meetingSeats.push({ pos: new THREE.Vector3(st.x, 0.06, st.z), face: st.face, taken: null });
   }
 
@@ -535,10 +591,10 @@ async function buildLounge(r) {
     bb.scale.y = 0.6; bb.position.set(cx - 1.3 + i * 0.75, 0.25, cz - 1.5); bb.castShadow = true; scene.add(bb);
     loungeSeats.push(new THREE.Vector3(cx - 1.3 + i * 0.75, 0.12, cz - 1.45));
   });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.035, 10, 48), glow('#ec4899', 2.2));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.035, 10, 48), glow('#4D8CFF', 2.2));
   ring.rotation.x = Math.PI / 2; ring.position.set(cx, 2.35, cz); scene.add(ring);
   for (let i = 0; i < 3; i++) box(0.01, 0.3, 0.01, M.frame, cx + Math.cos(i * 2.1) * 0.75, 2.5, cz + Math.sin(i * 2.1) * 0.75);
-  neonLight('#ec4899', cx, 2.0, cz);
+  neonLight('#4D8CFF', cx, 2.0, cz);
   await place('speaker', x0 + 0.4, r.z + r.d / 2 - 0.4);
   await place('lampRoundFloor', x0 + 0.45, r.z - 0.4);
   lamps.push(addLamp(x0 + 0.45, 1.6, r.z - 0.4));
@@ -561,8 +617,8 @@ async function buildLounge(r) {
   await pingPongTable(x1 - 1.3, r.z + 0.1);
   neonLight('#22d3ee', x1 - 1.3, 2.0, r.z + 0.1, 4);
   // LED strips along the floor edges of the zone (cyan + pink)
-  box(0.05, 0.03, r.d - 0.4, glow('#22d3ee', 2.2), x1 - 0.12, 0.08, r.z);
-  box(0.05, 0.03, r.d - 0.4, glow('#ec4899', 2.2), x0 + 0.12, 0.08, r.z);
+  box(0.05, 0.03, r.d - 0.4, glow('#4D8CFF', 2.2), x1 - 0.12, 0.08, r.z);
+  box(0.05, 0.03, r.d - 0.4, glow('#4D8CFF', 2.2), x0 + 0.12, 0.08, r.z);
   // scoreboard on a stand
   const board = box(0.9, 0.5, 0.05, glow('#0f172a', 0.2), r.x + 0.9, 1.45, r.z + r.d / 2 - 0.25);
   box(0.6, 0.05, 0.06, glow('#a3e635', 2), r.x + 0.9, 1.5, r.z + r.d / 2 - 0.22);
@@ -633,7 +689,7 @@ async function buildPod(px, pz, p, dept, route) {
       const kb = await place('computerKeyboard', px + dx, dzDesk + (facing ? 0.1 : -0.12), facing ? 0 : Math.PI, 1.2); kb.position.y = top;
       if ((p + k + facing) % 3 === 0) { const pl = await place('plantSmall3', px + dx + 0.42 * k, dzDesk, 0, 1.2); pl.position.y = top; }
       const seatZ = facing ? dzDesk + sz / 2 + 0.45 : dzDesk - sz / 2 - 0.45;
-      await place('chairDesk', px + dx, seatZ, facing ? 0 : Math.PI, 1.8);
+      await place('chairDesk', px + dx, seatZ, facing ? 0 : Math.PI, CHAIR_SCALE);
       const ax = px + side * POD_PITCH / 2;
       deskSeats.push({ pos: V(px + dx, seatZ), face: facing ? Math.PI : 0, route: route(ax, px + dx, seatZ), dept: dept.name, podAisle: ax, taken: null });
     }
@@ -641,12 +697,12 @@ async function buildPod(px, pz, p, dept, route) {
 }
 // a department's patch of floor: a tinted carpet under its pods and a sign
 function deptZone(d, cx, cz, w, signZ) {
-  const rug = box(w, 0.01, POD_DEPTH - 0.3, mat(d.color, { transparent: true, opacity: 0.2, roughness: 0.95 }), cx, 0.066, cz);
+  const rug = box(w, 0.01, POD_DEPTH - 0.3, mat(ZONE_TINT, { transparent: true, opacity: 0.2, roughness: 0.95 }), cx, 0.066, cz);
   rug.castShadow = false;
   const anchor = new THREE.Object3D();
   anchor.position.set(cx, 0.2, signZ);
   scene.add(anchor);
-  label(`<span style="border-left:4px solid ${esc(d.color)};padding-left:6px">${esc(d.name)}</span>`, 'dept-label', anchor, 0);
+  zoneLabel(esc(d.name), 'dept-label', anchor, cx - w / 2, cx + w / 2, cz - POD_DEPTH / 2, cz + POD_DEPTH / 2);
 }
 // departments either side of the town hall: walk down a team-floor aisle, along the hall walkway, into the pod
 async function buildSideDepts() {
@@ -723,15 +779,15 @@ function drawSlide(title, lines = [], foot = '') {
   if (!hallScreen) return;
   const { ctx, canvas, tex } = hallScreen, W = canvas.width, H = canvas.height;
   const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, '#1e1b4b'); g.addColorStop(1, '#4c1d95');
+  g.addColorStop(0, '#05070F'); g.addColorStop(1, '#0F1629');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#a855f7'; ctx.fillRect(0, H - 14, W, 14);
+  ctx.fillStyle = '#1F6BFF'; ctx.fillRect(0, H - 14, W, 14);
   ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = 'bold 78px system-ui, -apple-system, Segoe UI, sans-serif';
-  ctx.fillText(title, W / 2, lines.length ? H * 0.3 : H * 0.45);
-  ctx.font = '38px system-ui, -apple-system, Segoe UI, sans-serif'; ctx.fillStyle = '#e9d5ff';
+  ctx.fillText(plain(title), W / 2, lines.length ? H * 0.3 : H * 0.45);
+  ctx.font = '38px system-ui, -apple-system, Segoe UI, sans-serif'; ctx.fillStyle = '#E9EDF7';
   lines.slice(0, 3).forEach((l, i) => ctx.fillText(l.length > 44 ? l.slice(0, 42) + '…' : l, W / 2, H * 0.52 + i * 54, W - 80));
-  if (foot) { ctx.font = '30px system-ui, sans-serif'; ctx.fillStyle = '#c4b5fd'; ctx.fillText(foot, W / 2, H - 50); }
+  if (foot) { ctx.font = '30px system-ui, sans-serif'; ctx.fillStyle = '#8E98B3'; ctx.fillText(foot, W / 2, H - 50); }
   tex.needsUpdate = true;
 }
 async function buildHall(r) {
@@ -739,7 +795,7 @@ async function buildHall(r) {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const x0 = r.x - r.w / 2, x1 = r.x + r.w / 2, zb = r.z - r.d / 2, zf = r.z + r.d / 2;
   // carpet, and frosted glass down both sides
-  const carpet = box(r.w - 0.2, 0.012, r.d - 0.2, mat('#3b2f55', { roughness: 0.95 }), r.x, 0.075, r.z); carpet.castShadow = false;
+  const carpet = box(r.w - 0.2, 0.012, r.d - 0.2, mat('#1A2236', { roughness: 0.95 }), r.x, 0.075, r.z); carpet.castShadow = false;
   const frost = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, roughness: 0.9 });
   for (const x of [x0 + 0.03, x1 - 0.03]) {
     box(0.04, 2.3, r.d - 2.4, M.glass, x, 1.21, r.z + 0.6);
@@ -749,13 +805,13 @@ async function buildHall(r) {
   // stage with steps, a lectern and a big screen
   const SW = Math.min(9, r.w - 5), SD = 2.6, SH = 0.42, sz = zb + 0.3 + SD / 2;
   box(SW, SH, SD, mat('#1f2937', { roughness: 0.6 }), r.x, SH / 2 + 0.06, sz);
-  box(SW, 0.03, 0.05, glow('#a855f7', 2.2), r.x, SH + 0.05, sz + SD / 2 + 0.01);
+  box(SW, 0.03, 0.05, glow('#1F6BFF', 2.2), r.x, SH + 0.05, sz + SD / 2 + 0.01);
   const top = SH + 0.06, stairX = r.x + SW / 2 - 0.7;
   for (let i = 0; i < 3; i++) box(1.0, (SH * (i + 1)) / 3, 0.3, mat('#374151'), stairX, (SH * (i + 1)) / 6 + 0.06, sz + SD / 2 + 0.75 - i * 0.3);
   const lecX = r.x + 2.2, lecZ = sz + 0.5;
   const lec = new THREE.Group(); lec.position.set(lecX, top, lecZ); scene.add(lec);
   box(0.6, 1.0, 0.45, mat('#111827', { roughness: 0.4 }), 0, 0.5, 0, lec);
-  box(0.7, 0.05, 0.55, mat('#a855f7'), 0, 1.02, 0.02, lec);
+  box(0.7, 0.05, 0.55, mat('#1F6BFF'), 0, 1.02, 0.02, lec);
   shadows(lec);
   hallStage = { pos: V(lecX - 0.75, top, lecZ - 0.1), route: [V(x1 - 1.0, 0.06, ZT), V(x1 - 1.0, 0.06, sz + SD / 2 + 1.3), V(stairX, 0.06, sz + SD / 2 + 1.3), V(stairX, top, sz + SD / 2 - 0.3), V(lecX - 0.75, top, lecZ - 0.1)] };
   // the screen: a canvas we draw slides on
@@ -768,16 +824,16 @@ async function buildHall(r) {
   scr.position.set(r.x, top + 0.55 + scrH / 2, zb + 0.37); scene.add(scr);
   for (const sx of [-1, 1]) {
     await place('speaker', r.x + sx * (scrW / 2 + 0.7), zb + 0.6, 0, 2.4).then((p) => (p.position.y = top));
-    neonLight('#c084fc', r.x + sx * (SW / 2 - 0.4), 2.3, sz, 6);
+    neonLight('#4D8CFF', r.x + sx * (SW / 2 - 0.4), 2.3, sz, 6);
   }
   drawSlide('📣 All hands', ['Next one: Friday, 4 pm', 'Everyone welcome'], 'Town Hall');
   // tiered benches, rising towards the back of the room
   const benchW = HALL_SEATS * SEAT_PITCH, rz0 = zb + 0.3 + SD + 1.4;
-  const wood = mat('#b7835a', { roughness: 0.55 }), riser = mat('#2a2140', { roughness: 0.9 });
+  const wood = mat('#b7835a', { roughness: 0.55 }), riser = mat('#1A2236', { roughness: 0.9 });
   for (let i = 0; i < HALL_ROWS; i++) {
     const rz = rz0 + i * ROW_DEPTH + ROW_DEPTH / 2, y = 0.06 + i * TIER_H;
     if (i) box(benchW + 0.5, i * TIER_H, ROW_DEPTH, riser, r.x, (i * TIER_H) / 2 + 0.06, rz);
-    if (i) box(benchW + 0.5, 0.02, 0.04, glow('#a855f7', 1.6), r.x, y + 0.005, rz - ROW_DEPTH / 2 + 0.03);
+    if (i) box(benchW + 0.5, 0.02, 0.04, glow('#1F6BFF', 1.6), r.x, y + 0.005, rz - ROW_DEPTH / 2 + 0.03);
     box(benchW, 0.07, 0.42, wood, r.x, y + BENCH_SEAT, rz + BENCH_BACK);         // seat
     box(benchW, 0.36, 0.05, wood, r.x, y + BENCH_SEAT + 0.3, rz + BENCH_BACK + 0.22); // back rest
     for (let k = 0; k <= 4; k++) box(0.06, BENCH_SEAT, 0.34, M.frame, r.x - benchW / 2 + 0.1 + (k * (benchW - 0.2)) / 4, y + BENCH_SEAT / 2, rz + BENCH_BACK);
@@ -818,7 +874,8 @@ function hallSlides() {
   const projects = t.filter((x) => x.type === 'project' && !['resolved', 'closed'].includes(x.status)).map((x) => x.summary.replace(/^\[[^\]]*\]\s*/, ''));
   const company = $('#company')?.textContent || 'the company';
   return [
-    ['📣 All hands', [`Welcome to ${company}`, `${employees.length} colleagues + ${[...agents.values()].filter((v) => v.root).length} IT agents`]],
+    // Source of Truth (main) is the HR and equipment record, not an agent: count the same as Settings
+    ['📣 All hands', [`Welcome to ${company}`, `${employees.length} colleagues + ${[...agents.values()].filter((v) => v.root && v.data?.id !== 'main').length} IT agents`]],
     ['🎫 Service desk', [`${done} tickets resolved`, `${open} open right now`]],
     ['🗂️ Projects', projects.length ? projects.slice(0, 3) : ['Nothing in flight']],
     ['🛡️ Stay safe', ['Report anything phishy to IT', 'Never share an MFA code']],
@@ -828,7 +885,7 @@ function hallSlides() {
 function startAllHands() {
   if (allHands.on || !hallSeats.length) return;
   allHands.on = true;
-  $('#btn-hall').textContent = '🚪 End all hands';
+  $('#btn-hall').textContent = 'End all hands';
   const pid = presenterId();
   for (const v of agents.values()) {
     if (!v.root) continue;
@@ -836,14 +893,14 @@ function startAllHands() {
     v.inHall = true;
     if (STATE) updateLabel(v, v.data);
     if (v.data.id === pid) toHall(v, hallStage.pos, hallStage.route, () => { v.root.rotation.y = FACE_TOWARD_CAMERA; play(v, 'interact-right'); });
-    else { const s = takeHallSeat(v.data.id); if (!s) { v.inHall = false; continue; } v.hallSeat = s; toHall(v, s.pos, s.route, () => { v.root.rotation.y = Math.PI; play(v, 'sit'); }); }
+    else { const s = takeHallSeat(v.data.id); if (!s) { v.inHall = false; continue; } v.hallSeat = s; toHall(v, s.pos, s.route, () => { v.root.rotation.y = Math.PI; play(v, 'sit', BENCH_LIFT); }); }
   }
   for (const v of starters) {
     if (!v.wander) continue; // busy with their onboarding
     releaseSpot(v);
     const s = takeHallSeat('starter'); if (!s) continue;
     v.inHall = true; v.hallSeat = s;
-    toHall(v, s.pos, s.route, () => { v.root.rotation.y = Math.PI; play(v, 'sit'); });
+    toHall(v, s.pos, s.route, () => { v.root.rotation.y = Math.PI; play(v, 'sit', BENCH_LIFT); });
   }
   // employees go from their desks straight down the aisle (see employeeStep)
   const hall = rooms.get('hall');
@@ -862,7 +919,7 @@ function startAllHands() {
     const pv = agents.get(pid);
     if (pv?.root && pv.inHall && !pv.path.length) {
       play(pv, i % 2 ? 'interact-left' : 'interact-right');
-      pv.el.innerHTML = `<div class="bubble">${esc(s[i][0])}</div><div class="name">${esc(pv.data.emoji)} ${esc(pv.data.name)}</div>`;
+      pv.el.innerHTML = `<div class="bubble">${esc(plain(s[i][0]))}</div><div class="name">${esc(pv.data.name)}</div>`;
     }
   }, 9000);
 }
@@ -870,7 +927,7 @@ function endAllHands() {
   if (!allHands.on) return;
   allHands.on = false;
   clearInterval(allHands.timer);
-  $('#btn-hall').textContent = '📣 All hands';
+  $('#btn-hall').textContent = 'All hands';
   drawSlide('📣 All hands', ['Next one: Friday, 4 pm', 'Everyone welcome'], 'Town Hall');
   for (const v of agents.values()) {
     if (!v.inHall) continue;
@@ -892,7 +949,7 @@ function employeeToHall(v) {
   v.path = v.where === 'desk' ? [...fromDesk, ...s.route.map((q) => q.clone())] : empRouteTo(v, route);
   v.inHall = true; v.hallSeat = s; v.where = 'hall'; v.spotRoute = route;
   empSay(v, '');
-  v.onArrive = () => { v.root.rotation.y = Math.PI; play(v, 'sit'); if (Math.random() < 0.3) empSay(v, ['👋 Morning all', '☕ Brought my coffee', '👀 Good turnout'][Math.floor(Math.random() * 3)]); };
+  v.onArrive = () => { v.root.rotation.y = Math.PI; play(v, 'sit', BENCH_LIFT); if (Math.random() < 0.3) empSay(v, ['👋 Morning all', '☕ Brought my coffee', '👀 Good turnout'][Math.floor(Math.random() * 3)]); };
   return true;
 }
 function employeeFromHall(v, now) {
@@ -907,7 +964,7 @@ function employeeFromHall(v, now) {
 const EMPLOYEE_NAMES = ['Amir', 'Maya', 'Tom', 'Zara', 'Ben', 'Chloe', 'Omar', 'Lucy', 'Raj', 'Ella', 'Jack', 'Nina', 'Sean', 'Aisha', 'Dan', 'Grace', 'Kofi', 'Mia', 'Luis', 'Hana', 'Owen', 'Ivy', 'Theo', 'Freya', 'Yusuf', 'Isla', 'Kai', 'Ruby', 'Femi', 'Lena', 'Max', 'Anya', 'Joel', 'Esme', 'Arjun', 'Cleo'];
 const DESK_SAYS = ['💻 Heads down', '📞 On a call', '📧 Clearing emails', '📊 Updating the deck', '⌨️ Typing away', '🎧 In the zone', '🤔 Thinking…', '✅ Ticked one off'];
 function empSay(v, text) {
-  v.el.innerHTML = `${text ? `<div class="bubble">${esc(text)}</div>` : ''}<div class="name emp">${esc(v.name)}</div>`;
+  v.el.innerHTML = `${text ? `<div class="bubble">${esc(plain(text))}</div>` : ''}<div class="name emp">${esc(v.name)}</div>`;
   if (text) setTimeout(() => { if (v.saying === text) empSay(v, ''); }, 3500);
   v.saying = text;
 }
@@ -1023,12 +1080,26 @@ async function makeCharacter(view, idx) {
   root.add(ring);
   const el = label('', 'tag', root, CHAR_H + 0.25 + (view.tagY || 0));
   el.dataset.id = a.id;
+  // hovering a tag shows the agent's full name
+  el.addEventListener('pointerenter', () => {
+    clearTimeout(view.leaveT);
+    if (hoverId === a.id) return;
+    const prev = agents.get(hoverId); // straight from one tag to the next: the last one goes back to its short name
+    hoverId = a.id;
+    if (prev?.el && prev.data) updateLabel(prev, prev.data);
+    updateLabel(view, view.data || a);
+  });
+  el.addEventListener('pointerleave', () => {
+    clearTimeout(view.leaveT);
+    view.leaveT = setTimeout(() => { if (hoverId === a.id) { hoverId = null; updateLabel(view, view.data || a); } }, 300);
+  });
   model.traverse((c) => (c.userData.agentId = a.id));
   Object.assign(view, { root, model, mixer, clips, ring, el, current: null, path: [], status: 'idle', pose: 'stand' });
   play(view, 'idle');
 }
 
-function play(view, name) {
+function play(view, name, lift = CHAIR_LIFT) {
+  if (view.model) view.model.position.y = name === 'sit' ? lift : 0; // sit on the seat, not inside the chair
   const next = view.clips[name] || view.clips.idle;
   if (!next || view.current === next) return;
   next.reset().setEffectiveWeight(1).fadeIn(0.25).play();
@@ -1106,7 +1177,7 @@ async function spawnStarters(ready = false) {
     const mixer = new THREE.AnimationMixer(model);
     const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)]));
     const [full, dept] = starterSet()[i];
-    const el = label(`<div class="name starter">🆕 ${esc(full.split(' ')[0])}</div>`, 'tag', root, CHAR_H + 0.2);
+    const el = label(`<div class="name starter">New · ${esc(full.split(' ')[0])}</div>`, 'tag', root, CHAR_H + 0.2);
     const v = { root, model, mixer, clips, el, current: null, path: [], status: 'idle', starter: true, name: full.split(' ')[0], dept, wander: true, nextMove: performance.now() + 800 + i * 1500 };
     starters.push(v);
     play(v, 'idle');
@@ -1123,7 +1194,7 @@ async function spawnStarters(ready = false) {
 }
 // starters keep moving: pool, table tennis, the kitchen for drinks, the lounge
 function starterSay(v, text) {
-  v.el.innerHTML = `${text ? `<div class="bubble">${esc(text)}</div>` : ''}<div class="name starter">🆕 ${esc(v.name)}</div>`;
+  v.el.innerHTML = `${text ? `<div class="bubble">${esc(plain(text))}</div>` : ''}<div class="name starter">New · ${esc(v.name)}</div>`;
 }
 function wanderStep(v, now) {
   if (!v.wander || v.inHall || v.path.length || now < v.nextMove || !hotspots.length) return;
@@ -1210,31 +1281,142 @@ function clearBubbles() {
 function updateLabel(view, a) {
   if (!view.el) return;
   const last = a.activity?.at(-1);
-  const bubble = last && atMs(last.at) > bubblesClearedAt && a.status !== 'idle' && !view.inHall ? `<div class="bubble">${esc(last.text)}</div>` : ''; // quiet in the audience
-  view.el.innerHTML = `${bubble}<div class="name"><i class="dot" style="background:${STATUS_COLOR[a.status] || STATUS_COLOR.idle}"></i>${esc(a.emoji)} ${esc(a.name)}</div>`;
+  const bubble = last && atMs(last.at) > bubblesClearedAt && a.status !== 'idle' && !view.inHall ? `<div class="bubble">${esc(plain(last.text))}</div>` : ''; // quiet in the audience
+  const full = bubble || a.id === selected || a.id === hoverId || a.status === 'problem';
+  view.el.innerHTML = `${bubble}<div class="name" title="${esc(a.name)}"><i class="dot" style="background:${STATUS_COLOR[a.status] || STATUS_COLOR.idle}"></i>${esc(full ? a.name : shortName(a.name))}</div>`;
+}
+
+// ---------- tidy name tags ----------
+// Idle agents show a short name ("Triage", "Access"); the full name shows on hover, when selected,
+// and while they have something to say. Then, every frame, tags that would sit on top of each other
+// are moved up or down a line, most important first; colleagues' tags that still don't fit fade out.
+function shortName(n) {
+  const s = String(n).replace(/^(help ?desk|it)\s+/i, '').replace(/\s+(manager|engineer|coordinator|specialist|analyst)$/i, '').trim();
+  return s || n;
+}
+function tagRank(el) {
+  if (el.classList.contains('room-label') || el.classList.contains('dept-label')) return el.classList.contains('zone-hidden') ? -1 : 9; // signs never move; hidden ones take no space
+  const id = el.dataset.id;
+  if (id) {
+    if (id === selected || id === hoverId) return 8;
+    const st = agents.get(id)?.data?.status;
+    if (st === 'problem' || el.querySelector('.bubble')) return 6;
+    return st && st !== 'idle' ? 5 : 3;
+  }
+  if (el.querySelector('.starter')) return 4;
+  return el.querySelector('.bubble') ? 2 : 1; // colleagues on the team floor
+}
+// moves to try, in px, nearest first: stay, up or down a line, then sideways, then up two lines
+const TAG_STEPS = [[0, 0], [0, 24], [0, -22], ['L', 0], ['R', 0], ['L', 24], ['R', 24], [0, 48], ['L', -22], ['R', -22]];
+function declutter() {
+  const items = [];
+  for (const el of labels.domElement.children) {
+    if (el.style.display === 'none') continue;
+    const dx = Number(el.dataset.dx || 0), dy = Number(el.dataset.dy || 0), r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    items.push({ el, rank: tagRank(el), x0: r.left - dx + 2, x1: r.right - dx - 2, y0: r.top + dy + 1, y1: r.bottom + dy - 1 });
+  }
+  items.sort((a, b) => b.rank - a.rank);
+  const placed = [];
+  const overlap = (x0, y0, x1, y1) => placed.reduce((n, p) => n + Math.max(0, Math.min(x1, p.x1) - Math.max(x0, p.x0)) * Math.max(0, Math.min(y1, p.y1) - Math.max(y0, p.y0)), 0);
+  for (const it of items) {
+    const curDx = Number(it.el.dataset.dx || 0), curDy = Number(it.el.dataset.dy || 0);
+    if (it.rank === -1) continue;
+    if (it.rank === 9) { placed.push(it); continue; }
+    // the tag under the pointer never moves, or it would slip out from under it
+    if (it.el.dataset.id && it.el.dataset.id === hoverId) { if (it.el.classList.contains('hide')) it.el.classList.remove('hide'); placed.push({ x0: it.x0 + curDx, x1: it.x1 + curDx, y0: it.y0 - curDy, y1: it.y1 - curDy }); continue; }
+    const w = it.x1 - it.x0 + 6;
+    let best = null;
+    // home spot if it's free; otherwise stay put while the current spot is still free, so tags don't hop about
+    if (!overlap(it.x0, it.y0, it.x1, it.y1)) best = { dx: 0, dy: 0, o: 0 };
+    else if (!it.el.classList.contains('hide') && (curDx || curDy) && !overlap(it.x0 + curDx, it.y0 - curDy, it.x1 + curDx, it.y1 - curDy)) best = { dx: curDx, dy: curDy, o: 0 };
+    if (!best) for (const [sx, dy] of TAG_STEPS) {
+      const dx = sx === 'L' ? -w / 2 : sx === 'R' ? w / 2 : 0;
+      const o = overlap(it.x0 + dx, it.y0 - dy, it.x1 + dx, it.y1 - dy);
+      if (!best || o < best.o) best = { dx, dy, o };
+      if (!o) break;
+    }
+    const hide = best.o > 0 && it.rank <= 2; // only colleagues' tags fade; agents always stay visible
+    const { dx, dy } = hide ? { dx: 0, dy: 0 } : best;
+    if (Number(it.el.dataset.dx || 0) !== dx || Number(it.el.dataset.dy || 0) !== dy) {
+      it.el.dataset.dx = dx; it.el.dataset.dy = dy;
+      it.el.style.translate = dx || dy ? `${dx}px ${-dy}px` : '';
+    }
+    if (it.el.classList.contains('hide') !== hide) it.el.classList.toggle('hide', hide);
+    if (!hide) placed.push({ x0: it.x0 + dx, x1: it.x1 + dx, y0: it.y0 - dy, y1: it.y1 - dy });
+  }
 }
 
 // ---------- panels ----------
-$('.legend').innerHTML = STATUSES.map((s) => `<span><i class="dot" style="background:${STATUS_COLOR[s]}"></i>${s}</span>`).join('');
+// Sandbox copy (VIT_SANDBOX_DAYS): say so, and when it next starts fresh
+function sandboxChip(sb) {
+  const el = document.getElementById('sandboxChip'); if (!el) return;
+  el.hidden = !sb;
+  if (!sb) return;
+  const d = new Date(sb.next_wipe), left = Math.max(0, Math.ceil((d - Date.now()) / 864e5));
+  el.textContent = `Sandbox · fresh start ${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}`;
+  el.title = `A test copy: it wipes its tickets, chat and simulated company every ${sb.days} days and starts again with the demo company (${left} day${left === 1 ? '' : 's'} left). Sign-ins and Settings are kept. Senior IT can reset it now in Settings.`;
+}
+$('.legend').innerHTML = [['idle', 'Idle'], ['working', 'Working'], ['done', 'Done'], ['problem', 'Problem']].map(([s, l]) => `<span><i class="dot" style="background:${STATUS_COLOR[s]}"></i>${l}</span>`).join('');
 let STATE = null;
+// AI use is recorded at the end of each agent run, beside the tickets: pick it up every 5 seconds
+if (!STATIC) setInterval(async () => {
+  try { const s = await (await fetch('/api/state')).json(); if (STATE && s.tickets) { STATE.tickets = s.tickets; aiTotal(STATE.tickets); if ($('#board').open) renderBoard(); } } catch { /* restarting */ }
+}, 5000);
 
 function renderPanels() {
   if (!STATE) return;
+  sandboxChip(STATE.sandbox);
   $('#company').textContent = STATE.company;
   $('#team').innerHTML = STATE.agents.filter((a) => !a.planned).map((a) =>
-    `<li data-id="${esc(a.id)}" class="${selected === a.id ? 'sel' : ''}"><i class="dot" style="background:${STATUS_COLOR[a.status]}"></i><div>${esc(a.emoji)} ${esc(a.name)}<small>${esc(a.status)}</small></div></li>`).join('');
+    `<li data-id="${esc(a.id)}" class="${selected === a.id ? 'sel' : ''}"><i class="dot" style="background:${STATUS_COLOR[a.status]}"></i><div>${esc(a.name)}<small>${esc(a.status)}</small></div></li>`).join('');
   if (!STATE.feed.length && STATE.cleared_at) $('#feed').innerHTML = '<li class="muted">Cleared. New activity shows here.</li>';
   if (STATE.feed.length)
     $('#feed').innerHTML = STATE.feed.slice().reverse().map((f) => {
       const a = STATE.agents.find((x) => x.id === f.agent);
-      return `<li><time>${hhmm(f.at)}</time><b>${esc(a ? a.emoji + ' ' + a.name : f.agent || '')}</b> ${esc(f.text)}</li>`;
+      return `<li><time>${hhmm(f.at)}</time><b>${esc(a ? a.name : f.agent || '')}</b> ${esc(plain(f.text))}</li>`;
     }).join('');
   const a = STATE.agents.find((x) => x.id === selected);
-  if (a) $('#detail').innerHTML = `<b>${esc(a.emoji)} ${esc(a.name)}</b><p>${esc(a.role)}</p><p>Status: <b style="color:${STATUS_COLOR[a.status]}">${esc(a.status)}</b></p>
+  if (a) $('#detail').innerHTML = `<b>${esc(a.name)}</b><p>${esc(a.role)}</p><p>Status: <b style="color:${STATUS_COLOR[a.status]}">${esc(a.status)}</b></p>
     <div class="muted">Recent activity</div><ul>${a.activity.slice().reverse().map((x) => `<li>${hhmm(x.at)} ${esc(x.text)}</li>`).join('') || '<li>Nothing yet.</li>'}</ul>`;
+  aiTotal(STATE.tickets);
   if ($('#board').open) renderBoard();
 }
 const COLS = [['To do', ['new', 'triaged']], ['In progress', ['in_progress', 'waiting_on_user', 'escalated']], ['Done', ['resolved', 'closed']]];
+// AI tokens and cost used on tickets (all agent runs), per ticket and in total at the top of the page
+const kTok = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n);
+// AI cost of fixing one ticket: its own agent runs plus the work it caused (subtasks, handoffs, projects opened
+// for it, change requests raised for it). The top bar shows the ticket you're watching, never the running total.
+function ticketCost(id, tickets) {
+  const all = tickets || [], seen = new Set([id]), queue = [id];
+  const root = all.find((t) => t.id === id), named = new RegExp(`\\b${id}\\b`);
+  // tickets opened for this one that name it in their title (a senior IT task "... for HD-1055"), and their handoffs
+  for (const c of all) if (c.id !== id && !c.parent && (c.created_at || '') >= (root?.created_at || '') && named.test(c.summary || '')) { seen.add(c.id); queue.push(c.id); }
+  while (queue.length) {
+    const k = queue.shift(), from = new RegExp(`\\bFrom ${k}\\b`);
+    for (const c of all) if (!seen.has(c.id) && (c.parent === k || c.meta?.change?.related_ticket === k || (c.type === 'project' && from.test(c.description || '')))) { seen.add(c.id); queue.push(c.id); }
+  }
+  const u = all.filter((t) => seen.has(t.id) && t.ai_usage).map((t) => t.ai_usage);
+  return { tokens: u.reduce((n, x) => n + x.tokens, 0), usd: u.reduce((n, x) => n + x.cost_usd, 0), runs: u.reduce((n, x) => n + x.runs, 0), linked: seen.size - 1 };
+}
+const costText = (c) => `$${c.usd.toFixed(2)} · ${kTok(c.tokens)} tokens`;
+const aiUse = (t) => {
+  if (t.parent) return t.ai_usage ? `<div class="meta">AI: $${t.ai_usage.cost_usd.toFixed(2)} · ${kTok(t.ai_usage.tokens)} tokens</div>` : '';
+  const c = ticketCost(t.id, STATE?.tickets);
+  return c.runs ? `<div class="meta" title="${c.runs} agent run(s)${c.linked ? ` on this ticket and ${c.linked} linked` : ''}. Claude's estimate at API prices.">AI cost to fix: ${costText(c)} · ${c.runs} run${c.runs === 1 ? '' : 's'}</div>` : '';
+};
+let watchingTicket = null; // the ticket open in the chat's progress panel (3D office)
+function aiTotal(tickets) {
+  const el = document.getElementById('ai-total'); if (!el) return;
+  const list = tickets || [], cut = STATE?.cleared_at || '';
+  const top = list.filter((t) => !t.parent && !t.meta?.change?.related_ticket && (t.created_at || '') > cut).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  const id = watchingTicket && list.some((t) => t.id === watchingTicket) ? watchingTicket : top[0]?.id;
+  const u = list.map((t) => t.ai_usage).filter(Boolean), all = u.reduce((n, x) => n + x.cost_usd, 0);
+  if (!id) { el.innerHTML = '<span class="cost-none">No ticket yet</span>'; el.title = `All tickets so far: $${all.toFixed(2)}`; return; }
+  const c = ticketCost(id, list);
+  el.innerHTML = `<b>${esc(id)}</b><span class="cost">${c.runs ? costText(c) : '$0.00 so far'}</span>`;
+  el.title = `AI cost to fix ${id}: ${c.runs} agent run(s)${c.linked ? ` across it and ${c.linked} linked ticket(s)` : ''}. Claude's estimate at API prices. All tickets so far: $${all.toFixed(2)}.`;
+}
 function steps(t) {
   const subs = STATE.tickets.filter((x) => x.parent === t.id).sort((a, b) => a.step - b.step);
   if (!subs.length) return '';
@@ -1254,12 +1436,14 @@ function renderBoard() {
     const ts = main.filter((t) => sts.includes(t.status) && (showCleared || !isCleared(t)));
     return `<div class="col"><h4>${title} ${ts.length}</h4>${ts.map((t) => `<div class="card ${esc(t.priority)}"><b>${esc(t.id)}</b> ${esc(t.summary)}
       <div class="meta">${esc(t.priority)} · ${esc(t.category)} · ${esc(t.status.replace(/_/g, ' '))} · ${esc(t.assignee)}</div>
-      ${steps(t)}${t.approval_needed ? '<div class="flag">⚠ Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
+      ${steps(t)}${aiUse(t)}${t.approval_needed ? '<div class="flag">Needs human approval</div>' : ''}</div>`).join('') || '<span class="muted">—</span>'}</div>`;
   }).join('');
 }
 
 function select(id) {
+  const prev = selected;
   selected = id;
+  for (const k of [prev, id]) { const v2 = agents.get(k); if (v2?.el && v2.data) updateLabel(v2, v2.data); }
   const v = agents.get(id);
   if (v?.root) {
     const p = v.root.position;
@@ -1272,6 +1456,30 @@ document.addEventListener('click', (e) => {
   if (el) select(el.dataset.id);
 });
 const ray = new THREE.Raycaster();
+// room and area signs show only while the pointer is over that part of the floor
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.07), floorHit = new THREE.Vector3();
+let zoneShown = null, zonePending = null;
+function showZone(z) {
+  if (z === zoneShown) return;
+  zoneShown?.el.classList.add('zone-hidden');
+  z?.el.classList.remove('zone-hidden');
+  zoneShown = z;
+}
+function zoneAt(clientX, clientY) {
+  ray.setFromCamera(new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1), camera);
+  if (!ray.ray.intersectPlane(floorPlane, floorHit)) return null;
+  let best = null; // the smallest area under the pointer wins (a team's patch inside the team floor)
+  for (const z of zones) if (floorHit.x >= z.x0 && floorHit.x <= z.x1 && floorHit.z >= z.z0 && floorHit.z <= z.z1 && (!best || z.area < best.area)) best = z;
+  return best;
+}
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return;
+  const onScene = e.target === renderer.domElement || e.target.closest?.('.tag');
+  const tagZone = e.target.closest?.('.room-label,.dept-label') ? zoneShown : undefined; // over the sign itself: keep it
+  if (zonePending) cancelAnimationFrame(zonePending);
+  zonePending = requestAnimationFrame(() => { zonePending = null; showZone(tagZone !== undefined ? tagZone : onScene && !e.buttons ? zoneAt(e.clientX, e.clientY) : null); });
+});
+document.documentElement.addEventListener('mouseleave', () => showZone(null)); // pointer left the window
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (e.button !== 0 || moved > 6) return;
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
@@ -1285,16 +1493,16 @@ renderer.domElement.addEventListener('pointermove', (e) => { if (downAt) moved =
 $('#btn-board').onclick = () => { $('#board').showModal(); renderBoard(); };
 $('#close-board').onclick = () => $('#board').close();
 let night = false;
-$('#btn-time').onclick = () => { night = !night; $('#btn-time').textContent = night ? '☀️ Day' : '🌙 Night'; };
+$('#btn-time').onclick = () => { night = !night; $('#btn-time').textContent = night ? 'Day' : 'Night'; };
 $('#btn-tour').onclick = () => { controls.autoRotate = !controls.autoRotate; };
 $('#btn-clear').onclick = clearBubbles;
 if (STATIC) $('#btn-clear-all').remove();
 else $('#btn-clear-all').onclick = async () => {
-  const b = $('#btn-clear-all'), was = '🧽 Clear all';
+  const b = $('#btn-clear-all'), was = 'Clear chat, feed and board';
   b.disabled = true;
   let ok = false;
   try { ok = (await fetch('/api/clear', { method: 'POST', headers: { 'x-vit-office': '1' } })).ok; } catch { /* restarting */ }
-  b.textContent = ok ? '✓ Cleared' : 'Didn\'t work, try again'; b.disabled = false;
+  b.textContent = ok ? 'Cleared' : 'Didn\'t work, try again'; b.disabled = false;
   setTimeout(() => { b.textContent = was; }, 2500);
 };
 $('#btn-hall').onclick = () => (allHands.on ? endAllHands() : startAllHands());
@@ -1318,7 +1526,7 @@ function showDemos(off) {
   document.body.classList.toggle('live', off);
   $('#chatLive').hidden = !off;
   $('#btn-stop-demos').classList.toggle('off', off);
-  $('#btn-stop-demos').textContent = off ? '▶ Turn demos on' : '⏹ Stop demos';
+  $('#btn-stop-demos').textContent = off ? 'Turn demos on' : 'Stop demos';
 }
 async function checkDemos() { try { const r = await fetch('/chat/api/demos'); if (r.ok) showDemos((await r.json()).off); } catch { /* restarting */ } }
 if (STATIC) $('#btn-stop-demos').remove();
@@ -1340,7 +1548,7 @@ const nTasks = (n) => `${n} task${n === 1 ? '' : 's'}`;
 function showTasks(t, pressed = false) {
   const b = $('#btn-push'), note = $('#tasksNote');
   b.classList.toggle('waiting', t.waiting > 0);
-  b.textContent = t.waiting ? `🚀 Push tasks (${t.waiting})` : '🚀 Push tasks';
+  b.textContent = t.waiting ? `Push tasks (${t.waiting})` : 'Push tasks';
   const at = t.retry_at && new Date(t.retry_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   let text = '';
   if (pressed) { pushSaid = Date.now() + 5000; text = t.working || t.waiting ? `Pushed. ${nTasks(t.working)} running, ${t.waiting} waiting.` : 'Nothing is waiting. The team is up to date.'; }
@@ -1436,6 +1644,167 @@ function onState(s) {
   renderPanels();
 }
 
+// ---------- extra spaces: fill the empty ends of the back rows, and the grounds outside ----------
+const blinkers = []; // server-rack lights
+const clouds = [];
+async function buildExtras(width) {
+  const V = (x, z) => new THREE.Vector3(x, 0.06, z);
+  const themes = [techBar, serverRoom, library, phoneBooths];
+  let k = 0;
+  for (const row of [1, 0]) {
+    const list = [...rooms.values()].filter((r) => r.row === row);
+    const lo = Math.min(...list.map((r) => r.x - r.w / 2)), hi = Math.max(...list.map((r) => r.x + r.w / 2)), z = list[0].z;
+    for (const [a, b] of [[-width / 2, lo - GAP], [hi + GAP, width / 2]]) {
+      const w = b - a;
+      if (w < 4.6 || k >= themes.length) continue;
+      const theme = themes[k++];
+      const r = { id: `extra-${k}`, row, x: (a + b) / 2, z, w, d: ROOM_D, ...theme.zone };
+      rooms.set(r.id, r);
+      await buildRoom(r);
+      await theme(r, V);
+    }
+  }
+  // along the glass on each side lane: bookshelves and reading lamps on the left, lockers and vending machines on the right
+  const xw = width / 2 + SIDE - 0.35;
+  for (let z = ZB + 1.5, i = 0; z < Z_FRONT - 3; z += 2.6, i++) {
+    await place(['bookcaseOpen', 'pottedPlant', 'bookcaseClosedWide', 'lampRoundFloor'][i % 4], -xw, z, -Math.PI / 2);
+    if (i % 3 === 2) { await place('pottedPlant', xw, z, 0); continue; }
+    const g = new THREE.Group(); g.position.set(xw - 0.05, 0, z); scene.add(g);
+    if (i % 3 === 0) { // lockers
+      for (let j = 0; j < 4; j++) { box(0.45, 1.9, 0.48, mat(['#2563eb', '#0ea5e9', '#2563eb', '#0ea5e9'][j]), 0, 1.0, -0.72 + j * 0.48, g); box(0.02, 0.18, 0.04, M.frame, -0.24, 1.15, -0.72 + j * 0.48, g); }
+    } else { // vending machine with a lit front
+      box(0.7, 1.95, 0.95, mat('#b91c1c', { roughness: 0.4 }), 0, 1.03, 0, g);
+      const front = box(0.02, 1.2, 0.6, glow('#fde68a', 0.9), -0.36, 1.25, -0.1, g); front.castShadow = false;
+    }
+  }
+  await buildGrounds(width);
+  setInterval(() => { for (const b of blinkers) b.material.emissiveIntensity = Math.random() < 0.3 ? 0.2 : 2.2; }, 450);
+}
+// the side of a zone that faces the walkway, and the back wall (+1 or -1 along z)
+const inward = (r) => (r.row === 0 ? 1 : -1);
+
+// IT Tech Bar: the walk-up help counter, with laptops on the bench and a queue screen
+async function techBar(r, V) {
+  const f = inward(r), zBack = r.z - f * (r.d / 2), zc = zBack + f * 1.6, cw = Math.min(r.w - 2, 5.5);
+  box(cw, 0.95, 0.7, mat('#0f172a', { roughness: 0.5 }), r.x, 0.53, zc);
+  box(cw + 0.1, 0.06, 0.8, mat('#f8fafc', { roughness: 0.25 }), r.x, 1.03, zc);
+  box(cw - 0.2, 0.02, 0.03, glow('#38bdf8', 2.5), r.x, 0.09, zc + f * 0.33);
+  for (let i = 0; i < 3; i++) { const lp = await place('laptop', r.x - cw / 2 + 0.8 + i * ((cw - 1.6) / 2), zc, f > 0 ? 0 : Math.PI); lp.position.y = 1.06; }
+  for (const dx of [-1.2, 0, 1.2]) await place('stoolBar', r.x + dx, zc + f * 0.75);
+  // shelves of spare kit behind the counter, and a queue screen
+  for (const dx of [-1.4, 1.4]) await place('bookcaseOpenLow', r.x + dx, zBack + f * 0.45, f > 0 ? 0 : Math.PI);
+  const scr = box(1.6, 0.9, 0.06, mat('#0b1220'), r.x, 1.9, zBack + f * 0.12); const inner = box(1.5, 0.8, 0.02, glow('#1d4ed8', 1.2), r.x, 1.9, zBack + f * 0.16); inner.castShadow = scr.castShadow = false;
+  for (let i = 0; i < 3; i++) await place('cardboardBoxClosed', r.x + r.w / 2 - 0.7, zBack + f * (0.6 + i * 0.55), 0, 1.6);
+  await place('pottedPlant', r.x - r.w / 2 + 0.5, zBack + f * (r.d - 0.6));
+  neonLight('#7dd3fc', r.x, 2.1, zc, 4);
+  hotspots.push(
+    { pos: V(r.x - 0.6, zc + f * 1.3), look: V(r.x - 0.6, zc), anim: 'interact-right', say: '💻 Picking up a laptop at the Tech Bar' },
+    { pos: V(r.x + 0.9, zc + f * 1.3), look: V(r.x + 0.9, zc), anim: 'idle', say: '🔌 Swapping a charger' },
+  );
+}
+// Server room: glass box with racks of blinking lights and a cooling unit
+async function serverRoom(r, V) {
+  const f = inward(r), zBack = r.z - f * (r.d / 2);
+  const dark = mat('#111827', { roughness: 0.35, metalness: 0.6 }), cols = ['#22c55e', '#38bdf8', '#f59e0b', '#22c55e'];
+  const n = Math.max(2, Math.min(5, Math.floor((r.w - 1.6) / 1.0)));
+  for (const rowZ of [zBack + f * 1.3, zBack + f * 3.1]) {
+    for (let i = 0; i < n; i++) {
+      const x = r.x - ((n - 1) * 1.0) / 2 + i * 1.0;
+      box(0.8, 2.0, 0.9, dark, x, 1.06, rowZ);
+      for (let j = 0; j < 7; j++) {
+        const led = box(0.05, 0.03, 0.01, glow(cols[(i + j) % cols.length], 2.2), x - 0.25 + (j % 3) * 0.12, 0.4 + j * 0.24, rowZ + f * 0.46);
+        led.castShadow = false; blinkers.push(led);
+      }
+    }
+  }
+  box(0.9, 1.8, 0.7, mat('#cbd5e1', { roughness: 0.4 }), r.x + r.w / 2 - 0.7, 0.96, zBack + f * 0.6); // cooling unit
+  const floorTiles = box(r.w - 0.2, 0.012, r.d - 0.4, mat('#9ca3af', { roughness: 0.6 }), r.x, 0.075, r.z); floorTiles.castShadow = false;
+  neonLight('#60a5fa', r.x, 2.2, r.z, 5);
+  hotspots.push({ pos: V(r.x - 0.8, zBack + f * 2.2), look: V(r.x - 0.8, zBack + f * 1.3), anim: 'interact-right', say: '🖥️ Checking the servers' });
+}
+// Quiet library: bookcases, reading chairs and lamps
+async function library(r, V) {
+  const f = inward(r), zBack = r.z - f * (r.d / 2), n = Math.floor((r.w - 1) / 1.6);
+  for (let i = 0; i < n; i++) await place(i % 2 ? 'bookcaseOpen' : 'bookcaseClosedWide', r.x - ((n - 1) * 1.6) / 2 + i * 1.6, zBack + f * 0.4, f > 0 ? 0 : Math.PI);
+  await place('rugRounded', r.x, r.z + f * 0.6, 0, 2.6);
+  for (const dx of [-1.2, 1.2]) await place('loungeDesignChair', r.x + dx, r.z + f * 0.6, dx < 0 ? Math.PI / 2 : -Math.PI / 2);
+  await place('tableCoffee', r.x, r.z + f * 0.6);
+  for (const dx of [-1.9, 1.9]) await place('lampRoundFloor', r.x + dx, r.z - f * 0.3);
+  const bk = await place('books', r.x, r.z + f * 0.6); bk.position.y = 0.45;
+  hotspots.push({ pos: V(r.x - 1.2, r.z + f * 0.6), look: V(r.x, r.z + f * 0.6), anim: 'idle', say: '📚 Reading up in the library' });
+}
+// Phone booths: small glass pods for calls
+async function phoneBooths(r, V) {
+  const f = inward(r), zBack = r.z - f * (r.d / 2), n = Math.max(1, Math.min(4, Math.floor((r.w - 0.6) / 1.9)));
+  for (let i = 0; i < n; i++) {
+    const x = r.x - ((n - 1) * 1.9) / 2 + i * 1.9, z = zBack + f * 1.2;
+    box(1.6, 2.2, 0.05, mat('#334155'), x, 1.16, zBack + f * 0.3);
+    for (const sx of [-0.8, 0.8]) box(0.04, 2.2, 1.8, M.glass, x + sx, 1.16, z);
+    box(1.6, 0.06, 1.8, mat('#1e293b'), x, 2.29, z);
+    await place('chairCushion', x, z, f > 0 ? 0 : Math.PI);
+    pendant(x, z, '#fef9c3', 2.05);
+  }
+}
+// outside: a car park, trees and benches, so the grounds aren't bare
+async function buildGrounds(width) {
+  const W = width + 2 * SIDE, zf = Z_FRONT;
+  M.asphalt.map.repeat.set(10, 3);
+  const asphalt = box(W / 2 - 3, 0.02, 9, M.asphalt, -(W / 4 + 1.5), 0.015, zf + 6); asphalt.castShadow = false;
+  // the street out front: road, centre line, pavement and street lamps that come on at night
+  const RZ = zf + 14, RL = W + 60;
+  const road = box(RL, 0.02, 5.4, M.asphalt, 0, 0.012, RZ); road.castShadow = false;
+  for (const dz of [-3.0, 3.0]) { const kerb = box(RL, 0.07, 0.6, mat('#d6d3cb', { roughness: 0.9 }), 0, 0.035, RZ + dz); kerb.castShadow = false; }
+  for (let x = -RL / 2 + 1; x < RL / 2; x += 3.2) { const dash = box(1.5, 0.006, 0.12, mat('#f8fafc'), x, 0.026, RZ); dash.castShadow = false; }
+  for (const lx of [-W / 2 + 2, -W / 6, W / 6, W / 2 - 2]) {
+    const dark = mat('#1f2937', { roughness: 0.5, metalness: 0.5 });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.4, 10), dark); pole.position.set(lx, 1.7, RZ - 3.2); pole.castShadow = true; scene.add(pole);
+    box(0.06, 0.06, 1.0, dark, lx, 3.4, RZ - 2.75);
+    box(0.3, 0.06, 0.5, glow('#ffe2b0', 1.4), lx, 3.36, RZ - 2.3);
+    const l = new THREE.PointLight('#ffd9a0', 0, 16, 1.5); l.position.set(lx, 3.2, RZ - 2.3); scene.add(l); lamps.push(l);
+  }
+  // a few clouds drifting over
+  const cloudMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true, fog: false });
+  for (let i = 0; i < 9; i++) {
+    const c = new THREE.Group();
+    for (let j = 0; j < 5; j++) { const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(1.6 + Math.random() * 1.6, 1), cloudMat); puff.position.set((j - 2) * 2.1 + Math.random(), Math.random() * 0.8, Math.random() * 2 - 1); puff.scale.y = 0.55; c.add(puff); }
+    c.position.set(-80 + i * 20 + Math.random() * 8, 26 + Math.random() * 10, -60 + ((i * 37) % 100)); c.userData.speed = 0.5 + Math.random() * 0.6;
+    scene.add(c); clouds.push(c);
+  }
+  const bays = Math.floor((W / 2 - 4) / 2.6), carCols = ['#ef4444', '#3b82f6', '#f8fafc', '#111827', '#facc15', '#10b981'];
+  for (let i = 0; i < bays; i++) {
+    const x = -W / 2 + 1.6 + i * 2.6;
+    for (const zr of [zf + 3.6, zf + 8.4]) {
+      const line = box(0.08, 0.01, 2.6, mat('#f8fafc'), x - 1.3, 0.03, zr); line.castShadow = false;
+      if ((i * 7 + Math.round(zr)) % 3 === 0) continue; // some bays are free
+      const c = mat(carCols[(i + Math.round(zr)) % carCols.length], { roughness: 0.35, metalness: 0.4 });
+      box(1.5, 0.55, 2.4, c, x, 0.4, zr); box(1.3, 0.45, 1.3, c, x, 0.88, zr - 0.1);
+      box(1.25, 0.38, 1.32, mat('#93c5fd', { roughness: 0.1, metalness: 0.2 }), x, 0.88, zr - 0.1);
+      for (const [wx, wz] of [[-0.75, -0.8], [0.75, -0.8], [-0.75, 0.8], [0.75, 0.8]]) {
+        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.18, 14), mat('#111827')); wh.rotation.z = Math.PI / 2; wh.position.set(x + wx, 0.25, zr + wz); scene.add(wh);
+      }
+    }
+  }
+  // a little park on the other side: trees, benches, a path
+  const tree = (x, z, h = 1) => {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.1 * h, 8), mat('#7c4a2d')); trunk.position.set(x, 0.55 * h, z); trunk.castShadow = true; scene.add(trunk);
+    const leaf = mat(['#4d9e48', '#3f8f3a', '#5fae52'][Math.abs(Math.round(x * 3 + z)) % 3], { flatShading: true });
+    for (const [dx, dy, dz, r] of [[0, 1.55, 0, 0.9], [0.45, 2.05, 0.2, 0.6], [-0.4, 1.95, -0.25, 0.55], [0.05, 2.5, -0.05, 0.5]]) {
+      const top = new THREE.Mesh(new THREE.IcosahedronGeometry(r * h, 1), leaf); top.position.set(x + dx * h, dy * h, z + dz * h); top.castShadow = true; scene.add(top);
+    }
+  };
+  const bench = (x, z, rot) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+    box(1.6, 0.06, 0.45, M.wood, 0, 0.45, 0, g); box(1.6, 0.4, 0.06, M.wood, 0, 0.7, -0.2, g);
+    for (const sx of [-0.7, 0.7]) box(0.06, 0.45, 0.4, mat('#334155'), sx, 0.22, 0, g);
+  };
+  for (let i = 0; i < 4; i++) { tree(4 + i * (W / 2 - 6) / 3, zf + 4.2, 1.1); tree(5.5 + i * (W / 2 - 6) / 3, zf + 9.5, 0.9); }
+  for (let i = 0; i < 3; i++) bench(5 + i * (W / 2 - 6) / 2.5, zf + 7, 0);
+  const walk = box(W / 2 - 4, 0.025, 1.4, mat('#e7e0d0', { roughness: 0.9 }), W / 4 + 1, 0.02, zf + 7.8); walk.castShadow = false;
+  // trees round the back and sides
+  for (let i = 0; i <= 10; i++) { tree(-W / 2 - 4 + i * (W + 8) / 10, Z_BACK - 4, 1.2 + (i % 3) * 0.15); }
+  for (const sx of [-1, 1]) for (let i = 0; i < 5; i++) tree(sx * (W / 2 + 4.5), Z_BACK + i * (zf - Z_BACK) / 4, 1 + (i % 2) * 0.2);
+}
+
 async function build(s) {
   const width = layout(s.departments, s.agents);
   await buildBuilding(width);
@@ -1446,6 +1815,7 @@ async function build(s) {
   await buildTeamFloor(rooms.get('team'));
   await buildHall(rooms.get('hall'));
   await buildSideDepts();
+  await buildExtras(width);
   let i = 0;
   for (const v of agents.values()) await makeCharacter(v, i++);
   spawnStarters(true); // the new starters are already in the lounge when the page opens
@@ -1454,12 +1824,101 @@ async function build(s) {
   const dist = Math.max(30, width * 1.15);
   camera.position.set(0, dist * 0.66, zc + 2 + dist * 0.74);
   controls.target.set(0, 0, zc + 1.4); // a little forward, so the entrance is in view
+  officeW = width;
   $('#loading').style.opacity = 0;
   setTimeout(() => $('#loading').remove(), 700);
 }
 
 let tween = null;
 const clock = new THREE.Clock();
+
+// ---------- walk mode: walk around the office yourself, as the boss ----------
+// B or the Walk button starts it; arrows or W A S D move, Shift runs, Esc (or B) stops. Walk up to an agent to see
+// what they're doing. The camera follows behind you; the normal view comes back where you stopped.
+let officeW = 40, walker = null;
+const walkKeys = new Set();
+const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+async function startWalk() {
+  if (walker || !STATE) return;
+  walker = { loading: true };
+  const gltf = await load('models/characters/character-worker.glb');
+  const model = SkeletonUtils.clone(gltf.scene);
+  const bb = new THREE.Box3().setFromObject(model);
+  model.scale.setScalar(CHAR_H / (bb.max.y - bb.min.y));
+  shadows(model);
+  const root = new THREE.Group(); root.add(model);
+  root.position.set(0, 0.06, ZB); // on the walkway in front of the rooms, facing into the office
+  root.rotation.y = Math.PI;
+  scene.add(root);
+  const mixer = new THREE.AnimationMixer(model);
+  const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)]));
+  walker = { root, model, mixer, clips, current: null, heading: Math.PI, near: null, saved: { cam: camera.position.clone(), target: controls.target.clone(), rotate: controls.autoRotate } };
+  play(walker, 'idle');
+  tween = null; controls.autoRotate = false; controls.enabled = false;
+  $('#btn-walk').classList.add('on'); $('#btn-walk').textContent = 'Stop walking';
+  $('#walkHud').hidden = false; $('#walkNear').innerHTML = '';
+}
+function stopWalk() {
+  if (!walker || walker.loading) return;
+  const p = walker.root.position;
+  scene.remove(walker.root);
+  controls.target.set(p.x, 0.8, p.z);
+  controls.enabled = true; controls.autoRotate = walker.saved.rotate;
+  walker = null; walkKeys.clear();
+  $('#btn-walk').classList.remove('on'); $('#btn-walk').textContent = 'Walk';
+  $('#walkHud').hidden = true;
+}
+$('#btn-walk').onclick = () => (walker ? stopWalk() : startWalk());
+addEventListener('keydown', (e) => {
+  if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'b') { e.preventDefault(); return walker ? stopWalk() : startWalk(); }
+  if (!walker) return;
+  if (k === 'escape') return stopWalk();
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', 'shift'].includes(k)) { e.preventDefault(); walkKeys.add(k); }
+});
+addEventListener('keyup', (e) => walkKeys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => walkKeys.clear());
+function walkStep(dt) {
+  const w = walker;
+  if (!w || w.loading) return;
+  const fwd = (walkKeys.has('arrowup') || walkKeys.has('w') ? 1 : 0) - (walkKeys.has('arrowdown') || walkKeys.has('s') ? 1 : 0);
+  const turn = (walkKeys.has('arrowleft') || walkKeys.has('a') ? 1 : 0) - (walkKeys.has('arrowright') || walkKeys.has('d') ? 1 : 0);
+  const run = walkKeys.has('shift');
+  w.heading += turn * dt * 2.4;
+  w.root.rotation.y = w.heading;
+  const p = w.root.position;
+  if (fwd) {
+    const speed = (run ? 2.4 : 1) * WALK_SPEED * (fwd < 0 ? 0.6 : 1);
+    p.x += Math.sin(w.heading) * fwd * speed * dt;
+    p.z += Math.cos(w.heading) * fwd * speed * dt;
+    p.x = Math.max(-officeW / 2 + 0.6, Math.min(officeW / 2 - 0.6, p.x));
+    p.z = Math.max(Z_BACK + 0.6, Math.min(Z_FRONT - 0.6, p.z));
+    play(w, run ? (w.clips.sprint ? 'sprint' : 'walk') : 'walk');
+    if (w.current) w.current.timeScale = run && !w.clips.sprint ? 1.8 : 1;
+  } else play(w, 'idle');
+  w.mixer.update(dt);
+  // camera behind and above, looking a little ahead
+  // high enough to see over desks and partitions
+  const back = new THREE.Vector3(p.x - Math.sin(w.heading) * 4.6, p.y + 5.2, p.z - Math.cos(w.heading) * 4.6);
+  camera.position.lerp(back, Math.min(1, dt * 5));
+  camera.lookAt(p.x + Math.sin(w.heading) * 2.2, p.y + 0.6, p.z + Math.cos(w.heading) * 2.2);
+  // the nearest agent within reach: who they are and what they're doing
+  let best = null, bestD = 2.4;
+  for (const v of agents.values()) {
+    if (!v.root) continue;
+    const d = Math.hypot(v.root.position.x - p.x, v.root.position.z - p.z);
+    if (d < bestD) { bestD = d; best = v; }
+  }
+  const id = best?.data.id || null;
+  const a = id && STATE.agents.find((x) => x.id === id);
+  const last = a?.activity?.[a.activity.length - 1];
+  const sig = a ? `${id}|${a.status}|${last?.at || ''}` : '';
+  if (sig !== w.near) {
+    w.near = sig;
+    $('#walkNear').innerHTML = a ? `<b>${esc(a.emoji)} ${esc(a.name)}</b> · <span style="color:${STATUS_COLOR[a.status]}">${esc(a.status)}</span><p>${esc(last ? last.text : a.role || '')}</p>` : '';
+  }
+}
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const nowMs = performance.now();
@@ -1496,18 +1955,24 @@ function tick() {
   scene.fog.color.lerp(T.fog, 0.05);
   sun.intensity += (T.sun - sun.intensity) * 0.05;
   hemi.intensity += (T.hemi - hemi.intensity) * 0.05;
+  fill.intensity += (T.fill - fill.intensity) * 0.05;
+  sky.material.uniforms.top.value.lerp(T.top, 0.05);
+  sky.material.uniforms.bottom.value.copy(scene.background);
+  sky.position.copy(camera.position);
+  for (const c of clouds) { c.position.x += c.userData.speed * dt; if (c.position.x > 110) c.position.x = -110; }
   scene.environmentIntensity += (T.env - scene.environmentIntensity) * 0.05;
   for (const l of lamps) { const want = l.userData.neon ? Math.max(T.lamps, 2.5) : T.lamps; l.intensity += (want - l.intensity) * 0.05; }
-  if (tween) {
+  if (tween && !walker) {
     tween.t = Math.min(1, tween.t + dt * 1.6);
     const k = 1 - Math.pow(1 - tween.t, 3);
     controls.target.lerpVectors(tween.from, tween.to, k);
     camera.position.lerpVectors(tween.camFrom, tween.camTo, k);
     if (tween.t >= 1) tween = null;
   }
-  controls.update();
+  if (walker) walkStep(dt); else controls.update();
   renderer.render(scene, camera);
   labels.render(scene, camera);
+  declutter();
   requestAnimationFrame(tick);
 }
 
@@ -1533,6 +1998,16 @@ function connect() {
 }
 connect();
 
+{
+  // Live feed and Team panels fold down to their title; the choice is remembered on this browser
+  for (const b of document.querySelectorAll('.foldBtn')) {
+    const panel = document.getElementById(b.dataset.fold), key = 'vit-fold-' + b.dataset.fold;
+    const set = (folded) => { panel.classList.toggle('folded', folded); b.textContent = folded ? '+' : '–'; b.title = folded ? 'Expand' : 'Collapse'; b.setAttribute('aria-expanded', String(!folded)); try { localStorage.setItem(key, folded ? '1' : ''); } catch {} };
+    try { if (localStorage.getItem(key) === '1') set(true); } catch {}
+    b.onclick = () => set(!panel.classList.contains('folded'));
+  }
+}
+
 // ---------- test chat: talk to the IT agents from the office ----------
 {
   const box = $('#chatBox'), who = $('#chatWho'), log = $('#chatLog'), text = $('#chatText');
@@ -1543,10 +2018,14 @@ connect();
       if (!Array.isArray(list)) return;
       $('#chatPeople').innerHTML = '<option value="Senior IT">Senior IT · approves changes and gives the team tasks</option>' + list.map((p) => `<option value="${esc(p.first_name)}">${esc(p.name)} · ${esc(p.job_title || '')}, ${esc(p.department || '')}</option>`).join('');
     }).catch(() => {});
-    who.onchange = () => { localStorage.setItem('vit-chat-user-name', who.value.trim()); lastChat = ''; loadChat(); };
+    who.onchange = () => { localStorage.setItem('vit-chat-user-name', who.value.trim()); lastChat = ''; prevMsgs = []; justClosed.clear(); loadChat(); };
     $('#chatToggle').onclick = () => { box.classList.toggle('min'); $('#chatToggle').textContent = box.classList.contains('min') ? '+' : '–'; };
     let lastChat = '';
     let cleared = null, shown = 0; // "Clear all": only newer messages show
+    // When a ticket closes, the service drops its messages from the chat. Keep the conversation on screen for
+    // 10 more minutes, so you can read how it ended (and it stays in a screen recording).
+    let prevMsgs = [];
+    const justClosed = new Map(); // ticket id -> { msgs, until }
     async function loadChat() {
       try {
         const r = await fetch('/chat/api/messages?user=' + encodeURIComponent(who.value.trim()));
@@ -1554,6 +2033,12 @@ connect();
         if (!r.ok) { log.innerHTML = `<li class="muted">${esc(msgs.error || 'Chat is off')}</li>`; lastChat = ''; return; }
         const at = STATE?.cleared_at || null;
         if (at) msgs = msgs.filter((m) => m.at > at);
+        const live = new Set(msgs.map((m) => m.ticket));
+        for (const m of prevMsgs) if (m.ticket && !live.has(m.ticket) && !justClosed.has(m.ticket)) justClosed.set(m.ticket, { msgs: prevMsgs.filter((x) => x.ticket === m.ticket), until: Date.now() + 10 * 60e3 });
+        for (const [k, v] of justClosed) if (v.until < Date.now() || live.has(k)) justClosed.delete(k);
+        const kept = [...justClosed.values()].flatMap((v) => v.msgs).filter((m) => !at || m.at > at);
+        if (kept.length) msgs = [...kept, ...msgs].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+        prevMsgs = msgs;
         shown = msgs.length;
         if (at !== cleared) { if (cleared !== null || at) { flowTicket = ''; lastFlow = ''; lastChat = ''; } cleared = at; loadFlow(); }
         const sig = JSON.stringify(msgs);
@@ -1600,6 +2085,24 @@ connect();
     setInterval(loadAsk, 3000);
     who.addEventListener('change', () => { lastAsk = ''; loadAsk(); });
 
+    // Dictation with the browser's own speech recognition: words fill the box as you speak, nothing is sent until Send
+    {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('#chatMic');
+      if (SR && mic) {
+        mic.hidden = false;
+        let rec = null, base = '';
+        mic.onclick = () => {
+          if (rec) return rec.stop();
+          rec = new SR(); rec.lang = navigator.language || 'en-GB'; rec.continuous = true; rec.interimResults = true;
+          base = text.value ? text.value.replace(/\s*$/, ' ') : '';
+          rec.onresult = (e) => { let said = ''; for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript; text.value = base + said.trimStart(); };
+          rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert('The browser blocked the microphone. Allow it for this page (the icon in the address bar) and try again.'); };
+          rec.onend = () => { rec = null; mic.classList.remove('on'); mic.title = 'Dictate (speak your message)'; text.focus(); };
+          rec.start(); mic.classList.add('on'); mic.title = 'Listening… press to stop';
+        };
+        $('#chatForm').addEventListener('submit', () => { if (rec) rec.stop(); });
+      }
+    }
     $('#chatForm').onsubmit = async (e) => {
       e.preventDefault();
       const t = text.value.trim();
@@ -1650,24 +2153,28 @@ connect();
     });
     const flow = $('#chatFlow');
     const who2 = (a) => (a ? String(a).replace(/^(user|it):/, '').replace(/@.*/, '').split(/[-._]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : 'unassigned');
-    const ICON = { new: '○', triaged: '◔', in_progress: '⏳', waiting_on_user: '💬', escalated: '⬆️', resolved: '✅', closed: '✅' };
-    const KIND = { handoff: '↪ handoff', change: '🔐 change request', project: '🗂️ project', subtask: 'step' };
+    const ICON = { new: '○', triaged: '◔', in_progress: '◑', waiting_on_user: '…', escalated: '↑', resolved: '✓', closed: '✓' };
+    const KIND = { handoff: '↪ handoff', change: 'change request', project: 'project', subtask: 'step' };
     let flowTicket = '', lastFlow = '';
     async function loadFlow() {
       try {
         const r = await fetch('/chat/api/workflow?user=' + encodeURIComponent(who.value.trim()) + (flowTicket ? '&ticket=' + encodeURIComponent(flowTicket) : ''));
         const w = await r.json();
-        if (cleared && !shown && !flowTicket) w.ticket = null; // cleared, and nothing new since
+        // cleared: hide a ticket only if nothing has happened on it since; one worked after the clear stays, to the end (Closed)
+        const lastAct = w.activity?.at(-1)?.at;
+        if (cleared && !shown && !flowTicket && !(lastAct && lastAct > cleared)) w.ticket = null;
+        if (watchingTicket !== (w.ticket?.id || null)) { watchingTicket = w.ticket?.id || null; if (STATE) aiTotal(STATE.tickets); }
         if (!r.ok || (!w.ticket && !w.waiting?.length)) { flow.hidden = true; lastFlow = ''; return; }
-        const sig = JSON.stringify(w);
+        const tc = w.ticket && STATE ? ticketCost(w.ticket.id, STATE.tickets) : null;
+        const sig = JSON.stringify(w) + (tc ? tc.usd + ':' + tc.tokens : '');
         if (sig === lastFlow) return;
         lastFlow = sig;
         const t = w.ticket;
         flow.hidden = false;
         // testing as senior IT: the change requests waiting for you, with approve / reject
-        const approvals = w.waiting?.length ? `<h4>🔐 Waiting for your approval (${w.waiting.length})</h4><ul class="steps approvals">${w.waiting.map((c) => `<li><span>${esc(c.id)} ${esc(c.summary)} <small>${esc(who2(c.raised_by))}${c.risk ? ' · ' + esc(c.risk) + ' risk' : ''}${c.from ? ' · from ' + esc(c.from) : ''}</small></span><button type="button" data-approve="${esc(c.id)}">Approve</button><button type="button" data-reject="${esc(c.id)}">Reject</button></li>`).join('')}</ul>` : '';
+        const approvals = w.waiting?.length ? `<h4>Waiting for your approval (${w.waiting.length})</h4><ul class="steps approvals">${w.waiting.map((c) => `<li><span>${esc(c.id)} ${esc(c.summary)} <small>${esc(who2(c.raised_by))}${c.risk ? ' · ' + esc(c.risk) + ' risk' : ''}${c.from ? ' · from ' + esc(c.from) : ''}</small></span><button type="button" data-approve="${esc(c.id)}">Approve</button><button type="button" data-reject="${esc(c.id)}">Reject</button></li>`).join('')}</ul>` : '';
         if (!t) { flow.innerHTML = approvals; return; }
-        flow.innerHTML = approvals + `<div class="fhead"><b>🔎 Workflow · ${esc(t.id)}</b><span class="tag">${esc((t.itil || t.type || 'ticket').replace(/_/g, ' '))}</span><span class="tag">${esc(t.priority || '')}</span><span class="tag">owner: ${esc(who2(t.assignee))}</span></div>
+        flow.innerHTML = approvals + `<div class="fhead"><b>${esc(t.id)}</b><span class="tag">${esc((t.itil || t.type || 'ticket').replace(/_/g, ' '))}</span><span class="tag">${esc(t.priority || '')}</span><span class="tag">owner: ${esc(who2(t.assignee))}</span><span class="tag cost" title="AI cost to fix this ticket so far">${tc && tc.runs ? costText(tc) : '$0.00 so far'}</span></div>
           <div>${esc(t.summary)}</div>
           <ol class="stages">${w.stages.map((s) => `<li class="${s.state}">${s.state === 'done' ? '✓ ' : s.state === 'blocked' ? '✕ ' : ''}${esc(s.label)}</li>`).join('')}</ol>
           ${t.approval ? `<div>Approval: <b>${esc(t.approval.status)}</b> by ${esc(t.approval.approver || 'manager')}${t.approval.status === 'pending' ? ' (test as them and reply "approve")' : ''}</div>` : ''}
@@ -1690,3 +2197,7 @@ connect();
     setInterval(loadFlow, 3000);
   }
 }
+techBar.zone = { name: 'IT Tech Bar', color: '#38bdf8' };
+serverRoom.zone = { name: 'Server Room', color: '#6366f1', enclosed: true };
+library.zone = { name: 'Library', color: '#a16207' };
+phoneBooths.zone = { name: 'Phone Booths', color: '#64748b' };

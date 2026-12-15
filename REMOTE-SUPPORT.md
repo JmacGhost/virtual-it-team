@@ -1,6 +1,6 @@
-# Remote support: help desk agents connect to a person's computer, with their OK
+# Remote support: helpdesk agents connect to a person's computer, with their OK
 
-When a person needs hands-on help (they ask for a remote session, or the help desk agent offers one), the agent requests a remote session on their computer. The person sees **"IT support wants to connect to your computer"** and clicks **Accept** or **Decline**. Once they accept, the agent is connected for up to 30 minutes: it can see their screen and run what it needs to fix the issue, then disconnects and notes on the ticket what it did.
+When a person needs hands-on help (they ask for a remote session, or the helpdesk agent offers one), the agent requests a remote session on their computer. The person sees **"IT support wants to connect to your computer"** and clicks **Accept** or **Decline**. Once they accept, the agent is connected for up to 30 minutes: it can see their screen and run what it needs to fix the issue, then disconnects and notes on the ticket what it did.
 
 ## How it stays safe
 - **The person says yes first, every time.** No answer in 10 minutes counts as no. A request that can't be shown (nobody signed in, screen locked) is logged as such, never as a yes.
@@ -8,7 +8,7 @@ When a person needs hands-on help (they ask for a remote session, or the help de
 - **As the person, not as admin.** The agent works with the signed-in person's own rights. Admin changes (MDM, security settings, installs that need admin) still go to senior IT as a change request.
 - **Calls out only.** The helper checks in with the office over HTTPS (about once a minute, every few seconds during a session). Nothing listens on the computer and no ports are opened.
 - **Everything is on the ticket.** The request, the person's answer, every command with its output, each screenshot, and who ended the session.
-- **Access levels.** Agents use the `remote` MCP server. Under **Settings > Access**: Viewer can see computers and sessions; Editor can request a session and work in it. Out of the box: Help Desk Tech, Help Desk Lead and Endpoint Engineer are Editors, Triage is a Viewer.
+- **Access levels.** Agents use the `remote` MCP server. Under **Settings > Access**: Viewer can see computers and sessions; Editor can request a session and work in it. Out of the box: Helpdesk Tech, Helpdesk Lead and Endpoint Engineer are Editors, Triage is a Viewer.
 
 ## What the agent can do in a session
 | Tool | What it does |
@@ -20,7 +20,7 @@ When a person needs hands-on help (they ask for a remote session, or the help de
 | `remote_run` | Run a command as the person (zsh on Mac, PowerShell on Windows), up to 2 minutes each |
 | `remote_end_session` | Disconnect, with a one-line summary for the ticket |
 
-The help desk's `remote-support` skill says when to offer a session and how to work in one.
+The helpdesk's `remote-support` skill says when to offer a session and how to work in one.
 
 ## One computer, by hand
 Switch on the `remote` server under **Settings > Tools**. Further down, under **Remote support**, type the email of the person whose computer it is and press **Mac command** or **Windows command**. Copy the command and run it on that computer (Terminal, or PowerShell as administrator). The token is already in it; it works once, within an hour. The computer shows under that person a minute later.

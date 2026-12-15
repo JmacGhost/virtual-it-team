@@ -6,13 +6,17 @@
 // then reinstalls the agents' config (.claude/, .mcp.json) so the next agent run uses it.
 // Secret values are never read back: keys show only "set" / "not set".
 import { createDeviceStore } from '../mcp/remote/store.mjs';
+import { createEntra } from '../mcp/microsoft/entra.mjs';
+import { createJsm } from '../mcp/jsm/jsm.mjs';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { readEnv, updateEnv, addServer, loadConnections, listTools, pickReadOnly } from '../scripts/connect.mjs';
 import { agentAccess, setAccess, toolsForLevel, LEVELS, grants as levelGrants } from '../scripts/access-levels.mjs';
 import * as toolApps from '../scripts/tool-apps.mjs';
+import { createMcpSignin } from './mcp-signin.mjs';
 import { PROVIDERS, providerConfig, parseAgent, listModels, testConnection } from '../scripts/agent-runner.mjs';
 import { PROVIDERS as SSO, FIELD_LABELS, ROLES as SSO_ROLES, secretKey, cleanProvider, cleanRoleMap, hashPassword } from './auth.mjs';
 
@@ -43,8 +47,8 @@ export const RULES = [
   { key: 'VIT_SECURITY_REVIEW_EVERY_HOURS', label: 'Security review every (hours, 0 = off)', type: 'number', group: 'Schedule' },
   { key: 'VIT_LISTEN_INTERVAL_SEC', label: 'Check for new work every (seconds)', type: 'number', min: 5, group: 'Schedule', restart: true },
   { key: 'VIT_WORKFLOW_EVERY_MIN', label: 'Move workflows along every (minutes)', type: 'number', min: 1, group: 'Schedule', restart: true },
-  { key: 'VIT_SUPERVISE_EVERY_MIN', label: 'Help Desk Lead reviews the desk every (minutes)', type: 'number', group: 'Schedule', restart: true },
-  { key: 'VIT_SUPERVISE_FULL_EVERY_HOURS', label: 'Help Desk Lead checks every open ticket every (hours, 0 = off)', type: 'number', group: 'Schedule' },
+  { key: 'VIT_SUPERVISE_EVERY_MIN', label: 'Helpdesk Lead reviews the desk every (minutes)', type: 'number', group: 'Schedule', restart: true },
+  { key: 'VIT_SUPERVISE_FULL_EVERY_HOURS', label: 'Helpdesk Lead checks every open ticket every (hours, 0 = off)', type: 'number', group: 'Schedule' },
 ];
 const RULE_KEYS = new Set(RULES.map((r) => r.key));
 const AI_KEYS = ['VIT_AI_PROVIDER', 'VIT_AI_MODEL', 'VIT_AI_MODEL_FAST', 'VIT_AI_BASE_URL'];
@@ -83,7 +87,7 @@ const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf:
   'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
 export const QUICK_SERVERS = {
   microsoft: { builtIn: 'microsoft', vendor: 'Microsoft Entra',
-    about: 'The built-in Entra server: find users and groups and list members, for the Access Manager (and the Help Desk Lead to look). Group changes only happen after senior IT approves each one. In Entra > App registrations, make an app with a client secret and the Graph application permissions User.Read.All, GroupMember.ReadWrite.All and Group.Create, with admin consent. Keys: tenant ID, client ID and secret.' },
+    about: 'The built-in Entra server: find users and groups and list members, for the Access Manager (and the Helpdesk Lead to look). Group changes only happen after senior IT approves each one. In Entra > App registrations, make an app with a client secret and the Graph application permissions User.Read.All, GroupMember.ReadWrite.All and Group.Create, with admin consent. Keys: tenant ID, client ID and secret.' },
   intune: { builtInKeys: 'intune', vendor: 'Microsoft Intune',
     about: 'The Endpoint Engineer\'s built-in Intune connection, read-only (devices, configuration profiles, compliance, certificates). Only Intune goes live; the rest of Microsoft 365 stays as it is. Give an Entra app the Graph application permissions DeviceManagementManagedDevices.Read.All, DeviceManagementConfiguration.Read.All, DeviceManagementServiceConfig.Read.All and ServiceMessage.Read.All, with admin consent. Keys: tenant ID, client ID and secret (the same app can serve Azure too).' },
   jamf: { builtInKeys: 'jamf', vendor: 'Jamf Pro',
@@ -114,29 +118,29 @@ export const QUICK_SERVERS = {
     about: 'Addigy\'s own hosted MCP server for the Endpoint Engineer: Macs, iPhones, policies and benchmarks. In Addigy > Account > Integrations, make an API key with view permissions only (e.g. View Devices). Key: that API key.',
     url: 'https://mcp.addigy.com/mcp', roles: ['endpoint'], headers: { 'x-api-key': '${ADDIGY_API_KEY:-}' }, keys: [{ key: 'ADDIGY_API_KEY' }] },
   'atlassian-assets': { name: 'atlassian-assets', vendor: 'Atlassian Assets (JSM)', docs: 'https://support.atlassian.com/atlassian-rovo-mcp-server/docs/supported-tools/',
-    about: 'Atlassian\'s official Rovo MCP server, given only its 13 read-only Assets tools (objects, schemas, object types, AQL search), for IT Assets and People & Onboarding. Nothing to paste: sign in once with an Atlassian account that can see Assets (start claude and run /mcp).',
+    about: 'Atlassian\'s official Rovo MCP server, given only its 13 read-only Assets tools (objects, schemas, object types, AQL search), for IT Assets and People & Onboarding. Nothing to paste: sign in once with an Atlassian account that can see Assets (press Sign in under Settings > API keys & MCP servers).',
     url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['assets', 'people'], allow: ['getAssetsObject', 'getAssetsObjectsById', 'getAssetsObjectSchema', 'getAssetsObjectType', 'getAssetsServiceObjectsById', 'listAssetsObjectSchemas', 'listAssetsObjectTypeAttributes', 'queryAssetsObjects', 'queryAssetsObjectSchemaAttributes', 'queryAssetsObjectsUsingAql', 'queryAssetsObjectTypes', 'queryAssetsReferenceTypes', 'searchAssetsObjects'] },
   confluence: { name: 'confluence', vendor: 'Confluence', docs: 'https://developer.atlassian.com/cloud/rovo-mcp/guides/getting-started/',
-    about: 'Atlassian\'s official Rovo MCP server for Confluence, so the Help Desk can read your IT docs and runbooks. Nothing to paste: sign in once with an Atlassian account (start claude and run /mcp). It also has write tools: choose read-only tools (get and search) under Tools.',
+    about: 'Atlassian\'s official Rovo MCP server for Confluence, so the Helpdesk can read your IT docs and runbooks. Nothing to paste: sign in once with an Atlassian account (press Sign in under Settings > API keys & MCP servers). It also has write tools: choose read-only tools (get and search) under Tools.',
     url: 'https://mcp.atlassian.com/v2/mcp', oauth: true, roles: ['helpdesk'] },
   notion: { name: 'notion', vendor: 'Notion', docs: 'https://developers.notion.com/guides/mcp/get-started-with-mcp',
-    about: 'Notion\'s own hosted MCP server, so the Help Desk can read your IT docs and runbooks in Notion. Nothing to paste: sign in once with a Notion account (start claude and run /mcp). It also has write tools: choose read-only tools (search and fetch) under Tools.',
+    about: 'Notion\'s own hosted MCP server, so the Helpdesk can read your IT docs and runbooks in Notion. Nothing to paste: sign in once with a Notion account (press Sign in under Settings > API keys & MCP servers). It also has write tools: choose read-only tools (search and fetch) under Tools.',
     url: 'https://mcp.notion.com/mcp', oauth: true, roles: ['helpdesk'] },
   github: { name: 'github', vendor: 'GitHub', docs: 'https://github.com/github/github-mcp-server',
     about: 'GitHub\'s official hosted MCP server, read-only, for the Endpoint Engineer and Security: your IT scripts, config repos, issues, pull requests and security alerts. In GitHub > Settings > Developer settings, make a fine-grained personal access token with read-only access to the repos IT uses. Key: that token.',
     url: 'https://api.githubcopilot.com/mcp/readonly', roles: ['endpoint', 'security'], keys: [{ key: 'GITHUB_MCP_TOKEN' }] },
   salesforce: { name: 'salesforce', vendor: 'Salesforce', docs: 'https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/index.html',
-    about: 'Salesforce\'s own hosted MCP server, for the Access Manager and Onboarding to look up users, profiles, permission sets and licences. In Setup > MCP Servers, activate the server and copy its Server URL. In External Client App Manager, make an app with OAuth on, callback http://localhost:38000/callback, scopes mcp_api, refresh_token and offline_access, PKCE on. Keys: the Server URL and the Consumer Key (add the Consumer Secret too if the app requires one). Then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
+    about: 'Salesforce\'s own hosted MCP server, for the Access Manager and Onboarding to look up users, profiles, permission sets and licences. In Setup > MCP Servers, activate the server and copy its Server URL. In External Client App Manager, make an app with OAuth on, callback http://localhost:38000/callback, scopes mcp_api, refresh_token and offline_access, PKCE on. Keys: the Server URL and the Consumer Key (add the Consumer Secret too if the app requires one). Then sign in once: press Sign in under Settings > API keys & MCP servers. Choose read-only tools under Tools.',
     url: '${SALESFORCE_MCP_URL}', oauth: true, roles: ['identity', 'people'], oauthClient: { id: 'SALESFORCE_MCP_CLIENT_ID', secret: 'SALESFORCE_MCP_CLIENT_SECRET', port: 38000 },
     keys: [{ key: 'SALESFORCE_MCP_URL' }, { key: 'SALESFORCE_MCP_CLIENT_ID' }] },
   netsuite: { name: 'netsuite', vendor: 'NetSuite', docs: 'https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/section_0714082142.html',
-    about: 'NetSuite\'s own MCP server (the AI Connector Service), for the Access Manager and Onboarding to look up employees, roles and records. Install the MCP Standard Tools SuiteApp and give the IT user a role with the NetSuite AI Connector Service permission. Key: the address, https://<accountid>.suitetalk.api.netsuite.com/services/mcp/v1/suiteapp/com.netsuite.mcpstandardtools. Then sign in once: start claude and run /mcp (an admin may need to enable the integration record). Choose read-only tools under Tools.',
+    about: 'NetSuite\'s own MCP server (the AI Connector Service), for the Access Manager and Onboarding to look up employees, roles and records. Install the MCP Standard Tools SuiteApp and give the IT user a role with the NetSuite AI Connector Service permission. Key: the address, https://<accountid>.suitetalk.api.netsuite.com/services/mcp/v1/suiteapp/com.netsuite.mcpstandardtools. Then sign in once: press Sign in under Settings > API keys & MCP servers (an admin may need to enable the integration record). Choose read-only tools under Tools.',
     url: '${NETSUITE_MCP_URL}', oauth: true, roles: ['identity', 'people'], keys: [{ key: 'NETSUITE_MCP_URL' }] },
   splunk: { name: 'splunk', vendor: 'Splunk', docs: 'https://help.splunk.com/en/splunk-enterprise/mcp-server-for-splunk-platform',
     about: 'Splunk\'s own MCP Server app (Splunkbase 7931, Splunk Cloud and Enterprise) for Security and Network: search logs, alerts and saved searches. Install the app, turn off any tools you don\'t want under its Settings > Tools, and make an encrypted token for a read-only role under Settings > Encrypted Tokens. Keys: the token and the MCP address the app shows.',
     url: '${SPLUNK_MCP_URL}', roles: ['security', 'network'], keys: [{ key: 'SPLUNK_MCP_TOKEN' }, { key: 'SPLUNK_MCP_URL' }] },
   datadog: { name: 'datadog', vendor: 'Datadog', docs: 'https://docs.datadoghq.com/mcp_server/setup/?tab=claude',
-    about: 'Datadog\'s own hosted MCP server for Security and Network: logs, metrics, monitors and incidents. Key: the address for your site, e.g. https://mcp.datadoghq.com/v1/mcp (US1) or https://mcp.datadoghq.eu/v1/mcp (EU1). Then sign in once with a user that has mcp_read but not mcp_write: start claude and run /mcp.',
+    about: 'Datadog\'s own hosted MCP server for Security and Network: logs, metrics, monitors and incidents. Key: the address for your site, e.g. https://mcp.datadoghq.com/v1/mcp (US1) or https://mcp.datadoghq.eu/v1/mcp (EU1). Then sign in once with a user that has mcp_read but not mcp_write: press Sign in under Settings > API keys & MCP servers.',
     url: '${DATADOG_MCP_URL}', oauth: true, roles: ['security', 'network'], keys: [{ key: 'DATADOG_MCP_URL' }] },
   unifi: { builtInKeys: 'unifi', vendor: 'UniFi',
     about: 'The Network Engineer\'s built-in UniFi connection, read-only (sites, devices, clients, Wi-Fi). Make an API key at unifi.ui.com > Settings > API (Site Manager). For a local console, also set UNIFI_CONSOLE_URL and UNIFI_LOCAL_API_KEY. Key: the API key.' },
@@ -147,7 +151,7 @@ export const QUICK_SERVERS = {
   firstbase: { builtInKeys: 'firstbase', vendor: 'Firstbase',
     about: 'The built-in Firstbase connection for People & Onboarding: register new starters and leavers and track their equipment orders. Agents never place, change or cancel orders. Key: an API key from Firstbase > Settings > API. Until it is set, Firstbase stays simulated.' },
   'microsoft-defender': { vendor: 'Microsoft Defender (via Sentinel)', docs: 'https://learn.microsoft.com/azure/sentinel/datalake/sentinel-mcp-tools-overview',
-    about: 'Microsoft\'s hosted Sentinel MCP servers: triage (Defender XDR and Defender for Endpoint alerts and incidents) and data exploration, for the Security role. Needs Defender XDR or Defender for Endpoint with Microsoft Sentinel in the Defender portal (most tools need the Sentinel data lake), and the Security Reader role. Sign in once with Entra: start claude and run /mcp. Choose read-only tools under Tools.',
+    about: 'Microsoft\'s hosted Sentinel MCP servers: triage (Defender XDR and Defender for Endpoint alerts and incidents) and data exploration, for the Security role. Needs Defender XDR or Defender for Endpoint with Microsoft Sentinel in the Defender portal (most tools need the Sentinel data lake), and the Security Reader role. Sign in once with Entra: press Sign in under Settings > API keys & MCP servers. Choose read-only tools under Tools.',
     servers: [['defender-triage', 'Microsoft Defender triage (Sentinel)', 'https://sentinel.microsoft.com/mcp/triage'], ['sentinel-data', 'Microsoft Sentinel data exploration', 'https://sentinel.microsoft.com/mcp/data-exploration']], roles: ['security'] },
   'jamf-protect': { name: 'jamf-protect', vendor: 'Jamf Protect', docs: 'https://github.com/Jamf-Concepts/mcp-hub',
     about: 'Jamf\'s open-source MCP Hub (Jamf Concepts, beta), with only its Jamf Protect tools switched on: alerts, enrolled computers and analytics, for the Security role. Its Jamf Pro tools (which can lock or wipe devices) are left off. In Jamf Protect > Administrative > API Clients, make a client with read-only access. Keys: your Protect URL (yourorg.protect.jamfcloud.com), client ID and password. Needs uv (uvx).',
@@ -155,15 +159,15 @@ export const QUICK_SERVERS = {
     command: 'uvx --from git+https://github.com/Jamf-Concepts/mcp-hub@eb041c64517739f01db31d00acee2f92b71da30e jamf-mcp --products protect', roles: ['security'],
     keys: [{ key: 'JAMF_PROTECT_URL' }, { key: 'JAMF_PROTECT_CLIENT_ID' }, { key: 'JAMF_PROTECT_PASSWORD' }] },
   'google-apps': { vendor: 'Google Workspace apps (Drive, Calendar, Chat, People)', docs: 'https://developers.google.com/workspace/guides/configure-mcp-servers',
-    about: 'Google\'s own hosted MCP servers for Drive, Calendar, Chat and People (directory lookups), for the Help Desk role. In Google Cloud make an OAuth client (Web application, "Use this client for an AI-powered agent" ticked, redirect URI http://localhost:8765/callback) with the read-only scopes. Keys: its client ID and secret. Then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
+    about: 'Google\'s own hosted MCP servers for Drive, Calendar, Chat and People (directory lookups), for the Helpdesk role. In Google Cloud make an OAuth client (Web application, "Use this client for an AI-powered agent" ticked, redirect URI http://localhost:8765/callback) with the read-only scopes. Keys: its client ID and secret. Then sign in once: press Sign in under Settings > API keys & MCP servers. Choose read-only tools under Tools.',
     servers: [['google-drive', 'Google Drive', 'https://drivemcp.googleapis.com/mcp/v1'], ['google-calendar', 'Google Calendar', 'https://calendarmcp.googleapis.com/mcp/v1'],
       ['google-chat', 'Google Chat', 'https://chatmcp.googleapis.com/mcp/v1'], ['google-people', 'Google People (directory)', 'https://people.googleapis.com/mcp/v1']], roles: ['helpdesk'], keys: [{ key: 'GOOGLE_MCP_CLIENT_ID' }, { key: 'GOOGLE_MCP_CLIENT_SECRET' }], oauthClient: { id: 'GOOGLE_MCP_CLIENT_ID', secret: 'GOOGLE_MCP_CLIENT_SECRET', port: 8765 } },
   'microsoft-365': { name: 'microsoft-365', vendor: 'Microsoft 365 apps (Outlook, OneDrive, SharePoint, Teams)', docs: 'https://github.com/Softeria/ms-365-mcp-server',
-    about: 'Read-only Microsoft 365 work apps for the Help Desk role: mail, calendars, OneDrive and SharePoint files, Teams. Use it with Microsoft or with Okta as the identity provider (set Identity provider to okta-microsoft for Okta + Microsoft 365). Make an Entra app registration with the delegated Graph read permissions (Mail.Read, Calendars.Read, Files.Read.All, Sites.Read.All, ChannelMessage.Read.All) and admin consent. Keys: tenant ID, client ID and secret. Then sign in once on the IT machine: npx -y @softeria/ms-365-mcp-server@0.196.0 --org-mode --login. Needs Node (npx).',
+    about: 'Read-only Microsoft 365 work apps for the Helpdesk role: mail, calendars, OneDrive and SharePoint files, Teams. Use it with Microsoft or with Okta as the identity provider (set Identity provider to okta-microsoft for Okta + Microsoft 365). Make an Entra app registration with the delegated Graph read permissions (Mail.Read, Calendars.Read, Files.Read.All, Sites.Read.All, ChannelMessage.Read.All) and admin consent. Keys: tenant ID, client ID and secret. Then sign in once on the IT machine: npx -y @softeria/ms-365-mcp-server@0.196.0 --org-mode --login. Needs Node (npx).',
     command: 'npx -y @softeria/ms-365-mcp-server@0.196.0 --org-mode --read-only', roles: ['helpdesk'],
     keys: [{ key: 'MS365_MCP_TENANT_ID' }, { key: 'MS365_MCP_CLIENT_ID' }, { key: 'MS365_MCP_CLIENT_SECRET' }] },
   'google-cloud': { vendor: 'Google Cloud', docs: 'https://docs.cloud.google.com/mcp/supported-products',
-    about: 'Google\'s managed MCP servers for Cloud Logging, Monitoring, Resource Manager, Compute Engine and Security Command Center, for the Network and Security roles (the Google version of Azure). Keys: a Google OAuth client ID and secret (redirect URI http://localhost:8765/callback; the same client as Google Workspace apps is fine). Then sign in once with a Google account that has Viewer roles: start claude and run /mcp. Choose read-only tools under Tools.',
+    about: 'Google\'s managed MCP servers for Cloud Logging, Monitoring, Resource Manager, Compute Engine and Security Command Center, for the Network and Security roles (the Google version of Azure). Keys: a Google OAuth client ID and secret (redirect URI http://localhost:8765/callback; the same client as Google Workspace apps is fine). Then sign in once with a Google account that has Viewer roles: press Sign in under Settings > API keys & MCP servers. Choose read-only tools under Tools.',
     servers: [['gcp-logging', 'Google Cloud Logging', 'https://logging.googleapis.com/mcp'], ['gcp-monitoring', 'Google Cloud Monitoring', 'https://monitoring.googleapis.com/mcp'],
       ['gcp-resource-manager', 'Google Cloud Resource Manager', 'https://cloudresourcemanager.googleapis.com/mcp'], ['gcp-compute', 'Google Compute Engine', 'https://compute.googleapis.com/mcp'],
       ['gcp-security-center', 'Google Security Command Center', 'https://securitycenter.googleapis.com/mcp/investigate']], roles: ['network', 'security'], keys: [{ key: 'GOOGLE_MCP_CLIENT_ID' }, { key: 'GOOGLE_MCP_CLIENT_SECRET' }], oauthClient: { id: 'GOOGLE_MCP_CLIENT_ID', secret: 'GOOGLE_MCP_CLIENT_SECRET', port: 8765 } },
@@ -171,22 +175,46 @@ export const QUICK_SERVERS = {
     about: 'Oomnitza\'s own MCP server for asset data and searches, for IT Assets and People & Onboarding. It is in Oomnitza\'s early access programme: ask your Customer Success Manager to join, and they give you the server address and an access token. Keys: the token and the address. Choose read-only tools under Tools.',
     url: '${OOMNITZA_MCP_URL}', roles: ['assets', 'people'], keys: [{ key: 'OOMNITZA_MCP_TOKEN' }, { key: 'OOMNITZA_MCP_URL' }] },
   freshdesk: { name: 'freshdesk', vendor: 'Freshdesk', docs: 'https://github.com/effytech/freshdesk_mcp',
-    about: 'A community Freshdesk MCP server (effytech, not made by Freshworks), for the Help Desk role. Keys: your Freshdesk API key (Profile settings) and domain (yourcompany.freshdesk.com). Needs uv (uvx).',
+    about: 'A community Freshdesk MCP server (effytech, not made by Freshworks), for the Helpdesk role. Keys: your Freshdesk API key (Profile settings) and domain (yourcompany.freshdesk.com). Needs uv (uvx).',
     command: 'uvx freshdesk-mcp', roles: ['helpdesk'], keys: [{ key: 'FRESHDESK_API_KEY' }, { key: 'FRESHDESK_DOMAIN' }] },
   hibob: { vendor: 'HiBob (Bob)', docs: 'https://apidocs.hibob.com/docs/hibob-mcp-connector',
-    about: 'HiBob\'s own hosted Bob MCP server, for People & Onboarding (People Tech checks HR against the identity provider). A Bob admin turns on Bob MCP, and the person signing in needs the Bob MCP permission. Sign in once with your Bob account: start claude and run /mcp. Bob has write tools: choose read-only tools under Tools.',
+    about: 'HiBob\'s own hosted Bob MCP server, for People & Onboarding (People Tech checks HR against the identity provider). A Bob admin turns on Bob MCP, and the person signing in needs the Bob MCP permission. Sign in once with your Bob account: press Sign in under Settings > API keys & MCP servers. Bob has write tools: choose read-only tools under Tools.',
     servers: [['hibob', 'HiBob (Bob)', 'https://mcp.hibob.com/mcp/public']], roles: ['people'] },
   bamboohr: { name: 'bamboohr', vendor: 'BambooHR', docs: 'https://documentation.bamboohr.com/docs/mcp-server',
-    about: 'BambooHR\'s own hosted MCP server (beta), for People & Onboarding. A BambooHR admin turns on the AI Connectors app (Settings > Apps). Make an app in the BambooHR developer portal with the mcp scope and the scopes you need. Key: the address, https://yourcompany.bamboohr.com/api/mcp. Then sign in once: start claude and run /mcp. It has write and delete tools: choose read-only tools under Tools.',
+    about: 'BambooHR\'s own hosted MCP server (beta), for People & Onboarding. A BambooHR admin turns on the AI Connectors app (Settings > Apps). Make an app in the BambooHR developer portal with the mcp scope and the scopes you need. Key: the address, https://yourcompany.bamboohr.com/api/mcp. Then sign in once: press Sign in under Settings > API keys & MCP servers. It has write and delete tools: choose read-only tools under Tools.',
     url: '${BAMBOOHR_MCP_URL}', oauth: true, roles: ['people'], keys: [{ key: 'BAMBOOHR_MCP_URL' }] },
   workday: { name: 'workday', vendor: 'Workday', docs: 'https://doc.workday.com/admin-guide/en-us/workday-ai/agents/external-agents/connect-an-external-agent-with-workday-mcp.html',
-    about: 'Workday\'s own MCP server (Agent Gateway), for People & Onboarding. Needs Workday Extend Professional: set up the agent System of Record, register this team as an external agent and give its skills read-only security policies. Key: the address, https://<region>.agent.workday.com/<tenant>/mcp (for example us.agent.workday.com). Then sign in once: start claude and run /mcp. Choose read-only tools under Tools.',
+    about: 'Workday\'s own MCP server (Agent Gateway), for People & Onboarding. Needs Workday Extend Professional: set up the agent System of Record, register this team as an external agent and give its skills read-only security policies. Key: the address, https://<region>.agent.workday.com/<tenant>/mcp (for example us.agent.workday.com). Then sign in once: press Sign in under Settings > API keys & MCP servers. Choose read-only tools under Tools.',
     url: '${WORKDAY_MCP_URL}', oauth: true, roles: ['people'], keys: [{ key: 'WORKDAY_MCP_URL' }] },
 };
 const QUICK_BUILT_IN = QUICK_BUILT_IN_OF();
 
 export function createSettings({ root, sd = null, now = () => new Date(), install = null, auth = null } = {}) {
   const p = (...x) => path.join(root, ...x);
+  // is Claude Code signed in to a Claude account on this computer? (claude auth status; checked at most once a minute)
+  let loginSeen = { at: 0, ok: false };
+  const claudeLogin = () => {
+    if (Date.now() - loginSeen.at < 60e3) return loginSeen.ok;
+    const r = spawnSync(process.env.CLAUDE_BIN || 'claude', ['auth', 'status'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 10000 });
+    let ok = false; try { ok = !!JSON.parse(r.stdout || '{}').loggedIn; } catch {}
+    loginSeen = { at: Date.now(), ok };
+    return ok;
+  };
+  // "Sign in with Claude": runs claude auth login on this computer, which opens the browser at Claude's sign-in page
+  // (your company's single sign-on with sso). The office only watches it: the login is stored by Claude Code itself.
+  let signIn = { running: false, url: '', error: '', started: 0, child: null };
+  const mcpIn = createMcpSignin({ root });
+  // added servers that sign in through the browser (OAuth): their sign-in is kept by Claude Code
+  const oauthServers = () => Object.fromEntries(Object.entries(readJson(files.extras).servers || {})
+    .filter(([, s]) => s.enabled !== false && s.url && /oauth/i.test(s.auth || ''))
+    .map(([n, s]) => [n, { type: 'http', url: s.url, ...(s.headers && Object.keys(s.headers).length ? { headers: s.headers } : {}) }]));
+  const authStatus = () => {
+    const r = spawnSync(process.env.CLAUDE_BIN || 'claude', ['auth', 'status'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 10000 });
+    if (r.error) return { installed: false, loggedIn: false };
+    let j = {}; try { j = JSON.parse(r.stdout || '{}'); } catch {}
+    loginSeen = { at: Date.now(), ok: !!j.loggedIn };
+    return { installed: true, loggedIn: !!j.loggedIn, account: j.email || j.emailAddress || j.account?.email || '', org: j.orgName || j.organizationName || j.account?.organization || '', method: j.authMethod || '' };
+  };
   const files = {
     env: p('.env'),
     envExample: p('.env.example'),
@@ -205,6 +233,11 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
   const readJson = (f) => JSON.parse(read(f, '{}'));
   const env = () => readEnv(read(files.env));
   const stamp = () => now().toISOString().replace(/[:.]/g, '-');
+  // Claude Code only applies this project's own settings (approved MCP servers such as Confluence, the agents'
+  // tool permissions) in a folder it trusts. That trust lives in Claude Code's own file (~/.claude.json), per folder.
+  const claudeFile = () => path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json');
+  const projectKey = () => { try { return fs.realpathSync(root); } catch { return path.resolve(root); } };
+  const claudeTrusted = () => { try { return !!JSON.parse(fs.readFileSync(claudeFile(), 'utf8')).projects?.[projectKey()]?.hasTrustDialogAccepted; } catch { return false; } };
 
   function backup(file) {
     if (!fs.existsSync(file)) return;
@@ -344,7 +377,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const rules = RULES.map((r) => ({ ...r, value: e[r.key] ?? '', help: helpFor(r.key) }));
       let aiProblem = '';
       try { providerConfig(e); } catch (err) { aiProblem = err.message; }
-      const ai = { provider: e.VIT_AI_PROVIDER || 'claude', model: e.VIT_AI_MODEL || '', modelFast: e.VIT_AI_MODEL_FAST || '', baseUrl: e.VIT_AI_BASE_URL || '', keySet: !!e.VIT_AI_API_KEY, claudeSignedIn: !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1'), claudeMode: !e.CLAUDE_CODE_OAUTH_TOKEN && e.ANTHROPIC_API_KEY ? 'api' : 'token', claudeTokenSet: !!e.CLAUDE_CODE_OAUTH_TOKEN, claudeApiKeySet: !!e.ANTHROPIC_API_KEY, providers: ['claude', ...Object.keys(PROVIDERS)], names: { claude: 'Claude (Claude Code)', ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, x]) => [id, x.name])) }, problem: aiProblem };
+      const ai = { provider: e.VIT_AI_PROVIDER || 'claude', model: e.VIT_AI_MODEL || '', modelFast: e.VIT_AI_MODEL_FAST || '', baseUrl: e.VIT_AI_BASE_URL || '', keySet: !!e.VIT_AI_API_KEY, claudeSignedIn: !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1') || claudeLogin(), claudeMode: e.CLAUDE_CODE_OAUTH_TOKEN ? 'token' : e.ANTHROPIC_API_KEY ? 'api' : 'login', claudeTokenSet: !!e.CLAUDE_CODE_OAUTH_TOKEN, claudeApiKeySet: !!e.ANTHROPIC_API_KEY, providers: ['claude', ...Object.keys(PROVIDERS)], names: { claude: 'Claude (Claude Code)', ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, x]) => [id, x.name])) }, problem: aiProblem };
       const info = keyInfo();
       const keys = keyNames(true).map((key) => ({ key, set: !!e[key], help: helpFor(key), ...info(key) }));
       const roles = loadConnections(root).roles.filter((r) => r.id !== 'dispatcher').map((r) => ({ id: r.id, name: r.name, agents: r.agents }));
@@ -354,7 +387,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const fromLevels = levelGrants(extras);
       const lines = Object.fromEntries(agents.map((a) => [a.name, [a.tools, ...(fromLevels[a.name] || [])].filter(Boolean).join(', ')]));
       const BUILT_IN_NAMES = { ms365: 'Microsoft 365', servicedesk: 'Service desk (built in)', integrations: 'HR, Firstbase and identity (built in)', network: 'Network checks (built in)', security: 'Security checks (built in)' };
-      const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable, { lines }).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: BUILT_IN_NAMES[x.name] || extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled }));
+      const appServers = toolApps.overview(root, ta, agents.map((a) => a.name), splittable, { lines }).map((x) => ({ ...x, builtIn: builtIn.includes(x.name), vendor: BUILT_IN_NAMES[x.name] || extras[x.name]?.vendor || x.name, enabled: builtIn.includes(x.name) || !!extras[x.name]?.enabled })).filter((x) => x.name !== 'ms365' || !/^(off|false|no)$/i.test(String(e.VIT_MS365_SERVER || '').trim())); // Microsoft 365 left out (VIT_MS365_SERVER=off): don't list it
       const toolAppsView = { groups: Object.entries(ta.groups).map(([id, g]) => ({ id, name: g.name || id, agents: g.agents || [] })), servers: appServers };
       // a quick add stays on the list until it is added AND its keys are filled in (added but left empty = "finish setup")
       const added = (id, q) => (q.builtIn ? !!extras[q.builtIn]?.enabled : q.builtInKeys ? Object.entries(BUILT_IN_KEYS[q.builtInKeys].on).every(([k, v]) => e[k] === v) : q.servers ? !!extras[q.servers[0][0]] : !!extras[id]);
@@ -363,7 +396,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const needs = (q) => (q.builtIn ? envKeys(extras[q.builtIn]) : q.builtInKeys ? BUILT_IN_KEYS[q.builtInKeys].keys : (q.keys || []).map((k) => k.key)).filter((k) => !e[k]);
       const quick = Object.entries(QUICK_SERVERS).filter(([id, q]) => !added(id, q) || needs(q).length)
         .map(([id, q]) => ({ id, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', group: QUICK_GROUPS[id] || 'Other', pending: added(id, q), needs: added(id, q) ? needs(q) : [] }));
-      return { quick, toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
+      return { claudeTrusted: claudeTrusted(), quick, toolApps: toolAppsView, agents, servers, rules, ai, keys, roles, deviceEnrolSet: (e.VIT_DEVICE_ENROL_TOKEN || '').length >= 16, devicePublicUrl: e.VIT_PUBLIC_URL || '', deviceMacApp: fs.existsSync(p('device-helper/dist/IT-Support-Helper.zip')),
         devices: Object.values(readJson(p('data/devices.json')).devices || {}).map((d) => ({ name: d.name, user: d.user, platform: d.platform, last_seen: d.last_seen, version: d.helper_version })), teamRules: read(files.rules), levels: ['none', ...LEVELS], models: MODELS, efforts: EFFORTS, sso: this.ssoView(), chat: this.chatView() };
     },
 
@@ -471,7 +504,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (q.servers) { // a family of hosted servers that sign in through the browser (OAuth), added together
         let last;
         for (const [name, vendor, url] of q.servers) last = this.addServer({ name, vendor, url, oauth: true, keys: q.keys, oauthClient: q.oauthClient, docs: q.docs, roles: q.roles.filter((r) => roles.includes(r)) }, by);
-        return { ...last, detail: `added ${q.vendor}`, note: 'Sign in once: start claude and run /mcp. Then choose their tools under Tools.' };
+        return { ...last, detail: `added ${q.vendor}`, note: 'Then sign in once: press Sign in next to each under Settings > API keys & MCP servers, and choose their tools under Tools.' };
       }
       return this.addServer({ ...q, roles: q.roles.filter((r) => roles.includes(r)) }, by, q.env); // fixed settings come only from here, never from the page
     },
@@ -499,7 +532,15 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (!s) throw new Error(`No MCP server called ${name}`);
       let found;
       try { found = await listTools(s, env(), { cwd: root }); }
-      catch (e) { throw new Error(`${name} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key${s.auth && /oauth|sso/i.test(s.auth) ? '; it also needs a browser sign-in first' : ''}.`); }
+      catch (e) {
+        // a browser sign-in server: the office has no token of its own, so ask Claude Code, which holds the sign-in
+        if (oauthServers()[name]) {
+          const pr = await mcpIn.probe(oauthServers());
+          if (pr.error) throw new Error(`Couldn't ask Claude Code for ${name}'s tools: ${pr.error}`);
+          if (pr.servers[name] !== 'connected' || !pr.tools[name]?.length) throw new Error(`${name} isn't signed in yet. Go to API keys & MCP servers and press Sign in next to it, then come back here.`);
+          found = pr.tools[name].map((t) => ({ name: t, description: '' }));
+        } else throw new Error(`${name} didn't answer (${String(e.message).slice(0, 160)}). Check its command or address and its key${s.auth && /oauth|sso/i.test(s.auth) ? '; it also needs a browser sign-in first' : ''}.`);
+      }
       try { toolApps.saveCatalog(root, name, found, s.url || [s.command, ...(s.args || [])].join(' ')); } catch { /* sizes are a nice-to-have */ }
       const now = s.access ? (s.tools || {}) : { viewer: s.allow || [] };
       const chosen = LEVELS.some((l) => now[l] === '*' || (now[l] || []).length);
@@ -606,6 +647,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (baseUrl && !/^https?:\/\/[^\s]+$/.test(baseUrl)) throw new Error('The base URL must start with http:// or https://');
       const e = env(), saved = e.VIT_AI_PROVIDER || 'claude', typed = String(apiKey).trim();
       // Claude signs in Claude Code: a subscription token (claude setup-token) or an Anthropic API key, one or the other
+      if (provider === 'claude' && claudeMode === 'login') return { ...e, VIT_AI_PROVIDER: 'claude', CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '', claudeMode };
       if (provider === 'claude') return { ...e, VIT_AI_PROVIDER: 'claude', ...(typed ? (claudeMode === 'api' ? { ANTHROPIC_API_KEY: typed, CLAUDE_CODE_OAUTH_TOKEN: '' } : { CLAUDE_CODE_OAUTH_TOKEN: typed, ANTHROPIC_API_KEY: '' }) : {}), claudeMode };
       const key = typed || (saved === provider || saved === 'claude' ? e.VIT_AI_API_KEY || '' : '');
       return { ...e, VIT_AI_PROVIDER: provider, VIT_AI_MODEL: String(model).trim(), VIT_AI_MODEL_FAST: String(modelFast).trim(), VIT_AI_BASE_URL: String(baseUrl).trim(), VIT_AI_API_KEY: key };
@@ -615,12 +657,98 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       return { models: await listModels(this.aiEnv(form)) };
     },
 
+    // Starts Claude's own sign-in on this computer. sso: sign in through the company's identity provider; email: fills
+    // in the address on the sign-in page. Gives back the sign-in link too, in case the browser doesn't open by itself.
+    claudeSignIn({ sso = false, email = '' } = {}, by = 'settings') {
+      email = String(email || '').trim();
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('That email address doesn\'t look right.');
+      if (signIn.running && Date.now() - signIn.started < 5 * 60e3) return this.claudeSignInStatus();
+      const args = ['auth', 'login', '--claudeai', ...(sso ? ['--sso'] : []), ...(email ? ['--email', email] : [])];
+      signIn = { running: true, url: '', error: '', started: Date.now(), child: null };
+      let c;
+      try { c = spawn(process.env.CLAUDE_BIN || 'claude', args, { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, stdio: ['pipe', 'pipe', 'pipe'], timeout: 10 * 60e3 }); }
+      catch (err) { signIn.running = false; throw new Error(`Couldn't start Claude Code: ${err.message}`); }
+      signIn.child = c;
+      let out = '';
+      const seen = (d) => { out = (out + d).slice(-4000); const m = out.match(/https:\/\/[^\s"'<>]*(claude\.ai|anthropic\.com)[^\s"'<>]*/); if (m) signIn.url = m[0]; };
+      c.stdout.on('data', seen); c.stderr.on('data', seen);
+      c.on('error', (err) => { signIn.running = false; signIn.error = /ENOENT/.test(err.message) ? 'Claude Code isn\'t installed on this computer. Install it (npm install -g @anthropic-ai/claude-code), or use a token instead.' : err.message; });
+      c.on('close', (status) => {
+        signIn.running = false; signIn.child = null; loginSeen.at = 0;
+        if (status && !signIn.error) signIn.error = out.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(-2).join(' ').slice(0, 200) || 'The sign-in was closed before it finished.';
+      });
+      try { fs.mkdirSync(path.dirname(files.audit), { recursive: true }); fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'ai', detail: `Claude sign-in started on this computer${sso ? ' (single sign-on)' : ''}` }) + '\n'); } catch {}
+      return { ...this.claudeSignInStatus(), started: true };
+    },
+    // On a server or in Docker the sign-in page can't send the browser back to this computer, so it shows a code
+    // instead: the person pastes it here and it goes to the waiting sign-in (never saved or logged).
+    claudeSignInCode(code, by = 'settings') {
+      code = String(code || '').trim();
+      if (!code || code.length > 2000 || /\s/.test(code)) throw new Error('Paste the code exactly as the sign-in page shows it.');
+      if (!signIn.child || !signIn.running) throw new Error('No sign-in is waiting for a code. Press Sign in with Claude first.');
+      signIn.child.stdin.write(code + '\n');
+      signIn.codeSent = true;
+      try { fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'ai', detail: 'Claude sign-in code entered' }) + '\n'); } catch {}
+      return this.claudeSignInStatus();
+    },
+    // Signs this computer out of its Claude account (claude auth logout). A saved token or API key is not touched.
+    claudeSignOut(by = 'settings') {
+      if (signIn.child) { try { signIn.child.kill(); } catch {} }
+      signIn = { running: false, url: '', error: '', started: 0, child: null };
+      const r = spawnSync(process.env.CLAUDE_BIN || 'claude', ['auth', 'logout'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 20000 });
+      if (r.error) throw new Error(/ENOENT/.test(r.error.message) ? 'Claude Code isn\'t installed on this computer.' : r.error.message);
+      loginSeen.at = 0;
+      try { fs.mkdirSync(path.dirname(files.audit), { recursive: true }); fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'ai', detail: 'Claude account signed out on this computer' }) + '\n'); } catch {}
+      const s = this.claudeSignInStatus();
+      if (s.loggedIn) throw new Error('Claude Code is still signed in. Try again, or run claude auth logout in a terminal.');
+      return { ...s, signedOut: true };
+    },
+    // browser sign-in for added OAuth servers (Confluence, Notion, Google...), kept by Claude Code like /mcp does
+    async mcpAuth() {
+      const list = oauthServers();
+      if (!Object.keys(list).length) return { servers: {} };
+      const pr = await mcpIn.probe(list);
+      return pr.error ? { servers: {}, error: pr.error } : { servers: Object.fromEntries(Object.keys(list).map((n) => [n, pr.servers[n] || 'unknown'])) };
+    },
+    mcpSignIn(name, by = 'settings') {
+      if (!oauthServers()[name]) throw new Error(`${name} isn't an added server that signs in through the browser`);
+      try { fs.mkdirSync(path.dirname(files.audit), { recursive: true }); fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'mcp', detail: `browser sign-in started for ${name}` }) + '\n'); } catch {}
+      return mcpIn.start(name);
+    },
+    mcpSignInPaste(name, address) { return mcpIn.paste(name, address); },
+    mcpSignInStatus(name) { return mcpIn.status(name); },
+    // Senior IT confirms it in Settings: Claude Code then trusts this folder, as if someone had answered its
+    // "Do you trust the files in this folder?" question at the terminal. Only this folder, nothing else changes.
+    trustClaudeFolder(by = 'settings') {
+      const f = claudeFile();
+      let j = {};
+      try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (err) { if (err.code !== 'ENOENT') throw new Error(`Couldn't read Claude Code's settings (${f}): ${err.message}`); }
+      j.projects ||= {};
+      j.projects[projectKey()] = { ...(j.projects[projectKey()] || {}), hasTrustDialogAccepted: true };
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, JSON.stringify(j, null, 2));
+      record(by, 'ai', `Claude Code now trusts this folder (${projectKey()})`);
+      return { ok: true, claudeTrusted: claudeTrusted(), detail: 'Claude Code now trusts this folder: the MCP servers you added and the agents\' tool permissions apply.' };
+    },
+    claudeSignInStatus() {
+      const s = authStatus();
+      if (s.loggedIn && signIn.child) { try { signIn.child.kill(); } catch {} }
+      return { running: signIn.running && !s.loggedIn, url: signIn.url, codeSent: !!signIn.codeSent, error: s.loggedIn ? '' : signIn.error, ...s };
+    },
+
     // Checks the key and model(s) without saving anything. Claude runs through Claude Code: its API key is checked
     // with Anthropic; a subscription token can only be checked by Claude Code on the next job.
     async testAi(form) {
       const e = this.aiEnv(form);
       try {
         if (e.VIT_AI_PROVIDER !== 'claude') return { ok: true, detail: await testConnection(e) };
+        if (e.claudeMode === 'login') {
+          const r2 = spawnSync(process.env.CLAUDE_BIN || 'claude', ['-p', 'Reply with the word OK.', '--max-turns', '1'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 90000 });
+          loginSeen.at = 0;
+          if (r2.status === 0) return { ok: true, detail: 'The Claude account signed in on this computer answered. The agents will use it.' };
+          if (/time limit|auth login|expired|not logged in|log in/i.test(`${r2.stdout}${r2.stderr}`)) return { ok: false, detail: 'This computer isn\'t signed in to Claude, or the login expired. Open Terminal, run claude auth login, sign in, then test again.' };
+          return { ok: false, detail: /credit balance|usage limit/i.test(`${r2.stdout}${r2.stderr}`) ? 'That Claude account is over its usage limit right now.' : 'Claude Code didn\'t answer. Check it is installed and signed in here (claude auth login).' };
+        }
         const token = e.CLAUDE_CODE_OAUTH_TOKEN, apiKey = e.ANTHROPIC_API_KEY;
         if (e.claudeMode === 'api' || (!token && apiKey)) {
           if (!apiKey) return { ok: false, detail: 'Paste an Anthropic API key (from console.anthropic.com) first.' };
@@ -638,7 +766,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
           c.on('close', (status) => resolve({ status, stdout: out }));
         });
         if (r.error) return { ok: !!/^sk-ant-oat/.test(token), detail: /^sk-ant-oat/.test(token) ? 'The token looks right. Claude Code isn\'t installed here to try it, so the agents will check it on their first job.' : 'That doesn\'t look like a Claude token (they start sk-ant-oat).' };
-        return r.status === 0 ? { ok: true, detail: 'Claude Code signed in with the token and answered.' } : { ok: false, detail: `Claude Code couldn't sign in: ${(r.stderr || r.stdout || '').trim().slice(0, 200) || 'check the token'}` };
+        return r.status === 0 ? { ok: true, detail: 'Claude Code signed in with the token and answered.' } : { ok: false, detail: `Claude Code couldn't sign in: ${(r.stderr || r.stdout || '').split('\n').filter((l) => !/^Ignoring .*permissions/.test(l)).join(' ').trim().slice(0, 200) || 'check the token'}` };
       } catch (err) { return { ok: false, detail: err.message }; }
     },
 
@@ -648,6 +776,11 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const e = this.aiEnv(form);
       const { provider } = form, apiKey = String(form.apiKey || '').trim();
       if (provider === 'claude') {
+        if (form.claudeMode === 'login') {
+          writeEnv({ VIT_AI_PROVIDER: 'claude', CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' });
+          loginSeen.at = 0;
+          return { ...done(by, 'ai', 'AI engine: claude (the Claude account signed in on this computer)', { installAgents: false, restart: true }), problem: claudeLogin() ? '' : 'This computer isn\'t signed in to Claude: run claude auth login in a terminal.' };
+        }
         writeEnv({ VIT_AI_PROVIDER: 'claude', ...(apiKey ? { CLAUDE_CODE_OAUTH_TOKEN: e.CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY: e.ANTHROPIC_API_KEY } : {}) });
         const signedIn = !!(e.CLAUDE_CODE_OAUTH_TOKEN || e.ANTHROPIC_API_KEY || e.CLAUDE_CODE_USE_BEDROCK === '1');
         return { ...done(by, 'ai', `AI engine: claude${apiKey ? (form.claudeMode === 'api' ? ' (Anthropic API key replaced)' : ' (Claude token replaced)') : ''}`, { installAgents: false, restart: false }), problem: signedIn ? '' : 'Claude isn\'t signed in yet: paste a Claude token or an Anthropic API key.' };
@@ -711,10 +844,12 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       if (!/^[a-z0-9][\w.@-]{0,59}$/.test(u)) throw new Error('A user name is letters, numbers, dots, dashes or an email address');
       if (!SSO_ROLES.includes(role)) throw new Error('Pick a role');
       if (String(password || '').length < 12) throw new Error('Use a password of 12 characters or more');
+      const had = (c.local?.accounts || []).find((a) => a.user === u);
       const accounts = (c.local?.accounts || []).filter((a) => a.user !== u);
-      c.local = { enabled: c.local?.enabled !== false, accounts: [...accounts, { user: u, role, hash: hashPassword(String(password)) }] };
+      // a password change keeps the rest of the account (its 2FA)
+      c.local = { enabled: c.local?.enabled !== false, accounts: [...accounts, { ...(had || {}), user: u, role, hash: hashPassword(String(password)) }] };
       saveSso(c);
-      return done(by, 'sign-in', `Local account ${u} (${role}) saved`, { installAgents: false });
+      return done(by, 'sign-in', had ? `Local account ${u}: password changed` : `Local account ${u} (${role}) saved`, { installAgents: false });
     },
     removeLocalAccount(user, by) {
       const c = auth.config();
@@ -795,6 +930,122 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       // emptied, not deleted: a Docker container keeps the values it was created with, and only an empty line clears one at a restart
       writeEnv({ [key]: '' });
       return done(by, 'key', `removed the key ${key}`, { installAgents: false, restart: true });
+    },
+
+    // ── First-run setup (/setup): what is filled in, a live test for each connection, and "done" (data/setup.json)
+    setupView() {
+      const e = env(), extras = readJson(files.extras).servers || {}, has = (...k) => k.every((x) => !!e[x]);
+      return {
+        done: !!readJson(p('data/setup.json')).done, doneAt: readJson(p('data/setup.json')).at || '',
+        claudeTrusted: claudeTrusted(),
+        steps: readJson(p('data/setup.json')).steps || [],
+        ai: { provider: e.VIT_AI_PROVIDER || 'claude', tokenSet: !!e.CLAUDE_CODE_OAUTH_TOKEN, apiKeySet: !!e.ANTHROPIC_API_KEY, keySet: !!e.VIT_AI_API_KEY },
+        company: { idp: e.VIT_IDENTITY_PROVIDER || 'microsoft', domain: e.VIT_COMPANY_DOMAIN || '', senior: e.SENIOR_IT_EMAIL || '', approver: e.CHANGE_APPROVER || '' },
+        microsoft: { on: !!extras.microsoft?.enabled, keys: has('MS_TENANT_ID', 'MS_CLIENT_ID', 'MS_CLIENT_SECRET'), tenant: e.MS_TENANT_ID || '', client: e.MS_CLIENT_ID || '' },
+        jira: { on: !!extras.jsm?.enabled, keys: has('ATLASSIAN_SITE', 'ATLASSIAN_API_TOKEN'), site: e.ATLASSIAN_SITE || '', email: e.ATLASSIAN_EMAIL || '', copy: e.VIT_JIRA_COPY === 'true' },
+        slack: { keys: has('SLACK_BOT_TOKEN', 'SLACK_APP_TOKEN'), channels: e.ASK_IT_SLACK_CHANNELS || '' },
+        teams: { keys: !!e.TEAMS_REPLY_WEBHOOK },
+        okta: { keys: has('OKTA_ORG_URL', 'OKTA_API_TOKEN'), org: e.OKTA_ORG_URL || '', live: e.OKTA_MODE === 'live' },
+        google: { file: e.GOOGLE_SERVICE_ACCOUNT_FILE || '', admin: e.GOOGLE_ADMIN_EMAIL || '', live: e.GOOGLE_MODE === 'live' },
+        freshdesk: { on: !!extras.freshdesk?.enabled, keys: has('FRESHDESK_API_KEY', 'FRESHDESK_DOMAIN'), domain: e.FRESHDESK_DOMAIN || '' },
+        choices: readJson(p('data/setup.json')).choices || {},
+        // documentation servers the wizard offers as quick adds, the same ones as Settings > API keys & MCP servers
+        docs: ['confluence', 'notion', 'google-apps', 'microsoft-365'].filter((id) => QUICK_SERVERS[id]).map((id) => {
+          const q = QUICK_SERVERS[id], name = q.servers ? q.servers[0][0] : id;
+          return { id, name, family: !!q.servers, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', added: !!extras[name], oauth: !!(q.oauth || q.servers), keys: (q.keys || []).map((k) => ({ key: k.key, set: !!e[k.key] })) };
+        }),
+      };
+    },
+    // answers in plain words; never returns a key
+    async setupTest(what) {
+      const e = env();
+      try {
+        if (what === 'ai') {
+          const r = await this.testAi({ provider: e.VIT_AI_PROVIDER || 'claude', claudeMode: !e.CLAUDE_CODE_OAUTH_TOKEN && e.ANTHROPIC_API_KEY ? 'api' : 'token', model: e.VIT_AI_MODEL, modelFast: e.VIT_AI_MODEL_FAST, baseUrl: e.VIT_AI_BASE_URL });
+          if ((e.VIT_AI_PROVIDER || 'claude') === 'claude' && !e.CLAUDE_CODE_OAUTH_TOKEN && !e.ANTHROPIC_API_KEY) {
+            const r2 = spawnSync(process.env.CLAUDE_BIN || 'claude', ['-p', 'Reply with the word OK.', '--max-turns', '1'], { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, encoding: 'utf8', timeout: 90000 });
+            if (/time limit|auth login|expired/i.test(`${r2.stdout}${r2.stderr}`)) return { ok: false, detail: 'This computer\'s Claude login has expired. Open Terminal, run claude auth login, sign in, then press Test again. Or paste a token instead.' };
+            return r2.status === 0 ? { ok: true, detail: 'No token saved: the agents use the Claude login on this computer, and it answered.' } : { ok: false, detail: 'No Claude token or API key is saved, and this computer isn\'t signed in to Claude either. Paste a token or key above.' };
+          }
+          return r.ok ? r : { ...r, detail: /credit balance|usage limit/i.test(r.detail) ? 'That Claude account is out of credit or over its usage limit. Use another token, or clear it to use this computer\'s Claude login.' : r.detail };
+        }
+        if (what === 'microsoft') {
+          const s = await createEntra({ env: e }).status();
+          if (!s.connected) return { ok: false, detail: `Add ${s.missing_keys.join(', ')} first.` };
+          return s.missing_permissions.length ? { ok: false, detail: `Signed in, but the Entra app is missing ${s.missing_permissions.join(', ')} (application permissions, with admin consent).` } : { ok: true, detail: `Signed in to Microsoft with every permission needed${s.can_delete_groups ? ', and group deletes (after approval)' : ''}.` };
+        }
+        if (what === 'jira') {
+          const j = createJsm({ env: e });
+          try {
+            const s = await j.status();
+            if (!s.connected) return { ok: false, detail: `Add ${s.missing_keys.join(' and ')} first.` };
+            return s.not_available.length ? { ok: false, detail: `Connected to ${s.site}, but the token can't use ${s.not_available.join(', ')}. ${s.note || 'Add the missing scopes to the token.'}` } : { ok: true, detail: `Connected to ${s.site} with every Jira tool the team uses.` };
+          } finally { await j.close().catch(() => {}); }
+        }
+        if (what === 'slack') {
+          if (!e.SLACK_BOT_TOKEN || !e.SLACK_APP_TOKEN) return { ok: false, detail: 'Paste both Slack tokens first.' };
+          const call = (m, t) => fetch(`https://slack.com/api/${m}`, { method: 'POST', headers: { authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(15000) }).then((r) => r.json());
+          const [bot, app] = await Promise.all([call('auth.test', e.SLACK_BOT_TOKEN), call('apps.connections.open', e.SLACK_APP_TOKEN)]);
+          if (!bot.ok) return { ok: false, detail: `Slack refused the bot token (${bot.error}). Copy it again from Install App.` };
+          if (!app.ok) return { ok: false, detail: `Slack refused the app-level token (${app.error}). It needs the connections:write scope, and Socket Mode switched on.` };
+          return { ok: true, detail: `Connected to the ${bot.team} workspace as ${bot.user}.` };
+        }
+        if (what === 'teams') {
+          if (!e.TEAMS_REPLY_WEBHOOK) return { ok: false, detail: 'Paste the reply Workflow address first.' };
+          return /^https:\/\/[^\s]+\.(logic\.azure\.com|powerplatform\.com|powerautomate\.com|microsoft\.com)\//i.test(e.TEAMS_REPLY_WEBHOOK) ? { ok: true, detail: 'The Workflow address is saved. The first answer in Teams confirms it works.' } : { ok: false, detail: 'That doesn\'t look like a Teams Workflow address. Copy it from the trigger "When a Teams webhook request is received".' };
+        }
+        if (what === 'okta') {
+          if (!e.OKTA_ORG_URL || !e.OKTA_API_TOKEN) return { ok: false, detail: 'Add the Okta address and API token first.' };
+          const r = await fetch(`${e.OKTA_ORG_URL.replace(/\/+$/, '')}/api/v1/users?limit=1`, { headers: { authorization: `SSWS ${e.OKTA_API_TOKEN}`, accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+          return r.ok ? { ok: true, detail: 'Okta accepted the token and can read users.' } : { ok: false, detail: r.status === 401 ? 'Okta refused the API token. Make a new one under Security > API > Tokens.' : `Okta answered ${r.status}: check the address (https://yourcompany.okta.com) and the token's admin role.` };
+        }
+        if (what === 'google') {
+          if (!e.GOOGLE_SERVICE_ACCOUNT_FILE || !e.GOOGLE_ADMIN_EMAIL) return { ok: false, detail: 'Add the key file location and the admin email first.' };
+          let k; try { k = JSON.parse(fs.readFileSync(path.resolve(root, e.GOOGLE_SERVICE_ACCOUNT_FILE), 'utf8')); } catch { return { ok: false, detail: `Can't read the key file at ${e.GOOGLE_SERVICE_ACCOUNT_FILE}. Put the downloaded JSON key in the config folder and give its path.` }; }
+          if (k.type !== 'service_account' || !k.client_email || !k.private_key) return { ok: false, detail: 'That file isn\'t a service account key. Download a JSON key from the service account\'s Keys tab.' };
+          return { ok: true, detail: `Key file found for ${k.client_email}. Google checks domain-wide delegation on the first lookup.` };
+        }
+        if (what === 'freshdesk') {
+          if (!e.FRESHDESK_API_KEY || !e.FRESHDESK_DOMAIN) return { ok: false, detail: 'Add the Freshdesk domain and API key first.' };
+          const host = e.FRESHDESK_DOMAIN.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+          const r = await fetch(`https://${host}/api/v2/tickets?per_page=1`, { headers: { authorization: `Basic ${Buffer.from(`${e.FRESHDESK_API_KEY}:X`).toString('base64')}` }, signal: AbortSignal.timeout(15000) });
+          return r.ok ? { ok: true, detail: `Connected to ${host}.` } : { ok: false, detail: r.status === 401 ? 'Freshdesk refused the API key. Copy it again from Profile settings.' : `Freshdesk answered ${r.status}: check the domain (yourcompany.freshdesk.com).` };
+        }
+        throw new Error('Unknown connection');
+      } catch (err) { return { ok: false, detail: String(err.message || err).slice(0, 300) }; }
+    },
+    // the wizard's plain (non-secret) values and its picks; secrets go through setKey / setChat
+    setupSave({ values = {}, choices } = {}, by) {
+      const ALLOWED = { OKTA_ORG_URL: /^https:\/\/[a-z0-9.-]+$/i, OKTA_MODE: /^(live|simulated)$/, GOOGLE_MODE: /^(live|simulated)$/, GOOGLE_SERVICE_ACCOUNT_FILE: /^[\w./ -]{1,200}$/, GOOGLE_ADMIN_EMAIL: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
+        FRESHDESK_DOMAIN: /^[a-z0-9.-]+\.freshdesk\.com$/i, MS_TENANT_ID: /^[\w.-]{1,100}$/, MS_CLIENT_ID: /^[\w-]{1,100}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, ATLASSIAN_EMAIL: /^([^@\s]+@[^@\s]+\.[^@\s]+)?$/ };
+      const up = {};
+      for (const [k, v] of Object.entries(values)) {
+        if (!ALLOWED[k]) throw new Error(`${k} can't be set here`);
+        const val = String(v ?? '').trim().replace(/\/+$/, '');
+        if (val && !ALLOWED[k].test(val)) throw new Error({ OKTA_ORG_URL: 'The Okta address looks like https://yourcompany.okta.com', FRESHDESK_DOMAIN: 'The Freshdesk domain looks like yourcompany.freshdesk.com', ATLASSIAN_SITE: 'The Jira site looks like yourcompany.atlassian.net' }[k] || `Check ${k}`);
+        if (val) up[k] = val;
+      }
+      if (Object.keys(up).length) writeEnv(up);
+      if (choices) {
+        const s0 = readJson(p('data/setup.json'));
+        fs.mkdirSync(p('data'), { recursive: true });
+        fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...s0, choices: { ...(s0.choices || {}), ...Object.fromEntries(Object.entries(choices).filter(([k, v]) => ['idp', 'desk', 'chat'].includes(k) && /^[a-z]{1,20}$/.test(v))) } }, null, 2) + '\n');
+      }
+      return done(by, 'setup', `setup: ${Object.keys(up).join(', ') || 'choices saved'}`, { installAgents: false, restart: !!Object.keys(up).length });
+    },
+    // a wizard step that was tested or saved, remembered so the wizard still shows it done next time
+    setupStep(step, by) {
+      if (!/^[a-z]{2,12}$/.test(step || '')) throw new Error('Unknown step');
+      fs.mkdirSync(p('data'), { recursive: true });
+      const cur = readJson(p('data/setup.json'));
+      const steps = [...new Set([...(cur.steps || []), step])];
+      fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...cur, steps }, null, 2) + '\n');
+      return { ok: true, detail: `setup step ${step} done`, steps };
+    },
+    setupDone(by) {
+      fs.mkdirSync(p('data'), { recursive: true });
+      fs.writeFileSync(p('data/setup.json'), JSON.stringify({ ...readJson(p('data/setup.json')), done: true, at: now().toISOString(), by }, null, 2) + '\n');
+      return done(by, 'setup', 'finished the first-run setup', { installAgents: false });
     },
   };
 }

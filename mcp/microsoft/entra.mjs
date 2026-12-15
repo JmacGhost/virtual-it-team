@@ -1,7 +1,8 @@
 // A small Microsoft Entra client for groups and members, used by the Microsoft MCP server.
 // It has its own keys (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET), so it can work on the real Entra
-// while the rest of the team stays in simulation. It can't delete, reset passwords or change settings.
-// Entra app permissions it needs: Group.Create, GroupMember.ReadWrite.All, User.Read.All (application).
+// while the rest of the team stays in simulation. It can't reset passwords or change settings, and it deletes a group only
+// for a change senior IT approved. Entra app permissions it needs: Group.Create, GroupMember.ReadWrite.All, User.Read.All
+// (application); deleting groups also needs Group.ReadWrite.All.
 const SELECT = 'id,displayName,description,securityEnabled,mailEnabled,groupTypes,isAssignableToRole,onPremisesSyncEnabled,createdDateTime';
 const q = (s) => encodeURIComponent(String(s).replace(/'/g, "''"));
 const REF = (id) => ({ '@odata.id': `https://graph.microsoft.com/v1.0/directoryObjects/${id}` });
@@ -36,7 +37,7 @@ export function createEntra({ env = process.env, fetchImpl = fetch } = {}) {
       const t = await signIn();
       let roles = []; try { roles = JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()).roles || []; } catch {}
       const need = ['Group.Create', 'GroupMember.ReadWrite.All', 'User.Read.All'];
-      return { connected: true, live: true, permissions: roles, missing_permissions: need.filter((x) => !roles.includes(x)), more_than_needed: roles.filter((x) => !need.includes(x)) };
+      return { connected: true, live: true, permissions: roles, missing_permissions: need.filter((x) => !roles.includes(x)), can_delete_groups: roles.includes('Group.ReadWrite.All'), more_than_needed: roles.filter((x) => ![...need, 'Group.ReadWrite.All'].includes(x)) };
     },
     async findUser(who) {
       const sel = '$select=id,displayName,mail,userPrincipalName,accountEnabled,department', w = String(who || '').trim();
@@ -56,6 +57,8 @@ export function createEntra({ env = process.env, fetchImpl = fetch } = {}) {
       return r[0] || null;
     },
     getGroup: (id) => graph('GET', `/groups/${id}?$select=${SELECT}`),
+    async getGroupOrNull(id) { const g = await graph('GET', `/groups/${id}?$select=${SELECT}`, null, [404]); return g?.failed ? null : g; },
+    async deleteGroup(id) { return (await graph('DELETE', `/groups/${id}`, null, [404]))?.failed ? 'already gone, nothing deleted' : 'deleted (can be restored from Deleted groups for 30 days)'; },
     async members(id) {
       const r = await graph('GET', `/groups/${id}/members?$select=id,displayName,mail,userPrincipalName&$top=999`);
       return { people: r.value.map((m) => ({ id: m.id, name: m.displayName, email: m.mail || m.userPrincipalName })), more: !!r['@odata.nextLink'] };

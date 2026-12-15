@@ -5,7 +5,7 @@ description: Connect to a person's computer in a remote session, with their OK, 
 
 # Remote support
 
-You can connect to a person's computer, like a help desk tech starting a remote session. They must accept first, and they can end it at any time. Tools: `remote_*` (needs Editor level on the `remote` server).
+You can connect to a person's computer, like a helpdesk tech starting a remote session. They must accept first, and they can end it at any time. Tools: `remote_*` (needs Editor level on the `remote` server).
 
 ## When
 - The person asks for a remote session ("can you remote in?", "can you just do it for me?").

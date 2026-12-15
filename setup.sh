@@ -27,9 +27,8 @@ cat <<'MSG'
 
 All set. Everything runs in simulation until you add your connections.
 
-  1. Open the office:        npm run office      then visit http://127.0.0.1:4317
-  2. Talk to the team:       set -a; . ./.env; set +a; claude
+  1. Start everything:       npm start           then visit http://127.0.0.1:4317
+  2. Follow the setup wizard: it opens by itself the first time (AI, approvals, Entra, Jira, Slack)
+  3. Talk to the team:       set -a; . ./.env; set +a; claude
                              try: "new starter on Monday, Sam Patel in Sales"
-  3. Hands-free mode:        npm run listen      (agents pick up new tickets and HR changes)
-  4. Connect real systems:   npm run connect     (asks for each role's keys; the list is in CONNECTIONS-BY-ROLE.md)
 MSG

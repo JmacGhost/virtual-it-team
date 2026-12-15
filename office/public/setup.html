@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up your Virtual IT Team</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<style>
+  @font-face { font-family:"IBM Plex Sans"; font-weight:400; font-display:swap; src:url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family:"IBM Plex Sans"; font-weight:500; font-display:swap; src:url(/fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family:"IBM Plex Sans"; font-weight:600; font-display:swap; src:url(/fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2"); }
+  @font-face { font-family:"IBM Plex Mono"; font-weight:400; font-display:swap; src:url(/fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2"); }
+  /* Shadow Manager palette: near-black bar, light page, white cards, one blue */
+  :root { --ink:#0B1020; --muted:#4A5366; --navy:#05070F; --blue:#1F6BFF; --blue-hover:#1858D6; --line:#E3E6ED; --field:#D5DAE4; --bg:#F3F4F7; --ok:#1E8A5A; --bad:#C0392B; --card:#fff; --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14.5px/1.5 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color:var(--ink); background:var(--bg); }
+  :focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+  code { font-family:var(--mono); font-size:.92em; }
+  header { background:var(--navy); color:#E9EDF7; height:60px; padding:0 24px; display:flex; align-items:center; gap:12px; border-bottom:1px solid #1A2236; }
+  header .logo { width:28px; height:28px; border-radius:7px; background:var(--blue); display:grid; place-items:center; flex:none; }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  header h1 span { color:#8E98B3; font-weight:400; margin-left:8px; }
+  header a { margin-left:auto; color:#E9EDF7; font-size:13px; font-weight:500; text-decoration:none; border:1px solid #2B3243; border-radius:8px; height:34px; padding:0 14px; display:inline-flex; align-items:center; }
+  header a:hover { background:#0F1629; }
+  .wrap { display:grid; grid-template-columns:248px 1fr; gap:24px; max-width:1040px; margin:40px auto; padding:0 24px; }
+  nav ol { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px; }
+  nav li { display:flex; gap:10px; align-items:center; height:40px; padding:0 12px; border-radius:8px; color:var(--muted); cursor:pointer; }
+  nav li:hover { background:#E9EBF0; }
+  nav li.on { background:#fff; color:var(--ink); font-weight:600; box-shadow:0 0 0 1px var(--line); }
+  nav .n { width:22px; height:22px; border-radius:50%; border:1.5px solid var(--field); display:grid; place-items:center; font-size:11px; font-family:var(--mono); flex:none; background:#fff; color:var(--muted); }
+  nav li.ok .n { background:#E6EEFF; border-color:#E6EEFF; color:var(--blue); font-weight:600; }
+  nav li.on .n { border-color:var(--blue); }
+  nav li.opt::after { content:"Optional"; margin-left:auto; font-size:12px; color:var(--muted); font-weight:400; }
+  section { display:none; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:28px; }
+  section.on { display:block; }
+  h2 { margin:0 0 6px; font-size:22px; font-weight:600; }
+  h3 { font-weight:600; }
+  p.lead { margin:0 0 20px; color:var(--muted); max-width:620px; }
+  label { display:block; font-weight:500; font-size:13px; margin:16px 0 6px; }
+  input[type=text], input[type=password], input[type=email], select { width:100%; height:42px; padding:0 12px; border:1px solid var(--field); border-radius:8px; font:inherit; background:#fff; color:var(--ink); }
+  input:focus, select:focus { outline:none; border-color:var(--blue); box-shadow:0 0 0 3px rgba(31,107,255,.15); }
+  a { color:var(--blue); }
+  .hint { font-size:12.5px; color:var(--muted); margin-top:6px; }
+  .hint.ok { color:var(--ok); font-weight:500; } .hint.bad { color:var(--bad); } .hint.wait { color:var(--ink, inherit); }
+  label.check { display:flex; align-items:center; gap:8px; font-weight:500; } label.check input { width:auto; margin:0; accent-color:var(--blue); }
+  #aiSignInLink { align-self:center; margin-left:12px; font-size:13.5px; }
+  .choices { display:grid; gap:10px; }
+  .choice { border:1.5px solid var(--line); border-radius:10px; padding:14px 16px; display:flex; gap:12px; cursor:pointer; margin:0; font-weight:400; transition:border-color .15s, background-color .15s; }
+  .choice:hover { border-color:var(--field); }
+  .choice input { accent-color:var(--blue); margin-top:3px; }
+  .choice:has(input:checked) { border-color:var(--blue); background:#F3F7FF; }
+  .choice b { display:block; font-weight:600; }
+  .choice span { color:var(--muted); font-size:13px; }
+  ol.how { margin:6px 0 0 18px; padding:0; color:var(--ink); font-size:14px; }
+  ol.how li { margin:4px 0; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:24px; }
+  .btn { height:40px; border:1px solid var(--field); background:#fff; border-radius:8px; padding:0 16px; font:inherit; font-weight:600; font-size:14px; cursor:pointer; text-decoration:none; color:var(--ink); display:inline-flex; align-items:center; justify-content:center; transition:background-color .15s, border-color .15s; }
+  .btn:hover { background:#F3F4F7; }
+  .btn.primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .btn.primary:hover { background:var(--blue-hover); border-color:var(--blue-hover); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .spacer { flex:1; }
+  .out { font-size:13.5px; padding:10px 14px; border-radius:8px; margin-top:16px; display:none; }
+  .out.ok { display:block; background:#EDF8F2; color:#145C3C; }
+  .out.bad { display:block; background:#FDEEEE; color:var(--bad); }
+  .out.wait { display:block; background:#F3F7FF; color:var(--muted); }
+  .set { font-size:12px; color:var(--ok); font-weight:500; margin-left:6px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+  .done-list { list-style:none; padding:0; }
+  .done-list li { margin:8px 0; display:flex; align-items:center; gap:10px; }
+  .done-list .d { width:8px; height:8px; border-radius:4px; flex:none; background:var(--field); }
+  .done-list .d.ok { background:var(--ok); }
+  .qgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:12px; }
+  .qtile { border:1px solid var(--line); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:8px; }
+  .qtile .top { display:flex; align-items:center; gap:10px; }
+  .qtile img, .qtile .ini { width:28px; height:28px; border-radius:6px; display:grid; place-items:center; background:#E6EEFF; color:var(--blue); font-weight:600; }
+  .qtile p { margin:0; font-size:12.5px; color:var(--muted); }
+  .qtile .keys label { margin:8px 0 4px; }
+  @media (max-width:760px) { .wrap { grid-template-columns:1fr; } nav { display:none; } }
+img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;display:block;flex:none}
+</style>
+</head>
+<body>
+<header><img class="logo" src="/logo.svg" alt="" width="28" height="28"><h1>Virtual IT Team<span>Setup</span></h1><a href="#" id="skip">Skip setup and open the office</a></header>
+<div class="wrap">
+  <nav><ol id="steps"></ol><button class="btn primary" id="toFinish" type="button" style="width:100%;margin-top:16px">Complete setup</button></nav>
+  <main>
+
+    <section data-step="ai" data-title="AI engine">
+      <h2>1. Choose the AI that runs your team</h2>
+      <p class="lead">The agents need an AI to think with. Pick how they sign in to Claude. You can switch to OpenRouter, ChatGPT, Gemini and others later in Settings &gt; AI engine.</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="aimode" value="login"><div><b>Sign in with your Claude account</b><span>Simplest. Sign in once in the browser, with single sign-on if your company uses it. Nothing to paste.</span></div></label>
+        <label class="choice"><input type="radio" name="aimode" value="token"><div><b>Claude subscription token</b><span>Run <code>claude setup-token</code> in a terminal and paste what it prints (starts sk-ant-oat).</span></div></label>
+        <label class="choice"><input type="radio" name="aimode" value="api"><div><b>Anthropic API key</b><span>Pay as you go, from console.anthropic.com (starts sk-ant-api).</span></div></label>
+      </div>
+      <div id="aiLoginBox" style="display:none">
+        <p class="hint" id="aiLoginState">Checking whether this computer is signed in to Claude…</p>
+        <label for="aiEmail">Work email (optional, fills in the sign-in page)</label><input type="email" id="aiEmail" autocomplete="email" placeholder="you@company.com">
+        <div class="row"><button class="btn primary" id="aiSignIn">Sign in with Claude</button><button class="btn" id="aiSignOut" style="display:none;margin-left:8px">Sign out</button><a id="aiSignInLink" target="_blank" rel="noopener" style="display:none">Open the sign-in page</a></div>
+        <div id="aiCodeBox" style="display:none;margin-top:12px"><label for="aiCode">Sign-in code</label><div class="hint">On a server (like the NAS) the sign-in page shows a code when you finish. Copy it and paste it here.</div><div class="row"><input type="text" id="aiCode" autocomplete="off" spellcheck="false" placeholder="Paste the code from the sign-in page"><button class="btn" id="aiCodeSend" style="margin-left:8px">Use code</button></div></div>
+      </div>
+      <div id="aiKeyBox" style="display:none"><label for="aiKey">Paste it here <span class="set" id="aiKeySet"></span></label><input type="password" id="aiKey" autocomplete="off" placeholder="Leave empty to keep the saved one"></div>
+      <div class="out" id="aiOut"></div>
+      <div class="row"><button class="btn" data-test="ai">Test</button><span class="spacer"></span><button class="btn primary" id="aiNext">Save and continue</button></div>
+    </section>
+
+    <section data-step="company" data-title="Company and approvals">
+      <h2>2. Your company and who approves changes</h2>
+      <p class="lead">Every change the agents want to make goes to senior IT first. Tell the team who that is.</p>
+      <label for="idp">How your people sign in</label>
+      <select id="idp">
+        <option value="microsoft">Microsoft 365 (Entra ID)</option>
+        <option value="okta">Google Workspace (with Okta sign-in)</option>
+        <option value="okta-microsoft">Microsoft 365 (with Okta sign-in)</option>
+      </select>
+      <div class="grid2">
+        <div><label for="domain">Company email domain</label><input type="text" id="domain" placeholder="contoso.com"></div>
+        <div><label for="senior">Senior IT email</label><input type="email" id="senior" placeholder="it-lead@contoso.com"><div class="hint">Gets change requests and escalations.</div></div>
+      </div>
+      <label for="approver">Who approves change requests</label><input type="text" id="approver" placeholder="Same as senior IT if empty">
+      <div class="out" id="companyOut"></div>
+      <div class="row"><button class="btn" data-back>Back</button><span class="spacer"></span><button class="btn primary" id="companyNext">Save and continue</button></div>
+    </section>
+
+    <section data-step="idp" data-title="IdP" data-optional="1">
+      <h2>3. Connect your identity provider (IdP)</h2>
+      <p class="lead">Lets the team find people and groups, and make group changes after senior IT approves them. Skip it to stay in simulation.</p>
+      <label for="idpPick">IdP</label>
+      <select id="idpPick">
+        <option value="entra">Microsoft Entra ID</option>
+        <option value="okta">Okta</option>
+        <option value="google">Google Workspace</option>
+      </select>
+
+      <div data-for="idpPick" data-val="entra">
+        <ol class="how">
+          <li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Entra &gt; App registrations</a> and click <b>New registration</b>. Name it "Virtual IT Team".</li>
+          <li>On its <b>Overview</b>, copy the <b>Directory (tenant) ID</b> and <b>Application (client) ID</b>.</li>
+          <li><b>Certificates &amp; secrets</b> &gt; New client secret. Copy the <b>Value</b> (not the Secret ID).</li>
+          <li><b>API permissions</b> &gt; Add &gt; Microsoft Graph &gt; <b>Application</b>: User.Read.All, GroupMember.ReadWrite.All, Group.Create (add Group.ReadWrite.All to allow approved group deletes). Then <b>Grant admin consent</b>.</li>
+        </ol>
+        <div class="grid2">
+          <div><label for="msTenant">Tenant ID <span class="set" id="msTenantSet"></span></label><input type="text" id="msTenant"></div>
+          <div><label for="msClient">Client ID <span class="set" id="msClientSet"></span></label><input type="text" id="msClient"></div>
+        </div>
+        <label for="msSecret">Client secret value <span class="set" id="msSecretSet"></span></label><input type="password" id="msSecret" autocomplete="off" placeholder="Leave empty to keep the saved one">
+      </div>
+
+      <div data-for="idpPick" data-val="okta">
+        <ol class="how">
+          <li>In the Okta Admin Console, open <b>Security &gt; API &gt; Tokens</b> and click <b>Create token</b>. Name it "Virtual IT Team".</li>
+          <li>Create it while signed in as an admin with <b>Read-only Administrator</b> and <b>Group Membership Administrator</b>, so the team can look people up and change groups after approval.</li>
+          <li>Copy the token. It's shown only once.</li>
+        </ol>
+        <label for="oktaOrg">Okta address <span class="set" id="oktaOrgSet"></span></label><input type="text" id="oktaOrg" placeholder="https://yourcompany.okta.com">
+        <label for="oktaToken">API token <span class="set" id="oktaTokenSet"></span></label><input type="password" id="oktaToken" autocomplete="off" placeholder="Leave empty to keep the saved one">
+      </div>
+
+      <div data-for="idpPick" data-val="google">
+        <ol class="how">
+          <li>In <a href="https://console.cloud.google.com/iam-admin/serviceaccounts" target="_blank" rel="noopener">Google Cloud &gt; Service accounts</a>, create one called "virtual-it-team", then <b>Keys &gt; Add key &gt; JSON</b>. Save the file in this app's <code>config</code> folder.</li>
+          <li>In the <a href="https://admin.google.com/ac/owl/domainwidedelegation" target="_blank" rel="noopener">Google Admin console &gt; Domain-wide delegation</a>, add the service account's client ID with the Admin SDK directory scopes (users read-only, groups, group members).</li>
+          <li>Enter the key file's location and a Google admin's email below. The team acts as that admin.</li>
+        </ol>
+        <div class="grid2">
+          <div><label for="gFile">Key file location <span class="set" id="gFileSet"></span></label><input type="text" id="gFile" placeholder="config/google-key.json"></div>
+          <div><label for="gAdmin">Google admin email</label><input type="email" id="gAdmin" placeholder="admin@contoso.com"></div>
+        </div>
+      </div>
+      <div class="out" id="idpOut"></div>
+      <div class="row"><button class="btn" data-back>Back</button><button class="btn" data-skip>Skip</button><span class="spacer"></span><button class="btn" data-test="idp">Test</button><button class="btn primary" id="idpNext">Save and continue</button></div>
+    </section>
+
+    <section data-step="desk" data-title="Ticketing" data-optional="1">
+      <h2>4. Connect your ticketing tool</h2>
+      <p class="lead">The team always keeps its own ticket desk. Connect Jira or Freshdesk too if your company already uses one.</p>
+      <label for="deskPick">Ticketing tool</label>
+      <select id="deskPick">
+        <option value="jira">Jira Service Management</option>
+        <option value="freshdesk">Freshdesk</option>
+        <option value="none">Just the built-in ticket desk</option>
+      </select>
+
+      <div data-for="deskPick" data-val="jira">
+        <ol class="how">
+          <li>Open <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noopener">Atlassian API tokens</a> and click <b>Create API token with scopes</b>.</li>
+          <li>Pick the app <b>Atlassian MCP</b> (not Legacy). Add the scopes read:jsm, read:jira and search:jira (agent-interface), plus the write scopes if agents should update Jira.</li>
+          <li>Copy the token and paste it below with your site and email.</li>
+        </ol>
+        <div class="grid2">
+          <div><label for="jSite">Site <span class="set" id="jSiteSet"></span></label><input type="text" id="jSite" placeholder="yourcompany.atlassian.net"></div>
+          <div><label for="jEmail">Your Atlassian email</label><input type="email" id="jEmail"></div>
+        </div>
+        <label for="jToken">API token <span class="set" id="jTokenSet"></span></label><input type="password" id="jToken" autocomplete="off" placeholder="Leave empty to keep the saved one">
+        <label class="choice" style="margin-top:12px"><input type="checkbox" id="jCopy"><div><b>Copy every new ticket to Jira</b><span>Into project key IT (change it later in Settings &gt; Rules).</span></div></label>
+      </div>
+
+      <div data-for="deskPick" data-val="freshdesk">
+        <ol class="how">
+          <li>In Freshdesk, click your profile picture &gt; <b>Profile settings</b>, and copy <b>Your API key</b>.</li>
+          <li>Enter your Freshdesk domain and the key below. The Helpdesk agents can then look up and update Freshdesk tickets.</li>
+        </ol>
+        <label for="fdDomain">Freshdesk domain <span class="set" id="fdDomainSet"></span></label><input type="text" id="fdDomain" placeholder="yourcompany.freshdesk.com">
+        <label for="fdKey">API key <span class="set" id="fdKeySet"></span></label><input type="password" id="fdKey" autocomplete="off" placeholder="Leave empty to keep the saved one">
+      </div>
+
+      <div data-for="deskPick" data-val="none"><p class="hint">Nothing to connect. Tickets live in the team's own desk, which you can see in the office.</p></div>
+      <div class="out" id="deskOut"></div>
+      <div class="row"><button class="btn" data-back>Back</button><button class="btn" data-skip>Skip</button><span class="spacer"></span><button class="btn" data-test="desk">Test</button><button class="btn primary" id="deskNext">Save and continue</button></div>
+    </section>
+
+    <section data-step="chat" data-title="Chat" data-optional="1">
+      <h2>5. Where people ask IT for help</h2>
+      <p class="lead">Every message becomes a ticket, and the team replies in the same chat.</p>
+      <label for="chatPick">Chat tool</label>
+      <select id="chatPick">
+        <option value="slack">Slack</option>
+        <option value="teams">Microsoft Teams</option>
+      </select>
+
+      <div data-for="chatPick" data-val="slack">
+        <ol class="how">
+          <li><a class="btn" id="slackApp" target="_blank" rel="noopener">Create the Slack app</a> (everything is filled in). Pick your workspace and click <b>Create</b>.</li>
+          <li><b>Install App</b> &gt; Install to workspace &gt; Allow. Copy the <b>Bot User OAuth Token</b> (xoxb-).</li>
+          <li><b>Basic Information</b> &gt; App-Level Tokens &gt; Generate, with the scope <b>connections:write</b>. Copy it (xapp-).</li>
+        </ol>
+        <label for="sBot">Bot token (xoxb-…) <span class="set" id="sBotSet"></span></label><input type="password" id="sBot" autocomplete="off" placeholder="Leave empty to keep the saved one">
+        <label for="sApp">App-level token (xapp-…) <span class="set" id="sAppSet"></span></label><input type="password" id="sApp" autocomplete="off" placeholder="Leave empty to keep the saved one">
+        <label for="sChan">Ask IT channel ID (optional)</label><input type="text" id="sChan" placeholder="C0123ABCD"><div class="hint">For a shared channel like #ask-it: invite IT Help to it, then copy the ID from the channel's details. Direct messages work without it.</div>
+      </div>
+
+      <div data-for="chatPick" data-val="teams">
+        <ol class="how">
+          <li><a class="btn" href="https://make.powerautomate.com/" target="_blank" rel="noopener">Open Workflows</a> and sign in with your Microsoft 365 account. Choose <b>Create &gt; Instant cloud flow</b> (or Teams &gt; Workflows &gt; New).</li>
+          <li>Trigger: <b>When a Teams webhook request is received</b>. Action: <b>Reply with a message in a channel</b>, posted as Flow bot, in your IT channel.</li>
+          <li>Save, copy the trigger's address and paste it below. A second Workflow sends new channel messages to the team (full steps in chat/ASK-IT-CHANNEL.md). The office must be reachable from the internet.</li>
+        </ol>
+        <label for="tHook">Reply Workflow address <span class="set" id="tHookSet"></span></label><input type="password" id="tHook" autocomplete="off" placeholder="Leave empty to keep the saved one">
+      </div>
+      <div class="out" id="chatOut"></div>
+      <div class="row"><button class="btn" data-back>Back</button><button class="btn" data-skip>Skip</button><span class="spacer"></span><button class="btn" data-test="chat">Test</button><button class="btn primary" id="chatNext">Save and continue</button></div>
+    </section>
+
+    <section data-step="docs" data-title="Documentation" data-optional="1">
+      <h2>6. Connect your IT documentation</h2>
+      <p class="lead">Add the server for wherever your IT docs live, so the Helpdesk can search them. These are the same quick adds as Settings &gt; API keys &amp; MCP servers, where you can add more later.</p>
+      <div id="docsTrust"></div>
+      <div class="hint" style="margin:0 0 14px"><b>Confluence and Notion sign in with your own account, not a key.</b> The agents can't read them until all of these are done:
+        <ol class="how" style="margin:8px 0 6px;padding-left:20px">
+          <li><b>Add</b> it below.</li>
+          <li>Press <b>Sign in</b> on its tile, then <b>Open the sign-in page</b>.</li>
+          <li>Sign in (single sign-on works) and press <b>Accept</b> or <b>Allow</b>.</li>
+          <li>On a server or NAS the browser then ends on a page that <b>can't be reached</b>, with an address starting <code>http://localhost</code>. That's expected: copy that whole address, paste it in the box on the tile and press <b>Send</b>.</li>
+          <li>When the tile says <b>Signed in</b>, choose which of its tools the Helpdesk may use: after setup, under Settings &gt; Tools &gt; Choose tools.</li>
+        </ol>
+        Google Workspace and Microsoft 365 use keys instead: paste them on the tile.</div>
+      <div class="qgrid" id="docsGrid"></div>
+      <div class="out" id="docsOut"></div>
+      <div class="row"><button class="btn" data-back>Back</button><button class="btn" data-skip>Skip</button><span class="spacer"></span><button class="btn primary" id="docsNext">Save and continue</button></div>
+    </section>
+
+    <section data-step="finish" data-title="Start the team">
+      <h2>7. Start the team</h2>
+      <p class="lead">Press Complete setup to finish. The team restarts once so every agent picks up your connections (about 30 seconds), then the office opens.</p>
+      <div class="out ok" id="doneNote" hidden></div>
+      <ul class="done-list" id="summary"></ul>
+      <div class="out" id="finishOut"></div>
+      <div class="row"><button class="btn" data-back>Back</button><span class="spacer"></span><button class="btn primary" id="finish">Complete setup</button></div>
+      <p class="hint" style="margin-top:18px">Then try it: send "My laptop won't connect to the Wi-Fi" to IT Help in Slack, or use the test chat in the office. You can change everything later in Settings.</p>
+    </section>
+
+  </main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const sections = [...document.querySelectorAll('section')];
+const SLACK_MANIFEST = { display_information: { name: 'IT Help', description: 'Ask IT for help. Every message becomes a ticket.', background_color: '#1f2a44' }, features: { app_home: { messages_tab_enabled: true, messages_tab_read_only_enabled: false }, bot_user: { display_name: 'IT Help', always_online: true } }, oauth_config: { scopes: { bot: ['chat:write', 'im:history', 'users:read', 'users:read.email', 'channels:history', 'groups:history'] } }, settings: { event_subscriptions: { bot_events: ['message.im', 'message.channels', 'message.groups'] }, interactivity: { is_enabled: false }, org_deploy_enabled: false, socket_mode_enabled: true, token_rotation_enabled: false } };
+$('slackApp').href = 'https://api.slack.com/apps?new_app=1&manifest_json=' + encodeURIComponent(JSON.stringify(SLACK_MANIFEST));
+let S = {}, at = 0;
+const okSteps = new Set();
+// a step counts as done once it is tested or saved, and that is saved on the office so it stays done
+const _add = okSteps.add.bind(okSteps);
+okSteps.add = (step) => { if (!okSteps.has(step)) post('setup-step', { step }).catch(() => {}); return _add(step); };
+
+async function post(action, body = {}) {
+  const r = await fetch('/api/settings/' + action, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: 'No answer from the office' }));
+  if (!r.ok || j.error) throw new Error(j.error || 'Something went wrong');
+  return j;
+}
+function say(id, kind, text) { const o = $(id); o.className = 'out ' + kind; o.textContent = text; }
+const mark = (id, on) => { $(id).textContent = on ? 'saved' : ''; };
+
+function show(i) {
+  at = Math.max(0, Math.min(sections.length - 1, i));
+  sections.forEach((s, k) => s.classList.toggle('on', k === at));
+  $('steps').innerHTML = sections.map((s, k) => `<li class="${k === at ? 'on' : ''} ${okSteps.has(s.dataset.step) ? 'ok' : ''} ${s.dataset.optional ? 'opt' : ''}" data-go="${k}"><span class="n">${okSteps.has(s.dataset.step) ? '✓' : k + 1}</span>${s.dataset.title}</li>`).join('');
+  if (sections[at].dataset.step === 'finish') { summary(); if (S.done) { $('doneNote').hidden = false; $('doneNote').textContent = 'Setup is complete' + (S.doneAt ? ' (' + new Date(S.doneAt).toLocaleString() + ')' : '') + '. Everything you set is saved; you can change it here or in Settings.'; } }
+  $('toFinish').hidden = sections[at].dataset.step === 'finish';
+  window.scrollTo(0, 0);
+}
+const next = () => show(at + 1);
+document.addEventListener('click', (e) => {
+  const go = e.target.closest('[data-go]'); if (go) show(Number(go.dataset.go));
+  if (e.target.matches('[data-back]')) show(at - 1);
+  if (e.target.matches('[data-skip]')) next();
+  if (e.target.matches('[data-test]')) test(e.target.dataset.test, e.target);
+});
+
+// what each step tests depends on its dropdown
+const PICK = { idp: 'idpPick', desk: 'deskPick', chat: 'chatPick' };
+const TEST = { idp: { entra: 'microsoft', okta: 'okta', google: 'google' }, desk: { jira: 'jira', freshdesk: 'freshdesk', none: null }, chat: { slack: 'slack', teams: 'teams' } };
+const testName = (step) => (PICK[step] ? TEST[step][$(PICK[step]).value] : step);
+async function test(step, btn) {
+  const out = step + 'Out', what = testName(step);
+  if (!what) { say(out, 'ok', 'Nothing to test: the built-in desk is always on.'); okSteps.add(step); return true; }
+  btn && (btn.disabled = true);
+  say(out, 'wait', 'Testing…');
+  try { const r = await post('setup-test', { what }); say(out, r.ok ? 'ok' : 'bad', r.detail); if (r.ok) okSteps.add(step); return r.ok; }
+  catch (err) { say(out, 'bad', err.message); return false; }
+  finally { btn && (btn.disabled = false); }
+}
+// save, then test; move on when it works (or on a second press, to carry on anyway)
+async function saveStep(what, saver, btn) {
+  btn.disabled = true;
+  try {
+    say(what + 'Out', 'wait', 'Saving…');
+    await saver();
+    await load();
+    const ok = await test(what);
+    if (ok || btn.dataset.tried) { delete btn.dataset.tried; btn.textContent = 'Save and continue'; next(); }
+    else { btn.dataset.tried = '1'; btn.textContent = 'Continue anyway'; }
+  } catch (err) { say(what + 'Out', 'bad', err.message); }
+  finally { btn.disabled = false; }
+}
+// a dropdown shows only its own panel
+function syncPick(sel) { document.querySelectorAll(`[data-for=${sel.id}]`).forEach((d) => { d.style.display = d.dataset.val === sel.value ? '' : 'none'; }); }
+Object.values(PICK).forEach((id) => $(id).addEventListener('change', (e) => { syncPick(e.target); const step = e.target.closest('section').dataset.step; okSteps.delete(step); $(step + 'Out').className = 'out'; }));
+async function keys(obj) { for (const [key, value] of Object.entries(obj)) if (value) await post('key', { key, value }); }
+
+// 1. AI
+document.querySelectorAll('input[name=aimode]').forEach((r) => r.addEventListener('change', () => {
+  $('aiKeyBox').style.display = r.value === 'login' ? 'none' : 'block'; $('aiLoginBox').style.display = r.value === 'login' ? 'block' : 'none';
+  mark('aiKeySet', r.value === 'token' ? S.ai.tokenSet : S.ai.apiKeySet);
+  if (r.value === 'login') showSignIn();
+}));
+// Sign in with Claude: the office starts Claude's own sign-in on this computer and watches until it is done
+function signInText(s) {
+  if (!s.installed) return ['bad', 'Claude Code isn\'t installed on this computer, so it can\'t sign in here. Install it, or pick a token instead.'];
+  if (s.loggedIn) return ['ok', `Signed in to Claude${s.account ? ' as ' + s.account : ''}${s.org ? ' (' + s.org + ')' : ''}. Press Save and continue.`];
+  if (s.running) return ['wait', s.codeSent ? 'Checking the code…' : 'Press Open the sign-in page if no window opened, sign in (single sign-on works), then paste the code it shows below. This page updates by itself.'];
+  if (s.error) return ['bad', `The sign-in didn't finish: ${s.error}`];
+  return ['', 'Not signed in yet. Press Sign in with Claude: a browser window opens where you sign in (single sign-on works there too).'];
+}
+let signInTimer = null;
+function paintSignIn(s) {
+  if (s && s.loggedIn && (S.ai || {}).provider !== 'openrouter') okSteps.add('ai');
+  const [kind, text] = signInText(s);
+  const el = $('aiLoginState'); el.className = 'hint ' + kind; el.textContent = text;
+  $('aiSignIn').textContent = s.loggedIn ? 'Sign in again' : 'Sign in with Claude';
+  $('aiSignIn').disabled = !!s.running || !s.installed;
+  $('aiSignOut').style.display = s.loggedIn ? '' : 'none';
+  const a = $('aiSignInLink'); a.style.display = s.running && s.url ? '' : 'none'; if (s.url) a.href = s.url;
+  $('aiCodeBox').style.display = s.running && !s.loggedIn ? '' : 'none';
+}
+async function showSignIn() {
+  try { paintSignIn(await post('claude-signin-status')); } catch (err) { say('aiOut', 'bad', err.message); }
+}
+function watchSignIn() {
+  clearInterval(signInTimer);
+  const until = Date.now() + 5 * 60e3;
+  signInTimer = setInterval(async () => {
+    let s; try { s = await post('claude-signin-status'); } catch { return; }
+    paintSignIn(s);
+    if (s.loggedIn) { clearInterval(signInTimer); okSteps.add('ai'); say('aiOut', 'ok', 'Signed in. The agents will use this Claude account.'); }
+    else if (!s.running || Date.now() > until) clearInterval(signInTimer);
+  }, 2000);
+}
+$('aiSignOut').onclick = async () => {
+  if (!confirm('Sign this computer out of its Claude account? The agents stop working until someone signs in again or a token is added.')) return;
+  try { const s = await post('claude-signout'); okSteps.delete('ai'); paintSignIn(s); say('aiOut', 'ok', 'Signed out of Claude on this computer.'); }
+  catch (err) { say('aiOut', 'bad', err.message); }
+};
+$('aiCodeSend').onclick = async () => {
+  try { paintSignIn(await post('claude-signin-code', { code: $('aiCode').value.trim() })); $('aiCode').value = ''; watchSignIn(); }
+  catch (err) { say('aiOut', 'bad', err.message); }
+};
+$('aiSignIn').onclick = async () => {
+  try { paintSignIn(await post('claude-signin', { sso: false, email: $('aiEmail').value.trim() })); watchSignIn(); }
+  catch (err) { say('aiOut', 'bad', err.message); }
+};
+$('aiNext').onclick = (e) => saveStep('ai', async () => {
+  const mode = document.querySelector('input[name=aimode]:checked')?.value;
+  if (!mode) throw new Error('Pick one of the three.');
+  if (mode === 'login' && !(await post('claude-signin-status')).loggedIn) throw new Error('Sign in with Claude first (or pick a token). Saving now would leave the agents with no way to sign in.');
+  if (mode === 'login') { await post('key', { key: 'CLAUDE_CODE_OAUTH_TOKEN', value: '' }); await post('key', { key: 'ANTHROPIC_API_KEY', value: '' }); return post('ai', { provider: 'claude' }); }
+  return post('ai', { provider: 'claude', claudeMode: mode, apiKey: $('aiKey').value.trim() });
+}, e.target);
+
+// 2. Company
+$('companyNext').onclick = async (e) => {
+  const btn = e.target; btn.disabled = true;
+  try {
+    say('companyOut', 'wait', 'Saving…');
+    const senior = $('senior').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(senior)) throw new Error('Add the senior IT email: change requests go there.');
+    await post('rule', { key: 'VIT_IDENTITY_PROVIDER', value: $('idp').value });
+    if ($('domain').value.trim()) await post('rule', { key: 'VIT_COMPANY_DOMAIN', value: $('domain').value.trim().replace(/^@/, '') });
+    await post('rule', { key: 'SENIOR_IT_EMAIL', value: senior });
+    await post('rule', { key: 'CHANGE_APPROVER', value: $('approver').value.trim() || senior });
+    okSteps.add('company'); await load();
+    say('companyOut', 'ok', 'Saved.');
+    // the IdP step starts on the matching provider
+    if (!S.choices.idp) { $('idpPick').value = $('idp').value === 'microsoft' ? 'entra' : $('idp').value === 'okta' ? 'google' : 'okta'; syncPick($('idpPick')); }
+    next();
+  } catch (err) { say('companyOut', 'bad', err.message); }
+  finally { btn.disabled = false; }
+};
+
+// 3. IdP
+$('idpNext').onclick = (e) => saveStep('idp', async () => {
+  const pick = $('idpPick').value;
+  await post('setup-save', { choices: { idp: pick } });
+  if (pick === 'entra') {
+    await post('setup-save', { values: { MS_TENANT_ID: $('msTenant').value, MS_CLIENT_ID: $('msClient').value } });
+    await keys({ MS_CLIENT_SECRET: $('msSecret').value.trim() });
+    if (!S.microsoft.on) await post('server-quick', { id: 'microsoft' });
+  } else if (pick === 'okta') {
+    await post('setup-save', { values: { OKTA_ORG_URL: $('oktaOrg').value, OKTA_MODE: 'live' } });
+    await keys({ OKTA_API_TOKEN: $('oktaToken').value.trim() });
+  } else {
+    await post('setup-save', { values: { GOOGLE_SERVICE_ACCOUNT_FILE: $('gFile').value, GOOGLE_ADMIN_EMAIL: $('gAdmin').value, GOOGLE_MODE: 'live' } });
+  }
+}, e.target);
+
+// 4. Ticketing
+$('deskNext').onclick = (e) => saveStep('desk', async () => {
+  const pick = $('deskPick').value;
+  await post('setup-save', { choices: { desk: pick } });
+  if (pick === 'jira') {
+    await post('setup-save', { values: { ATLASSIAN_SITE: $('jSite').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''), ATLASSIAN_EMAIL: $('jEmail').value } });
+    await keys({ ATLASSIAN_API_TOKEN: $('jToken').value.trim() });
+    if (!S.jira.on) await post('server-quick', { id: 'jsm' });
+    await post('rule', { key: 'VIT_JIRA_COPY', value: $('jCopy').checked ? 'true' : 'false' });
+  } else if (pick === 'freshdesk') {
+    await post('setup-save', { values: { FRESHDESK_DOMAIN: $('fdDomain').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '') } });
+    await keys({ FRESHDESK_API_KEY: $('fdKey').value.trim() });
+    if (!S.freshdesk.on) await post('server-quick', { id: 'freshdesk' });
+  }
+}, e.target);
+
+// 5. Chat
+$('chatNext').onclick = (e) => saveStep('chat', async () => {
+  const pick = $('chatPick').value;
+  await post('setup-save', { choices: { chat: pick } });
+  if (pick === 'slack') {
+    const body = { slackBot: $('sBot').value.trim(), slackApp: $('sApp').value.trim() };
+    if ($('sChan').value.trim() !== S.slack.channels) body.channels = $('sChan').value.trim();
+    if (body.slackBot || body.slackApp || body.channels !== undefined) await post('chat', body);
+  } else if ($('tHook').value.trim()) await post('chat', { teamsWebhook: $('tHook').value.trim() });
+}, e.target);
+
+// 6. Documentation: quick add the docs servers, then paste the keys the ones with keys need
+const escH = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// sign-in on a docs tile (Confluence, Notion): the same browser sign-in as Settings > API keys & MCP servers
+const docAuth = {};
+function docSignIn(q) {
+  const st = docAuth[q.name] || {};
+  if (S.claudeTrusted === false) return '<p class="hint bad">Trust this folder first (above), then sign in.</p>';
+  if (st.state === 'done' || st.connected) return '<p class="hint ok">Signed in. Choose its tools under Settings &gt; Tools after setup.</p>';
+  return `<div class="docsi" data-docname="${escH(q.name)}"><button class="btn primary" data-docsignin="${escH(q.name)}">${st.state ? 'Sign in again' : 'Sign in'}</button>
+    ${st.url ? `<a href="${escH(st.url)}" target="_blank" rel="noopener" style="margin-left:8px">Open the sign-in page</a>` : ''}
+    ${st.detail ? `<p class="hint">${escH(st.detail)}</p>` : '<p class="hint">Not signed in yet.</p>'}
+    ${st.state ? `<input type="text" data-docpaste="${escH(q.name)}" placeholder="Paste the http://localhost… address here" style="margin-top:6px"><button class="btn" data-docsend="${escH(q.name)}" style="margin-top:6px">Send</button>` : ''}</div>`;
+}
+async function docStatus(name) {
+  try { docAuth[name] = { ...(docAuth[name] || {}), ...(await post('mcp-signin-status', { name })) }; } catch {}
+}
+async function docConnected() {
+  try { const r = await post('mcp-auth'); for (const [n, st] of Object.entries(r.servers || {})) docAuth[n] = { ...(docAuth[n] || {}), connected: st === 'connected' }; } catch {}
+}
+let docTimer = null;
+function watchDoc(name) {
+  clearInterval(docTimer);
+  const until = Date.now() + 10 * 60e3;
+  docTimer = setInterval(async () => {
+    await docStatus(name); drawDocs();
+    const st = docAuth[name] || {};
+    if (st.state === 'done' || st.state === 'failed' || Date.now() > until) { clearInterval(docTimer); if (st.state === 'done') { await docConnected(); drawDocs(); } }
+  }, 2000);
+}
+function drawDocs() {
+  $('docsTrust').innerHTML = S.claudeTrusted === false ? `<div class="out bad" style="display:block"><b>First: let Claude Code trust this folder.</b> Until it does, it ignores the servers you add here: Confluence and Notion stay "awaiting approval" and can't sign in. This is the same as answering yes to Claude Code's "Do you trust the files in this folder?" question, for this folder only. <button class="btn primary" id="docsTrustBtn" style="margin-left:8px">Trust this folder</button></div>` : '';
+  if ($('docsTrustBtn')) $('docsTrustBtn').onclick = async () => {
+    try { await post('claude-trust'); S.claudeTrusted = true; await docConnected(); drawDocs(); } catch (err) { say('docsOut', 'bad', err.message); }
+  };
+  $('docsGrid').innerHTML = (S.docs || []).map((q) => `<div class="qtile"><div class="top">${q.site ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(q.site)}&sz=64" alt="">` : `<span class="ini">${escH(q.vendor[0])}</span>`}<b>${escH(q.vendor)}</b></div>
+    <p>${escH(q.about.split('. ')[0])}.</p>
+    ${q.added ? `<span class="set">Added</span>${q.keys.length ? `<div class="keys">${q.keys.map((k) => `<label>${escH(k.key)} <span class="set">${k.set ? 'saved' : ''}</span></label><input type="password" autocomplete="off" data-dockey="${escH(k.key)}" placeholder="${k.set ? 'Leave empty to keep the saved one' : 'Paste it here'}">`).join('')}</div>` : q.oauth && !q.family ? docSignIn(q) : q.oauth ? '<p>Then sign in to each under Settings &gt; API keys &amp; MCP servers.</p>' : ''}`
+      : `<button class="btn" data-docadd="${escH(q.id)}">Add</button>`}</div>`).join('');
+}
+$('docsGrid').addEventListener('click', async (e) => {
+  const si = e.target.closest('button[data-docsignin]');
+  if (si) {
+    const name = si.dataset.docsignin; si.disabled = true;
+    try { docAuth[name] = await post('mcp-signin', { name }); drawDocs(); watchDoc(name); } catch (err) { si.disabled = false; say('docsOut', 'bad', err.message); }
+    return;
+  }
+  const sd = e.target.closest('button[data-docsend]');
+  if (sd) {
+    const name = sd.dataset.docsend, address = document.querySelector(`[data-docpaste="${CSS.escape(name)}"]`)?.value.trim();
+    if (!address) return say('docsOut', 'bad', 'Paste the address of the page that couldn\'t be reached first.');
+    try { docAuth[name] = await post('mcp-signin-paste', { name, address }); drawDocs(); watchDoc(name); } catch (err) { say('docsOut', 'bad', err.message); }
+    return;
+  }
+  const b = e.target.closest('button[data-docadd]'); if (!b) return;
+  b.disabled = true;
+  try { await post('server-quick', { id: b.dataset.docadd }); await load(); drawDocs(); say('docsOut', 'ok', 'Added. It reaches the Helpdesk agents after the restart at the end.'); }
+  catch (err) { b.disabled = false; say('docsOut', 'bad', err.message); }
+});
+$('docsNext').onclick = async (e) => {
+  const btn = e.target; btn.disabled = true;
+  try {
+    for (const i of document.querySelectorAll('[data-dockey]')) if (i.value.trim()) await post('key', { key: i.dataset.dockey, value: i.value.trim() });
+    await load(); drawDocs();
+    if ((S.docs || []).some((q) => q.added)) okSteps.add('docs');
+    next();
+  } catch (err) { say('docsOut', 'bad', err.message); }
+  finally { btn.disabled = false; }
+};
+
+// 7. Finish
+function summary() {
+  const line = (ok, text) => `<li><i class="d${ok ? ' ok' : ''}"></i>${text}</li>`;
+  const name = (id) => $(id).selectedOptions[0].textContent;
+  $('summary').innerHTML = [
+    line(okSteps.has('ai'), 'AI engine ' + (okSteps.has('ai') ? 'tested' : 'not tested yet')),
+    line(!!S.company.senior, S.company.senior ? `Changes go to ${S.company.senior}` : 'No senior IT email yet'),
+    line(okSteps.has('idp'), okSteps.has('idp') ? `${name('idpPick')} connected` : 'IdP: simulated'),
+    line(okSteps.has('desk'), okSteps.has('desk') ? ($('deskPick').value === 'none' ? 'Built-in ticket desk' : `${name('deskPick')} connected`) : 'Ticketing: built-in desk only'),
+    line(okSteps.has('chat'), okSteps.has('chat') ? `${name('chatPick')} connected` : 'Chat: test chat in the office only'),
+    line((S.docs || []).some((q) => q.added), (S.docs || []).some((q) => q.added) ? `Docs: ${(S.docs || []).filter((q) => q.added).map((q) => q.vendor).join(', ')}` : 'Docs: none added yet'),
+  ].join('');
+}
+async function finish(open) {
+  await post('setup-done');
+  S.done = true; S.doneAt = new Date().toISOString(); okSteps.add('finish');
+  say('finishOut', 'ok', 'Setup complete and saved.');
+  if (!open) return;
+  const r = await post('restart', { force: true }).catch((err) => ({ detail: err.message }));
+  say('finishOut', 'wait', (r.detail || 'Restarting…') + ' The office opens by itself.');
+  const t0 = Date.now();
+  await new Promise((res) => setTimeout(res, 4000));
+  for (;;) { try { if ((await fetch('/api/state', { cache: 'no-store' })).ok) break; } catch {} if (Date.now() - t0 > 120000) break; await new Promise((res) => setTimeout(res, 2000)); }
+  location.href = '/?office';
+}
+$('toFinish').onclick = () => show(sections.findIndex((x) => x.dataset.step === 'finish'));
+$('finish').onclick = (e) => { e.target.disabled = true; finish(true).catch((err) => { say('finishOut', 'bad', err.message); e.target.disabled = false; }); };
+$('skip').onclick = (e) => { e.preventDefault(); finish(false).then(() => { location.href = '/?office'; }).catch((err) => alert(err.message)); };
+
+async function load() {
+  const r = await fetch('/api/settings/setup', { cache: 'no-store' });
+  if (!r.ok) { document.querySelector('main').innerHTML = '<section class="on"><h2>Senior IT only</h2><p class="lead">Setup is for senior IT. Sign in to the office with a senior IT login, or open it on the server itself.</p><a class="btn primary" href="/?office">Open the office</a></section>'; return false; }
+  S = await r.json();
+  mark('aiKeySet', S.ai.tokenSet || S.ai.apiKeySet);
+  mark('msTenantSet', !!S.microsoft.tenant); mark('msClientSet', !!S.microsoft.client); mark('msSecretSet', S.microsoft.keys);
+  mark('jSiteSet', !!S.jira.site); mark('jTokenSet', S.jira.keys);
+  mark('sBotSet', S.slack.keys); mark('sAppSet', S.slack.keys); mark('tHookSet', S.teams.keys);
+  mark('oktaOrgSet', !!S.okta.org); mark('oktaTokenSet', S.okta.keys); mark('gFileSet', !!S.google.file);
+  mark('fdDomainSet', !!S.freshdesk.domain); mark('fdKeySet', S.freshdesk.keys);
+  return true;
+}
+(async () => {
+  if (!(await load())) return;
+  // start from what is already saved
+  const mode = S.ai.tokenSet ? 'token' : S.ai.apiKeySet ? 'api' : 'login';
+  const radio = document.querySelector(`input[name=aimode][value=${mode}]`); radio.checked = true; radio.dispatchEvent(new Event('change'));
+  $('idp').value = S.company.idp; $('domain').value = S.company.domain; $('senior').value = S.company.senior; $('approver').value = S.company.approver;
+  $('msTenant').value = S.microsoft.tenant; $('msClient').value = S.microsoft.client;
+  $('jSite').value = S.jira.site; $('jEmail').value = S.jira.email; $('jCopy').checked = S.jira.copy;
+  $('sChan').value = S.slack.channels;
+  $('oktaOrg').value = S.okta.org; $('gFile').value = S.google.file; $('gAdmin').value = S.google.admin; $('fdDomain').value = S.freshdesk.domain;
+  // dropdowns start from the last pick, else from what is already set up
+  const c = S.choices;
+  $('idpPick').value = c.idp || (S.microsoft.keys ? 'entra' : S.okta.keys ? 'okta' : S.google.file ? 'google' : S.company.idp === 'okta' ? 'google' : S.company.idp === 'okta-microsoft' ? 'okta' : 'entra');
+  $('deskPick').value = c.desk || (S.jira.keys ? 'jira' : S.freshdesk.keys ? 'freshdesk' : 'jira');
+  $('chatPick').value = c.chat || (S.teams.keys && !S.slack.keys ? 'teams' : 'slack');
+  Object.values(PICK).forEach((id) => syncPick($(id)));
+  for (const st of S.steps || []) _add(st);
+  // steps already set up before progress was saved
+  if (S.ai.tokenSet || S.ai.apiKeySet || S.ai.keySet) _add('ai');
+  if (S.microsoft.keys || S.okta.keys) _add('idp');
+  if (S.jira.keys || S.freshdesk.keys) _add('desk');
+  if (S.slack.keys || S.teams.keys) _add('chat');
+  if (S.done) _add('finish');
+  drawDocs(); if ((S.docs || []).some((q) => q.added)) okSteps.add('docs');
+  if ((S.docs || []).some((q) => q.added && q.oauth && !q.family)) docConnected().then(drawDocs);
+  if (S.company.senior) okSteps.add('company');
+  show(0);
+})();
+</script>
+</body>
+</html>

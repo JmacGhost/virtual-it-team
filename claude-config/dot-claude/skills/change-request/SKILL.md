@@ -29,8 +29,11 @@ the service desk). When they decide, the agent who raised it is woken up to carr
 1. Fill in every field: what exactly changes and where, why, who and what is affected, risk (low / medium / high), and how to undo it.
    `related_ticket` is the ticket or project it came from. `requested_by` is your agent name.
 2. Tell the requester on the original ticket (public comment): it's with senior IT for approval, and you'll come back when they decide.
-3. Stop. Don't make the change, and don't say it's done. Never approve, reassign or close a change request yourself: the tools refuse.
+3. Stop. Don't make the change, and don't say it's done. Never approve or reassign a change request, and never close it before senior IT decides: the tools refuse.
 4. When you're woken with the decision: **approved** - do only what was approved, within your own rules (most agents are read-only,
    so usually a person makes the change and you confirm it on the ticket). **rejected** - tell the requester kindly and suggest another way.
+5. **Close the change request too.** Once an approved change is done, resolve the change request with `servicedesk_update_ticket`:
+   what was changed, and how you checked it worked. If it turned out not to be needed (already done, the request was cancelled),
+   close it with the reason instead. A rejected change request is closed for you. Then carry on with the ticket it came from.
 
 Never put passwords, keys or secrets in a change request.

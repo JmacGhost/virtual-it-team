@@ -4,20 +4,23 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Virtual IT Team — Office</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="stylesheet" href="/office.css" />
 </head>
 <body>
 <header>
-  <div class="brand"><span class="logo">VIT</span> <b id="company">Virtual IT Team</b> <span class="sub">IT · Help Desk</span> <span id="live" class="pill">● Connecting</span></div>
+  <div class="brand"><img class="logo" src="/logo.svg" alt="" width="28" height="28"><b id="company">Virtual IT Team</b><span id="live" class="pill">● Connecting</span><span id="ai-total" class="usage" aria-live="polite"></span><span id="sandboxChip" class="sandbox-chip" hidden></span></div>
   <nav>
-    <button id="btn-board">📋 Ticket board</button>
-    <button id="btn-demo">▶ Play demo</button>
-    <a class="btn" href="/">🏢 3D view</a>
-    <a class="btn" href="/settings">⚙️ Settings</a>
+    <button id="btn-board" class="tab">Tickets</button>
+    <button id="btn-demo">Play demo</button>
+    <div class="seg" role="group" aria-label="View"><a href="/">3D</a><span class="on">2D</span></div>
+    <a class="btn" href="/settings">Settings</a>
   </nav>
 </header>
 <main>
-  <aside id="feedPanel"><h2>Live feed</h2><ol id="feed"><li class="muted">Waiting for activity… Give Claude Code an IT request, or press “Play demo”.</li></ol></aside>
+  <aside id="feedPanel"><h2>Live feed</h2><ol id="feed"><li class="muted">Waiting for activity. Give Claude Code an IT request, or press Play demo.</li></ol></aside>
   <section id="floor" aria-label="Office floor"></section>
   <aside id="teamPanel">
     <h2>Team</h2>
@@ -27,7 +30,7 @@
   </aside>
 </main>
 <dialog id="board">
-  <div class="board-head"><h2>📋 Ticket board</h2><span class="muted">Live from the service desk</span><button id="show-cleared" class="btn" hidden></button><button id="close-board" aria-label="Close">✕</button></div>
+  <div class="board-head"><h2>Ticket board</h2><span class="muted">Live from the service desk</span><button id="show-cleared" class="btn" hidden></button><button id="close-board" aria-label="Close">✕</button></div>
   <div id="board-cols"></div>
 </dialog>
 <script src="/office.js"></script>

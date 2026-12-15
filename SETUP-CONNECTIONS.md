@@ -3,7 +3,7 @@
 The Virtual IT Team runs fully simulated until you add your keys. Add only what you have;
 anything left empty stays simulated (`VIT_SIMULATE=on`).
 
-**The quick way:** `npm run connect`. It goes role by role (Source of Truth, Help Desk, People & Onboarding, IT Assets,
+**The quick way:** `npm run connect`. It goes role by role (Source of Truth, Helpdesk, People & Onboarding, IT Assets,
 Endpoint, Network, Security), asks for each key, saves it in `.env`, switches the connection on and reinstalls the
 agents so each role gets only its own connections. `npm run connect -- --role security` does one role;
 `npm run connect -- --status` shows what's connected. The full list of what each role uses, and where to get
@@ -20,14 +20,14 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
    service desk, and the agents can also look up requests, alerts and on-call in Jira Service Management. It uses Atlassian's own
    MCP server and passes on only a safe list of tools: agents can't approve requests there.
    1. Atlassian Administration > Rovo > Rovo MCP server > Authentication: allow API tokens.
-   2. id.atlassian.com > Security > API tokens > **Create API token with scopes**, app **Rovo MCP**: `read:jsm:agent-interface`,
+   2. id.atlassian.com > Security > API tokens > **Create API token with scopes**, app **Atlassian MCP** (not Legacy; formerly Rovo MCP): `read:jsm:agent-interface`,
       `read:jira:agent-interface`, `search:jira:agent-interface`. Add `write:jsm:agent-interface` and `write:jira:agent-interface`
       only if agents may change requests.
    3. Put `ATLASSIAN_SITE`, `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN` in Settings > Keys and switch on **jsm** in Settings > Tools.
    **Copy tickets to Jira:** switch on **Copy new tickets to Jira Service Management** in Settings > Guard rails (the token then needs
    the two write scopes). Every new ticket is also created in Jira, the conversation is added with the name of whoever wrote each message, and the status follows.
    Jira needs a resolution called **Done** (Jira admin settings > Work items > Resolutions), or finished requests stay in its open lists.
-   Change requests, project steps, joiner/leaver work and the agents' internal notes
+   Change requests are copied too (approval still happens here, not in Jira). Project steps, joiner/leaver work and the agents' internal notes
    aren't copied.
    **Work on requests from Jira:** switch on **Work on new requests raised in Jira** in the same place. A new request becomes a ticket
    here and goes to triage. The team's public replies are sent to the person in Jira, under the name of the account that made the token, and what they
@@ -38,7 +38,7 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
    under the name of the account that made the token.
 3. **Identity provider: pick one, set it up in one place.** `npm run connect` asks this first (or set
    `VIT_IDENTITY_PROVIDER=microsoft` or `okta` in `.env`), then asks only for that side's keys and MCP servers, and every role
-   uses them: Help Desk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs).
+   uses them: Helpdesk (users, groups, access, SSO), People (joiners and leavers), Endpoint (Intune) and Security (sign-in logs).
    `npm run connect -- --role identity` does just this part. Changes in your identity provider still go to senior IT first.
 
    **3a. Microsoft 365 / Entra ID / Intune** (`VIT_IDENTITY_PROVIDER=microsoft`): create an app registration
@@ -86,7 +86,7 @@ and suggests the read-only ones; only those are given to the agents. `npm run co
    - **Okta MCP server** (optional, read-only): an Okta API Services app with only `.read` scopes; set `OKTA_MCP_CLIENT_ID`
      (and a key pair, or leave it for browser sign-in). Needs `uv`.
    - **Google Workspace MCP server** (optional, read-only): Gmail, Drive, Calendar, Docs, Sheets and Chat for the Access
-     Manager, Help Desk and Head of Security. In Google Cloud enable those APIs, create an OAuth client (Desktop app), and set
+     Manager, Helpdesk and Security Engineer. In Google Cloud enable those APIs, create an OAuth client (Desktop app), and set
      `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and `USER_GOOGLE_EMAIL` (the IT admin it signs in as). It runs with
      `--read-only`; anything that changes Google (sharing, delegation, mail settings) is raised as a change request.
    - Only for locking leavers: `OKTA_ALLOW_ACCOUNT_LOCK=true`. It suspends the Okta user (reversible), ends Okta
@@ -180,7 +180,7 @@ Then load the keys and start: `set -a; . ./.env; set +a; claude` (or `npm run li
      `config/extra-mcp-servers.json` for the security agents; enable, fill in, list only read-only tools in `allow`, run `npm run install-config`.
    - **What matters to you**: list the tools you run in `config/security-stack.json` (used to match CISA known-exploited
      vulnerabilities), your controls in `config/security-baseline.json`, news sources in `config/security-feeds.json`.
-   - Every alert becomes a ticket (`[Security high] ...`), Help Desk Triage hands it to the Head of Security; repeats and
+   - Every alert becomes a ticket (`[Security high] ...`), Helpdesk Triage hands it to the Security Engineer; repeats and
      recoveries are added to the same ticket.
 
 Safety defaults: Microsoft 365, Okta and Google are read-only except the mapped group changes and locking leavers;

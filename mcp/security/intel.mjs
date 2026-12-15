@@ -1,4 +1,4 @@
-// Threat intelligence for the Head of Security: CISA Known Exploited Vulnerabilities matched against the
+// Threat intelligence for the Security Engineer: CISA Known Exploited Vulnerabilities matched against the
 // tools this company runs (config/security-stack.json), plus security news feeds (config/security-feeds.json).
 // Public sources, no keys. Offline: data/mock/security.json.
 import path from 'node:path';

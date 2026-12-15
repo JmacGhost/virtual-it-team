@@ -1,0 +1,43 @@
+# Virtual IT Team SANDBOX: a test copy that wipes itself every 10 days and starts fresh with the demo company.
+# Sign-ins and Settings are kept across wipes. The interval is VIT_SANDBOX_DAYS in .env (start-all.sh reads .env last). Set up by deploy/sandbox/setup.mjs, which names everything after
+# this folder (so several sandboxes can run side by side, e.g. vit-sandbox, vit-sandbox-2).
+# Reached only over Tailscale at https://{{NAME}}.<your-tailnet>.ts.net (no public internet, no LAN port).
+#
+# The whole folder is mounted as /app, so Settings > Update & restart changes this folder and survives restarts.
+
+services:
+  {{NAME}}:
+    build: .
+    image: {{NAME}}:local
+    container_name: {{NAME}}
+    # bring the packages up to date after an update, then start the office, chat and listener
+    command: ["sh", "-c", "npm install --omit=dev --no-fund --no-audit --loglevel=error || true; exec sh scripts/start-all.sh"]
+    env_file: .env
+    environment:
+      OFFICE_HOST: 0.0.0.0
+      CHAT_HOST: 0.0.0.0
+    volumes:
+      - .:/app
+      - {{NAME}}-modules:/app/node_modules
+      - {{NAME}}-home:/home/node        # Claude Code's own settings and MCP sign-ins
+    restart: unless-stopped
+
+  {{NAME}}-ts:
+    image: tailscale/tailscale:stable
+    container_name: {{NAME}}-ts
+    environment:
+      TS_AUTHKEY: "PASTE-TAILSCALE-AUTH-KEY-HERE"
+      TS_HOSTNAME: {{NAME}}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    volumes:
+      - ./tailscale/state:/var/lib/tailscale
+      - ./tailscale/serve.json:/config/serve.json:ro
+    depends_on:
+      - {{NAME}}
+    restart: unless-stopped
+
+volumes:
+  {{NAME}}-modules:
+  {{NAME}}-home:

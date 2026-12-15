@@ -5,11 +5,14 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
 import { createSettings, settingsAllowed, whoFrom } from './settings.mjs';
-import { createAuth, allowed } from './auth.mjs';
+import { createAuth, allowed, hashPassword } from './auth.mjs';
+import { qrSvg } from './qr.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 import { handleDevice } from './remote.mjs';
 import { createUpdater } from './update.mjs';
+import { createSandbox } from './sandbox.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
 import { appsView } from '../mcp/integrations/apps.mjs';
 
@@ -36,7 +39,7 @@ function syncCustomRoles() {
   for (const id of customIds) if (!now.has(id)) { agents.delete(id); customIds.delete(id); }
   for (const [id, r] of now) {
     customIds.add(id);
-    const label = r.title || id.replace(/-/g, ' ').replace(/\b./g, (c) => c.toUpperCase());
+    const label = r.title || id.replace(/help-desk/g, 'helpdesk').replace(/-/g, ' ').replace(/\b./g, (c) => c.toUpperCase());
     agents.set(id, { emoji: '🧩', status: 'idle', activity: [], ...agents.get(id), id, name: label, department: 'helpdesk', role: r.description });
   }
 }
@@ -60,13 +63,22 @@ function clearOffice() {
 }
 function tickets() {
   try {
-    return JSON.parse(fs.readFileSync(TICKETS, 'utf8')).tickets.map(({ comments, ...t }) => ({ ...t, comment_count: comments.length }));
+    let usage = {}; try { usage = JSON.parse(fs.readFileSync(path.join(path.dirname(TICKETS), 'ai-usage.json'), 'utf8')); } catch {} // written by the listener
+    return JSON.parse(fs.readFileSync(TICKETS, 'utf8')).tickets.map(({ comments, ...t }) => ({ ...t, comment_count: comments.length, ...(usage[t.id] ? { ai_usage: usage[t.id] } : {}) }));
   } catch {
     return [];
   }
 }
+// Sandbox (VIT_SANDBOX_DAYS): wipes itself and starts fresh every N days; restarting afterwards starts the listener fresh too
+const sandbox = createSandbox({ root, log: (m) => console.log(m) });
+function afterSandboxWipe() {
+  feed.length = 0; clearedAt = null;
+  broadcast();
+  if (!supervised()) relaunch();
+  setTimeout(() => process.exit(0), 500);
+}
 function state() {
-  return { company: team.company, departments: team.departments.map((d) => ({ id: d.id, name: d.name, color: d.color })), agents: [...agents.values()], feed: feed.slice(-100), cleared_at: clearedAt, tickets: tickets() };
+  return { company: team.company, departments: team.departments.map((d) => ({ id: d.id, name: d.name, color: d.color })), agents: [...agents.values()], feed: feed.slice(-100), cleared_at: clearedAt, tickets: tickets(), sandbox: sandbox.info() };
 }
 function broadcast() {
   const data = `data: ${JSON.stringify(state())}\n\n`;
@@ -135,7 +147,8 @@ function applyEvent(ev) {
 let lastMtime = 0;
 setInterval(() => {
   try {
-    const m = fs.statSync(TICKETS).mtimeMs;
+    let m = fs.statSync(TICKETS).mtimeMs;
+    try { m += fs.statSync(path.join(path.dirname(TICKETS), 'ai-usage.json')).mtimeMs; } catch {} // AI use per ticket, written by the listener
     if (m !== lastMtime) {
       lastMtime = m;
       broadcast();
@@ -145,7 +158,7 @@ setInterval(() => {
 
 // Changes when the pages do. An open page that reconnects after an update sees a new one and reloads itself.
 const PAGE_VERSION = ['3d.html', 'office3d.js', 'office3d.css', 'index.html', 'office.js', 'office.css'].reduce((h, f) => h.update(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'public', f))), crypto.createHash('sha256')).digest('hex').slice(0, 12);
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.png': 'image/png', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' };
 const THREE_DIR = path.join(root, 'node_modules', 'three');
 
 // The test chat lives in the chat gateway (started by npm run listen); the office page talks to it through here.
@@ -177,12 +190,27 @@ const settings = createSettings({ root, auth, sd: localDesk });
 const updater = createUpdater({ root });
 // what is waiting for a restart: kept until this process restarts, so reloading the page doesn't lose it
 const restartWhy = new Set();
+// Docker / systemd start us again when we exit; on a plain machine (npm run office + npm run listen) we start ourselves again
+const supervised = () => fs.existsSync('/.dockerenv') || !!process.env.INVOCATION_ID || process.env.VIT_SETTINGS_RESTART === 'on' || process.env.VIT_START_ALL === '1'; // npm start (start-all.sh) starts us again too
+function relaunch() {
+  const log = (f) => `>> "${path.join(root, 'data', f)}" 2>&1`;
+  // stop this folder's listener (only processes whose working folder is this install), wait for the office to exit, start both
+  const sh = `sleep 1
+for p in $(pgrep -f 'scripts/ticket-listener.mjs'); do [ "$(lsof -a -d cwd -p $p -Fn 2>/dev/null | sed -n 's/^n//p')" = "${root}" ] && kill $p; done
+while kill -0 ${process.pid} 2>/dev/null; do sleep 0.5; done
+cd "${root}" && mkdir -p data
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
+nohup node office/server.mjs ${log('office.log')} &
+nohup node scripts/ticket-listener.mjs ${log('listen.log')} &`;
+  spawn('/bin/sh', ['-c', sh], { cwd: root, detached: true, stdio: 'ignore' }).unref();
+}
 syncCustomRoles();
 const busyAgents = () => [...agents.values()].filter((a) => ['briefing', 'working'].includes(a.status)).map((a) => a.id);
 async function handleSettings(req, res, url) {
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (!settingsAllowed(req)) return send(403, { error: 'Settings are for senior IT: sign in to the office with a senior IT login (VIT_SETTINGS=on, VIT_SETTINGS_USERS), or open it on the server itself.' });
-  if (req.method === 'GET' && url.pathname === '/api/settings') return send(200, { ...settings.view(), busy: busyAgents(), restartWhy: [...restartWhy], canRestart: fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on' });
+  if (req.method === 'GET' && url.pathname === '/api/settings') return send(200, { ...settings.view(), busy: busyAgents(), restartWhy: [...restartWhy], canRestart: true });
+  if (req.method === 'GET' && url.pathname === '/api/settings/setup') return send(200, settings.setupView());
   // apps, owners, approvals and who has access (read-only)
   if (req.method === 'GET' && url.pathname === '/api/settings/apps') {
     const dataDir = path.dirname(TICKETS);
@@ -221,6 +249,15 @@ async function handleSettings(req, res, url) {
       ai: () => settings.setAi(j, by),
       'ai-models': () => settings.aiModels(j),
       'ai-test': () => settings.testAi(j),
+      'claude-signin': () => settings.claudeSignIn(j, by),
+      'claude-signin-status': () => settings.claudeSignInStatus(),
+      'claude-signin-code': () => settings.claudeSignInCode(j.code, by),
+      'claude-trust': () => settings.trustClaudeFolder(by),
+      'claude-signout': () => settings.claudeSignOut(by),
+      'mcp-auth': () => settings.mcpAuth(),
+      'mcp-signin': () => settings.mcpSignIn(String(j.name || ''), by),
+      'mcp-signin-paste': () => settings.mcpSignInPaste(String(j.name || ''), j.address),
+      'mcp-signin-status': () => settings.mcpSignInStatus(String(j.name || '')),
       key: () => settings.setKey(j.key, j.value, by),
       'device-code': () => settings.deviceCode(j, by),
       'key-add': () => settings.addKey(j, by),
@@ -230,6 +267,10 @@ async function handleSettings(req, res, url) {
       'sso-login': () => settings.setSsoLogin(j, by),
       'sso-local-add': () => settings.addLocalAccount(j, by),
       'sso-local-remove': () => settings.removeLocalAccount(j.user, by),
+      'setup-test': () => settings.setupTest(j.what),
+      'setup-done': () => settings.setupDone(by),
+      'setup-step': () => settings.setupStep(String(j.step || ''), by),
+      'setup-save': () => settings.setupSave(j, by),
       'update-check': () => updater.check(),
       update: async () => {
         const busy = busyAgents();
@@ -240,9 +281,9 @@ async function handleSettings(req, res, url) {
         return { ...r, detail: r.detail + ' Restart it now: stop and start npm run office and npm run listen.' };
       },
       restart: () => {
-        if (!(fs.existsSync('/.dockerenv') || process.env.VIT_SETTINGS_RESTART === 'on')) return { ok: false, detail: 'Restart it yourself here: stop and start npm run office and npm run listen.' };
         const busy = busyAgents();
-        if (busy.length && !j.force) return { ok: false, busy, detail: `Not restarting: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish, or press Restart anyway: their work stops, and the Help Desk Lead picks up open tickets.` };
+        if (busy.length && !j.force) return { ok: false, busy, detail: `Not restarting: ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} working. Try again when they finish, or press Restart anyway: their work stops, and the Helpdesk Lead picks up open tickets.` };
+        if (!supervised()) relaunch();
         setTimeout(() => process.exit(0), 500); // start-all.sh stops the listener too and Docker starts both again
         return { ok: true, detail: 'Restarting the team. The office comes back in about 30 seconds.' };
       },
@@ -267,7 +308,7 @@ function sameOrigin(req) {
   try { return new URL(o).host === req.headers.host; } catch { return false; }
 }
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-function loginPage(res, { next = '/', error = '', code: askCode = false } = {}, code = 200) {
+function loginPage(res, { req = null, next = '/', error = '', code: askCode = false } = {}, code = 200) {
   const c = auth.config();
   const buttons = auth.enabledProviders(c).map((p) => `<a class="b" href="/auth/start/${esc(p.id)}?next=${encodeURIComponent(next)}">Sign in with ${esc(p.name)}</a>`).join('');
   const local = askCode
@@ -276,33 +317,54 @@ function loginPage(res, { next = '/', error = '', code: askCode = false } = {}, 
     ? `<form method="post" action="/auth/local"><input type="hidden" name="next" value="${esc(next)}"><label>User name<input name="user" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button></form>` : '';
   res.writeHead(code, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' });
   res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Virtual IT Team</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1020;color:#e8ecf8;font:15px/1.5 system-ui,sans-serif}main{width:min(380px,92vw);background:#121933;border:1px solid #26304f;border-radius:14px;padding:28px}h1{font-size:20px;margin:0 0 18px}.b,button{display:block;width:100%;box-sizing:border-box;text-align:center;padding:11px;margin:8px 0;border-radius:9px;border:1px solid #33406a;background:#1a2346;color:#fff;text-decoration:none;font:inherit;font-weight:600;cursor:pointer}button{background:#3b6cff;border-color:#3b6cff}label{display:block;margin:10px 0;color:#a9b3d1;font-size:13.5px}input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:9px;border-radius:8px;border:1px solid #33406a;background:#0b1020;color:#fff;font:inherit}.err{background:#3a1626;border:1px solid #5a2a40;color:#ffd5e0;padding:10px;border-radius:8px}hr{border:0;border-top:1px solid #26304f;margin:16px 0}</style></head>
-<body><main><h1>Sign in to the Virtual IT Team</h1>${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}${buttons}${buttons && local ? '<hr>' : ''}${local}${!buttons && !local ? '<p>No sign-in is set up yet. Senior IT can set it up in Settings on the server itself.</p>' : ''}</main></body></html>`);
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#05070F;color:#E9EDF7;font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}main{width:min(380px,92vw);background:#0B1020;border:1px solid #1A2236;border-radius:12px;padding:28px}.mark{display:block;margin:0 0 16px}h1{font-size:20px;font-weight:600;margin:0 0 18px}.b,button{display:block;width:100%;box-sizing:border-box;text-align:center;padding:11px;margin:8px 0;border-radius:8px;border:1px solid #2B3243;background:transparent;color:#fff;text-decoration:none;font:inherit;font-weight:600;cursor:pointer}button{background:#1F6BFF;border-color:#1F6BFF}button:hover{background:#1858D6}.b:hover{background:#0F1629}label{display:block;margin:10px 0;color:#8E98B3;font-size:13.5px}input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:9px;border-radius:8px;border:1px solid #1A2236;background:#05070F;color:#fff;font:inherit}input:focus{outline:none;border-color:#4D8CFF}.err{background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.4);color:#FFC9C9;padding:10px;border-radius:8px}hr{border:0;border-top:1px solid #1A2236;margin:16px 0}</style></head>
+<body><main><svg class="mark" width="40" height="40" viewBox="0 0 256 256" aria-hidden="true"><rect x="6" y="6" width="244" height="244" rx="56" fill="#05070F" stroke="#1F6BFF" stroke-width="12"/><path fill="#fff" d="M58 66H104L146 194H112Z"/><path fill="#fff" d="M154 66H200L170 158L136 136Z"/></svg><h1>Sign in to the Virtual IT Team</h1>${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}${buttons}${buttons && local ? '<hr>' : ''}${local}${!buttons && !local ? firstRun(req, next) : ''}</main></body></html>`);
+}
+// No account and no sign-in provider yet: on the server itself, create the first senior IT admin here
+// (password, then 2FA on My account). From anywhere else, nothing can be created; the office is still open.
+function firstRun(req, next) {
+  if (req && loopback(req)) return `<p>Create the admin account for this office. It's senior IT: it opens Settings, tickets and approvals. You'll set up 2FA straight after.</p><form method="post" action="/auth/setup"><input type="hidden" name="next" value="${esc(next)}"><label>User name<input name="user" autocomplete="username" value="admin" required></label><label>Password (12 characters or more)<input name="password" type="password" autocomplete="new-password" minlength="12" required></label><label>Password again<input name="password2" type="password" autocomplete="new-password" minlength="12" required></label><button>Create admin account</button></form>`;
+  return `<p>Sign-in isn't set up yet, so the office is open on this network.</p><a class="b" href="/">Open the office</a><p>To add your admin account, open this page on the server itself (http://localhost:4317/login).</p>`;
 }
 async function handleAuth(req, res, url) {
   const go = (location, cookies = []) => { res.writeHead(302, { location, 'set-cookie': cookies, 'cache-control': 'no-store' }); res.end(); };
   const next = url.searchParams.get('next') || '/';
   try {
-    if (url.pathname === '/login') return loginPage(res, { next });
-    if (url.pathname === '/auth/logout') return go('/login', auth.logout(req));
+    if (url.pathname === '/login') return loginPage(res, { req, next });
+    if (url.pathname === '/auth/logout') return go(auth.loginOn() ? '/login' : '/', auth.logout(req));
+    if (url.pathname === '/auth/setup' && req.method === 'POST') {
+      const c = auth.config();
+      if (!sameOrigin(req) || !loopback(req)) return loginPage(res, { req, error: 'Create the first admin on the server itself' }, 403);
+      if (auth.localAccounts(c).length || auth.enabledProviders(c).length) return loginPage(res, { req, error: 'Sign-in is already set up: sign in instead' }, 409);
+      let body = ''; for await (const ch of req) { body += ch; if (body.length > 4e3) return res.writeHead(413).end(); }
+      const f = new URLSearchParams(body);
+      const u = String(f.get('user') || '').trim().toLowerCase(), pw = String(f.get('password') || '');
+      try {
+        if (!/^[a-z0-9][\w.@-]{0,59}$/.test(u)) throw new Error('A user name is letters, numbers, dots, dashes or an email address');
+        if (pw.length < 12) throw new Error('Use a password of 12 characters or more');
+        if (pw !== f.get('password2')) throw new Error("The two passwords don't match");
+      } catch (e) { return loginPage(res, { req, error: e.message }, 400); }
+      auth.save({ ...c, on: true, local: { enabled: true, accounts: [{ user: u, role: 'senior-it', hash: hashPassword(pw) }] } });
+      return go('/account', auth.localLogin(req, u, pw).cookies);
+    }
     if (url.pathname === '/auth/me') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(auth.user(req) || null)); }
     if (url.pathname === '/auth/local' && req.method === 'POST') {
-      if (!sameOrigin(req)) return loginPage(res, { error: 'Wrong origin' }, 403);
+      if (!sameOrigin(req)) return loginPage(res, { req, error: 'Wrong origin' }, 403);
       let body = ''; for await (const c of req) { body += c; if (body.length > 8e3) return res.writeHead(413).end(); }
       const f = new URLSearchParams(body);
       const n = f.get('next') || '/';
       try {
         const r = auth.localLogin(req, f.get('user'), f.get('password'));
-        if (r.need2fa) { res.setHeader('set-cookie', r.cookies); return loginPage(res, { next: n, code: true }); }
+        if (r.need2fa) { res.setHeader('set-cookie', r.cookies); return loginPage(res, { req, next: n, code: true }); }
         return go(/^\/(?!\/)/.test(n) ? n : '/', r.cookies);
-      } catch (e) { return loginPage(res, { next: n, error: e.message }, 401); }
+      } catch (e) { return loginPage(res, { req, next: n, error: e.message }, 401); }
     }
     if (url.pathname === '/auth/local/2fa' && req.method === 'POST') {
-      if (!sameOrigin(req)) return loginPage(res, { error: 'Wrong origin' }, 403);
+      if (!sameOrigin(req)) return loginPage(res, { req, error: 'Wrong origin' }, 403);
       let body = ''; for await (const c of req) { body += c; if (body.length > 2e3) return res.writeHead(413).end(); }
       const f = new URLSearchParams(body);
       const n = f.get('next') || '/';
-      try { return go(/^\/(?!\/)/.test(n) ? n : '/', auth.localLogin2fa(req, f.get('code')).cookies); } catch (e) { return loginPage(res, { next: n, code: !/again/.test(e.message), error: e.message }, 401); }
+      try { return go(/^\/(?!\/)/.test(n) ? n : '/', auth.localLogin2fa(req, f.get('code')).cookies); } catch (e) { return loginPage(res, { req, next: n, code: !/again/.test(e.message), error: e.message }, 401); }
     }
     // My account (account.html): who am I, change my password, 2FA on and off. JSON, same site only.
     if (url.pathname.startsWith('/auth/account')) {
@@ -317,7 +379,7 @@ async function handleAuth(req, res, url) {
       let j = {}; try { j = JSON.parse(body || '{}'); } catch { return json(400, { error: 'Bad request' }); }
       try {
         if (url.pathname === '/auth/account/password') { const r = auth.changePassword(req, j.current, j.next); return json(200, { ok: true }, r.cookies); }
-        if (url.pathname === '/auth/account/2fa/start') { const r = auth.start2fa(req); return json(200, { secret: r.secret, uri: r.uri }, r.cookies); }
+        if (url.pathname === '/auth/account/2fa/start') { const r = auth.start2fa(req); return json(200, { secret: r.secret, uri: r.uri, qr: qrSvg(r.uri) }, r.cookies); }
         if (url.pathname === '/auth/account/2fa/confirm') { const r = auth.confirm2fa(req, j.code); return json(200, { ok: true }, r.cookies); }
         if (url.pathname === '/auth/account/2fa/off') { auth.disable2fa(req, j.code); return json(200, { ok: true }); }
       } catch (e) { return json(400, { error: e.message }); }
@@ -327,7 +389,7 @@ async function handleAuth(req, res, url) {
     if (m && m[1] === 'start') { const s = await auth.start(req, m[2], next); return go(s.location, [s.cookie]); }
     if (m && m[1] === 'callback') { const r = await auth.callback(req, m[2], url.searchParams); return go(r.location, r.cookies); }
   } catch (e) {
-    return loginPage(res, { error: e.message }, 400);
+    return loginPage(res, { req, error: e.message }, 400);
   }
   res.writeHead(404).end('Not found');
 }
@@ -346,6 +408,10 @@ const server = http.createServer((req, res) => {
     if (!req.vitUser) {
       if (api) { res.writeHead(401, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'Sign in first' })); }
       res.writeHead(302, { location: `/login?next=${encodeURIComponent(url.pathname + url.search)}` }); return res.end();
+    }
+    if (req.vitUser.provider === 'local' && req.vitUser.role === 'senior-it' && !auth.myAccount(req)?.totp && !/^\/account(\.html|\.js)?$/.test(url.pathname)) {
+      if (api) { res.writeHead(403, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'Turn on 2FA on My account first' })); }
+      res.writeHead(302, { location: '/account' }); return res.end();
     }
     if (!allowed(req.vitUser.role, url.pathname)) {
       if (api) { res.writeHead(403, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'Your role does not open this' })); }
@@ -383,6 +449,14 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (url.pathname === '/api/sandbox/reset') { // senior IT: wipe the sandbox now (Settings and the office's sandbox chip)
+    if (req.method !== 'POST' || req.headers['x-vit-office'] !== '1') return res.writeHead(405).end();
+    if (!settingsAllowed(req)) return res.writeHead(403, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Only senior IT can reset the sandbox' }));
+    if (!sandbox.info()) return res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'This copy is not a sandbox' }));
+    const i = sandbox.wipe(`senior IT (${whoFrom(req) || 'office'})`);
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, ...i, detail: 'Sandbox wiped. The team restarts with the demo company in about 30 seconds.' }));
+    return afterSandboxWipe();
+  }
   if (url.pathname === '/api/clear') {
     if (req.method !== 'POST' || req.headers['x-vit-office'] !== '1') return res.writeHead(405).end(); // the header keeps other websites out
     clearOffice();
@@ -406,7 +480,9 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'max-age=86400' });
     return fs.createReadStream(f).pipe(res);
   }
-  const rel = url.pathname === '/' ? '3d.html' : url.pathname === '/2d' ? 'index.html' : url.pathname === '/settings' ? 'settings.html' : url.pathname === '/account' ? 'account.html' : decodeURIComponent(url.pathname);
+  // first run: senior IT lands on the setup wizard until it is finished or skipped
+  if (url.pathname === '/' && !url.searchParams.has('office') && settingsAllowed(req) && !settings.setupView().done) { res.writeHead(302, { location: '/setup' }); return res.end(); }
+  const rel = url.pathname === '/setup' ? 'setup.html' : url.pathname === '/' || url.pathname === '/3d' ? '3d.html' : url.pathname === '/2d' ? 'index.html' : url.pathname === '/settings' ? 'settings.html' : url.pathname === '/account' ? 'account.html' : decodeURIComponent(url.pathname);
   const file = path.join(here, 'public', path.normalize(rel).replace(/^(\.\.[/\\])+/, ''));
   if (!file.startsWith(path.join(here, 'public')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end('Not found');
   res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': file.includes(`${path.sep}models${path.sep}`) ? 'max-age=86400' : 'no-store' });
@@ -414,3 +490,4 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => console.log(`Virtual IT Team office: http://${HOST}:${PORT}`));
+sandbox.start({ onWiped: afterSandboxWipe }); // after everything above is defined: a wipe that is due at start restarts the team

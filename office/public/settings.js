@@ -39,12 +39,14 @@
     renderRail();
   }
 
-  const nice = (id) => String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
+  const nice = (id) => String(id).replace(/help-desk/gi, 'helpdesk').replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/\b(it|ai)\b/gi, (w) => w.toUpperCase()).replace(/\bopenai\b/i, 'OpenAI');
   const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
   const dot = (ok, on, off) => `<span class="dot${ok ? ' ok' : ''}">${ok ? on : off}</span>`;
-  const TITLES = { apps: 'Apps and owners', chat: 'Chat', restart: 'Update & restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', keys: 'API keys & MCP servers' };
+  const TITLES = { setup: 'Setup', apps: 'Apps and owners', chat: 'Chat', restart: 'Update & restart', roles: 'Roles', access: 'Access', mcp: 'Tools', guards: 'Guard rails', rules: 'Team rules', ai: 'AI engine', signin: 'Sign-in', accounts: 'Accounts', keys: 'API keys & MCP servers' };
   const doneSteps = () => { try { return JSON.parse(localStorage.getItem('vitSetupDone') || '{}'); } catch { return {}; } };
   document.addEventListener('click', (e) => {
+    const o = e.target.closest('[data-open]');
+    if (o) { history.replaceState(null, '', '#' + o.dataset.open); show(o.dataset.open); return; }
     const b = e.target.closest('.donebtn'); if (!b) return;
     const d = doneSteps(); d[b.dataset.step] = !d[b.dataset.step]; localStorage.setItem('vitSetupDone', JSON.stringify(d)); renderRail();
   });
@@ -81,19 +83,18 @@
     const marked = doneSteps();
     for (const [t, auto] of Object.entries(ok)) {
       const v = t === 'restart' ? auto : marked[t] ? true : auto === null ? null : false;
-      const head = document.querySelector(`section#${t} > .head`);
-      if (head && t !== 'restart') {
-        let b = head.querySelector('.donebtn');
-        if (!b) { b = document.createElement('button'); b.className = 'btn donebtn'; b.dataset.step = t; head.appendChild(b); }
-        b.textContent = marked[t] ? '✓ Completed (undo)' : 'Mark as complete';
-        b.classList.toggle('primary', !marked[t]);
-        b.title = marked[t] && auto === false ? 'Marked complete, but some of it still looks unfinished' : '';
-      }
       const el = $('step-' + t); if (!el) continue;
-      el.textContent = v ? '✓' : String([...document.querySelectorAll('nav.rail button')].findIndex((b) => b.dataset.tab === t) + 1);
+      el.textContent = v ? '✓' : String([...document.querySelectorAll('nav.rail button .num')].findIndex((n) => n.id === 'step-' + t) + 1);
       el.className = 'num' + (v ? ' ok' : v === null ? ' opt' : '');
       el.parentElement.title = v ? 'Set up' : v === null ? 'Optional' : 'Not set up yet';
     }
+    // the Setup tab: steps 1 to 9 in order, each with its state, a way to open it and to mark it complete
+    const STEPS = [['ai', 'Pick the AI the agents use and sign it in.'], ['keys', 'Add the MCP servers you use and fill in their keys.'],
+      ['guards', 'Company domain, senior IT and what agents may do on their own.'], ['mcp', 'Switch on the tools each server gives the team.'],
+      ['access', 'Choose which agents use each server, and at what level.'], ['chat', 'Connect Slack, Teams or a webhook so people can ask for help.'],
+      ['roles', 'Optional: adjust or add roles.'], ['rules', 'Optional: adjust the rules every agent follows.'], ['signin', 'Turn on sign-in so only your team can open Settings.']];
+    $('setupList').innerHTML = STEPS.map(([t, what]) => `<li><span class="txt"><b>${esc(TITLES[t])}</b><span>${esc(what)}</span></span><button class="btn" data-open="${t}">Open</button></li>`).join('');
+    if ($('meta-setup')) $('meta-setup').textContent = '';
     $('restartState').innerHTML = restartWhy.size ? tag('warn', 'Restart needed') : tag('ok', 'Up to date');
     $('restartNote').textContent = restartWhy.size ? `Waiting to apply: ${[...restartWhy].join('; ')}.` : (S.canRestart ? 'Nothing waiting. You can still restart if the team seems stuck.' : 'Restart it yourself here: stop and start npm run office and npm run listen.');
     $('restartBtn2').hidden = !S.canRestart;
@@ -134,12 +135,40 @@
       <div class="body"><div class="actions"><span class="left">Then set each agent's level under Access.</span><button class="btn primary" id="toolSave" data-server="${esc(name)}">Save tools</button></div></div>`;
     box.scrollIntoView({ block: 'nearest' });
   }
+  // Keys column: the keys a server needs, and for servers that sign in through the browser (Confluence, Notion...)
+  // whether Claude Code is signed in to it, since those have no key here to show
+  function keysCell(s) {
+    const keys = (s.keys || []).map((k) => tag(k.set ? 'ok' : 'warn', `${k.key} ${k.set ? 'set' : 'not set'}`));
+    if (isOauth(s)) {
+      const st = mcpAuth?.servers?.[s.name];
+      keys.push(!s.enabled ? '<span class="sub">Signs in through the browser</span>'
+        : !S.claudeTrusted ? tag('warn', 'Needs this folder trusted first')
+        : !mcpAuth ? '<span class="sub">Browser sign-in: checking…</span>'
+        : st === 'connected' ? tag('ok', 'Signed in (browser)')
+        : `${tag('warn', 'Needs sign-in')} <a href="#keys">Sign in</a>`);
+      if (!mcpAuth && s.enabled) setTimeout(() => loadMcpAuth(), 0);
+    }
+    return keys.length ? keys.join('') : `<span class="sub">${s.builtIn || s.where?.startsWith('node ') ? 'No keys needed' : 'None'}</span>`;
+  }
+  // a warning (with the fix) when Claude Code doesn't trust this folder: it then ignores the team's own settings
+  function trustNote() {
+    if (S.claudeTrusted !== false) return '';
+    return `<div class="panel" style="border-color:#F0B44C"><h3>Claude Code doesn't trust this folder yet</h3><div class="body"><p class="note">Until it does, Claude Code ignores this team's own settings here: the MCP servers you added (Confluence, Notion…) stay "awaiting approval" and can't sign in, and the agents' tool permissions aren't applied. Trusting it is the same as answering yes to Claude Code's "Do you trust the files in this folder?" question, for this folder only.</p><div class="actions"><span class="left"></span><button class="btn primary" data-claudetrust>Trust this folder</button></div></div></div>`;
+  }
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-claudetrust]'); if (!b) return;
+    if (!confirm('Let Claude Code trust this folder? It then applies this team\'s own settings here: the MCP servers you added and the agents\' tool permissions.')) return;
+    b.disabled = true;
+    try { await quiet('claude-trust'); S.claudeTrusted = true; mcpAuth = null; renderServers(); drawAdded(); loadMcpAuth(true); }
+    catch (err) { b.disabled = false; alert(err.message); }
+  });
   function renderServers() {
+    if ($('toolsTrust')) $('toolsTrust').innerHTML = trustNote();
     const mine = S.servers.filter((s) => !s.builtIn);
     $('serverList').innerHTML = !mine.length ? '<tr><td colspan="4" class="sub">No MCP servers yet. Add your own below.</td></tr>' : mine.map((s) => `
       <tr><td><b>${esc(s.name)}</b> ${s.builtIn ? tag('info', 'Built in') : ''}
-          <span class="where">${s.builtIn ? 'Part of the team. Always on.' : esc(s.vendor)}${s.where ? `, ${esc(s.where)}` : ''}${s.auth ? `, ${esc(s.auth)}` : ''}</span></td>
-        <td><div class="keys">${s.keys?.length ? s.keys.map((k) => tag(k.set ? 'ok' : 'warn', `${k.key} ${k.set ? 'set' : 'not set'}`)).join('') : '<span class="sub">None</span>'}</div></td>
+          <span class="where">${s.builtIn ? 'Part of the team. Always on.' : esc(s.vendor)}${s.where ? `, ${esc(s.where)}` : ''}${s.auth ? `, ${esc(/oauth/i.test(s.auth) ? 'signs in through the browser' : s.auth)}` : ''}</span></td>
+        <td><div class="keys">${keysCell(s)}</div></td>
         <td>${s.builtIn ? tag('ok', 'On') : `<label class="switch"><input type="checkbox" data-toggle="${esc(s.name)}"${s.enabled ? ' checked' : ''} aria-label="${esc(s.name)} on"><i></i></label>`}</td>
         <td class="end">${s.builtIn ? '' : `<button class="btn" data-tools="${esc(s.name)}">${toolCount(s) ? `Tools (${toolCount(s)})` : 'Choose tools'}</button> `}${s.removable ? `<button class="btn danger" data-remove="${esc(s.name)}">Remove</button>` : ''}</td></tr>`).join('');
     const base = (S.devicePublicUrl || location.origin).replace(/\/+$/, '');
@@ -268,6 +297,7 @@
     'openai-compatible': { about: 'Your own server or gateway (Ollama, LM Studio, vLLM…) that speaks the OpenAI API.', key: 'API key (only if your server needs one)', base: 'Base address, for example http://localhost:11434/v1' },
   };
   const CLAUDE_MODES = {
+    login: { key: '', help: 'Press Sign in with Claude: a browser window opens on this computer where you sign in, with your company\'s single sign-on if it uses one. Nothing to paste. On a server or in Docker, use a token instead.' },
     token: { key: 'Claude subscription token', help: 'In a terminal, run claude setup-token, sign in, and paste the token it prints (it starts sk-ant-oat). Uses your Pro or Max plan.' },
     api: { key: 'Anthropic API key', help: 'Create a key at console.anthropic.com > API keys (it starts sk-ant-api). Billed per use.' },
   };
@@ -299,6 +329,9 @@
     $('aiClaudeRow').hidden = !claude;
     $('aiModelRow').style.display = claude ? 'none' : ''; // .grid2 sets display, so hidden alone isn't enough
     $('aiKeyLabel').textContent = claude ? cm.key : info.key || 'API key';
+    $('aiKeyRow').hidden = claude && mode === 'login';
+    $('aiLoginRow').hidden = !(claude && mode === 'login');
+    if (claude && mode === 'login') showSignIn();
     $('aiKey').value = '';
     const keySaved = claude ? (mode === 'api' ? a.claudeApiKeySet : a.claudeTokenSet) : saved && a.keySet;
     $('aiKey').placeholder = keySaved ? 'Saved. Leave empty to keep it.' : claude ? 'Paste it here' : 'Paste the key';
@@ -309,26 +342,66 @@
     $('aiTestOut').textContent = '';
     loadAiModels();
   }
+  // Sign in with Claude: the office starts Claude's own sign-in on this computer and watches until it is done
+  async function signInAsk(action, body = {}) {
+    const r = await fetch(`/api/settings/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+    if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  }
+  function paintSignIn(s) {
+    const text = !s.installed ? 'Claude Code isn\'t installed on this computer, so it can\'t sign in here. Install it, or use a token instead.'
+      : s.loggedIn ? `Signed in to Claude${s.account ? ' as ' + s.account : ''}${s.org ? ' (' + s.org + ')' : ''}. The agents use this account.`
+      : s.running ? (s.codeSent ? 'Checking the code…' : 'Press Open the sign-in page if no window opened, sign in (single sign-on works), then paste the code it shows below. This page updates by itself.')
+      : s.error ? `The sign-in didn't finish: ${s.error}` : 'Not signed in yet.';
+    $('aiLoginState').innerHTML = dot(!!s.loggedIn, esc(text), esc(text));
+    $('aiSignIn').textContent = s.loggedIn ? 'Sign in again' : 'Sign in with Claude';
+    $('aiSignIn').disabled = !!s.running || !s.installed;
+    $('aiSignOut').hidden = !s.loggedIn;
+    $('aiSignInLink').hidden = !(s.running && s.url); if (s.url) $('aiSignInLink').href = s.url;
+    $('aiCodeRow').hidden = !(s.running && !s.loggedIn);
+  }
+  async function showSignIn() { try { paintSignIn(await signInAsk('claude-signin-status')); } catch (e) { $('aiLoginState').textContent = e.message; } }
+  let signInTimer = null;
+  function watchSignIn() {
+    clearInterval(signInTimer);
+    const until = Date.now() + 5 * 60e3;
+    signInTimer = setInterval(async () => {
+      let s; try { s = await signInAsk('claude-signin-status'); } catch { return; }
+      paintSignIn(s);
+      if (s.loggedIn) { clearInterval(signInTimer); S.ai.claudeSignedIn = true; renderRail(); }
+      else if (!s.running || Date.now() > until) clearInterval(signInTimer);
+    }, 2000);
+  }
   function renderAi() {
     const a = S.ai;
     $('aiClaudeMode').value = a.claudeMode || 'token';
     $('aiProv').innerHTML = a.providers.map((p) => `<option value="${esc(p)}"${p === a.provider ? ' selected' : ''}>${esc(a.names?.[p] || nice(p))}</option>`).join('');
     showAiProvider(a.provider);
     $('aiStatus').innerHTML = a.provider === 'claude'
-      ? dot(a.claudeSignedIn, 'Claude is signed in on the server', 'Not signed in yet: paste a Claude token or API key below')
+      ? dot(a.claudeSignedIn, a.claudeMode === 'login' ? 'Using the Claude account signed in on this computer' : 'Claude is signed in on the server', 'Not signed in yet: press Sign in with Claude below, or paste a Claude token or API key')
       : a.problem ? dot(false, '', esc(a.problem)) : dot(true, a.keySet ? 'Ready: the API key is set' : 'Ready: no API key needed', '');
   }
   // The Keys page starts empty: a panel appears for each MCP server you switch on or add (under Tools) and for keys
   // you add yourself. The AI's own sign-in is on the AI engine page.
+  // where to find each built-in server key, shown under the key name
+  const WHERE = {
+    MS_TENANT_ID: 'Entra admin center (entra.microsoft.com) > Identity > Overview: Tenant ID',
+    MS_CLIENT_ID: 'Entra admin center > App registrations > your app > Overview: Application (client) ID',
+    MS_CLIENT_SECRET: 'Entra admin center > App registrations > your app > Certificates & secrets > New client secret: copy the Value (shown once)',
+    ATLASSIAN_SITE: 'Your Jira address without https://, e.g. yourcompany.atlassian.net',
+    ATLASSIAN_EMAIL: 'The email of the Atlassian account that made the API token',
+    ATLASSIAN_API_TOKEN: 'id.atlassian.com > Security > API tokens > Create API token with scopes (app: Atlassian MCP, not Legacy)',
+  };
   function renderKeys() {
     const row = (k) => `<tr><td><span class="k">${esc(k.key)}</span>${k.for ? `<div class="sub">${esc(k.for)}</div>` : ''}${k.help ? `<div class="sub" title="${esc(k.help)}">${esc(k.help.length > 140 ? k.help.slice(0, 137) + '…' : k.help)}</div>` : ''}</td><td>${k.set ? tag('ok', 'Set') : tag('warn', 'Not set')}</td>
       <td><input type="password" autocomplete="off" data-keyval="${esc(k.key)}" placeholder="Paste a new value" aria-label="New value for ${esc(k.key)}"></td>
-      <td class="end"><button class="btn" data-key="${esc(k.key)}">Save key</button>${k.group === 'custom' ? ` <button class="btn danger" data-keyremove="${esc(k.key)}">Remove</button>` : ''}</td></tr>`;
+      <td class="end"><button class="btn" data-key="${esc(k.key)}">Save key</button>${k.set ? ` <button class="btn" data-keyclear="${esc(k.key)}" title="Empty this value so you can paste it again">Clear</button>` : ''}${k.group === 'custom' ? ` <button class="btn danger" data-keyremove="${esc(k.key)}">Remove</button>` : ''}</td></tr>`;
     const table = (rows) => `<div class="wrap"><table class="keyTable"><thead><tr><th>Key</th><th>Status</th><th>Replace with</th><th><span class="sr">Save</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
     const server = S.keys.filter((k) => k.group === 'server'), mine = S.keys.filter((k) => k.group === 'custom');
     const panels = [...new Set(server.map((k) => k.for))].sort().map((srv) => {
       const keys = server.filter((k) => k.for === srv);
-      return `<div class="panel"><h3>${esc(srv)} <span class="sub" style="font-weight:400">MCP server, ${keys.filter((k) => k.set).length} of ${keys.length} set</span></h3>${table(keys.map((k) => row({ ...k, for: '', help: '' })).join(''))}</div>`;
+      return `<div class="panel"><h3>${esc(srv)} <span class="sub" style="font-weight:400">MCP server, ${keys.filter((k) => k.set).length} of ${keys.length} set</span>${keys.some((k) => k.set) ? ` <button class="btn danger" style="float:right" data-keyclearall="${esc(keys.filter((k) => k.set).map((k) => k.key).join(','))}" title="Empty every value for this server so you can enter them again">Clear all keys</button>` : ''}</h3>${table(keys.map((k) => row({ ...k, for: '', help: WHERE[k.key] || '' })).join(''))}</div>`;
     });
     if (mine.length) panels.push(`<div class="panel"><h3>Your keys <span class="sub" style="font-weight:400">${mine.filter((k) => k.set).length} of ${mine.length} set</span></h3>
       <div class="body"><p class="note">Keys added on their own in an earlier version. Used in an MCP server as \${KEY_NAME}.</p></div>${table(mine.map(row).join(''))}</div>`);
@@ -338,8 +411,70 @@
     const qGroups = qOrder.map((g) => [g, (S.quick || []).filter((q) => (q.group || 'Other') === g).sort((a, b) => a.vendor.localeCompare(b.vendor))]).filter(([, l]) => l.length);
     $('keyQuick').innerHTML = (S.quick || []).length ? `<div class="panel"><h3>Quick add an MCP server</h3>${qGroups.map(([g, l]) => `<h4 class="qhead">${esc(g)}</h4><div class="qgrid">${l.map(qTile).join('')}</div>`).join('')}
       <div class="body"><p class="note">After adding one, paste its keys below, then choose its tools under Tools. Agents get no tools until you do.</p></div></div>` : '';
+    drawAdded(); loadMcpAuth();
     $('keyGroups').innerHTML = panels.join('') || '<div class="panel"><div class="body"><p class="note">No keys yet. Quick add a server above, or add your own under Tools, and the keys it needs show up here. The AI\'s sign-in is on the AI engine page.</p></div></div>';
   }
+
+  // ── MCP servers you added: each with its status, and Sign in for the ones that sign in through the browser.
+  // Their sign-in is kept by Claude Code (the agents run in it), so the office asks Claude Code for the status.
+  let mcpAuth = null, mcpAuthBusy = false;
+  const quiet = async (action, body = {}) => {
+    const r = await fetch(`/api/settings/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+    if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+  const isOauth = (s) => /oauth/i.test(s.auth || '') && /^https?:/.test(s.where || '');
+  async function loadMcpAuth(force) {
+    if (mcpAuthBusy || (mcpAuth && !force)) return;
+    if (!(S.servers || []).some((s) => !s.builtIn && s.enabled && isOauth(s))) return;
+    mcpAuthBusy = true;
+    try { mcpAuth = await quiet('mcp-auth'); } catch (err) { mcpAuth = { servers: {}, error: err.message }; }
+    mcpAuthBusy = false;
+    drawAdded(); renderServers();
+  }
+  function drawAdded() {
+    const el = $('keyAdded'); if (!el) return;
+    const mine = (S.servers || []).filter((s) => !s.builtIn);
+    if (!mine.length) { el.innerHTML = ''; return; }
+    const status = (s) => {
+      if (!s.enabled) return tag('', 'Switched off');
+      const missing = (s.keys || []).filter((k) => !k.set).map((k) => k.key);
+      if (missing.length) return tag('warn', 'Needs keys') + ` <span class="note">${esc(missing.join(', '))}</span>`;
+      if (!isOauth(s)) return tag('ok', 'Ready');
+      const st = mcpAuth?.servers?.[s.name];
+      if (!mcpAuth) return '<span class="note">Checking sign-in…</span>';
+      if (st === 'connected') return tag('ok', 'Signed in');
+      if (st === 'needs-auth') return tag('warn', 'Needs sign-in');
+      return tag('warn', st ? `Not connected (${esc(st)})` : 'Unknown') + (mcpAuth.error ? ` <span class="note">${esc(mcpAuth.error)}</span>` : '');
+    };
+    const act = (s) => (s.enabled && isOauth(s) ? `<button class="btn${mcpAuth?.servers?.[s.name] === 'connected' ? '' : ' primary'}" data-mcpsignin="${esc(s.name)}">${mcpAuth?.servers?.[s.name] === 'connected' ? 'Sign in again' : 'Sign in'}</button>` : '');
+    el.innerHTML = trustNote() + `<div class="panel"><h3>MCP servers you added<span class="grow"></span><button class="btn" id="mcpAuthRefresh">Check again</button></h3>
+      <div class="wrap"><table><thead><tr><th>Server</th><th>Status</th><th><span class="sr">Sign in</span></th></tr></thead><tbody>${mine.map((s) => `<tr><td><b>${esc(s.vendor)}</b><div class="note">${esc(s.name)}</div></td><td>${status(s)}</td><td>${act(s)}</td></tr>
+        <tr id="mcpsi-${esc(s.name)}" hidden><td colspan="3"><div class="note" data-mcpsimsg></div><div style="display:flex;gap:8px;margin-top:6px"><input type="text" placeholder="If the browser ends on a page that can't be reached, paste that page's address here" data-mcpsipaste style="flex:1"><button class="btn" data-mcpsisend="${esc(s.name)}">Send</button></div></td></tr>`).join('')}</tbody></table></div>
+      <div class="body"><p class="note">Servers that sign in through the browser (Confluence, Notion, Google…) keep that sign-in in Claude Code on this computer, where the agents run. After signing in, pick each server's tools under Tools.</p></div></div>`;
+  }
+  async function mcpSignInFlow(name) {
+    const row = $(`mcpsi-${name}`); row.hidden = false;
+    const msg = row.querySelector('[data-mcpsimsg]');
+    const show = (st) => { msg.innerHTML = `${esc(st.detail || '')}${st.url ? ` <a href="${esc(st.url)}" target="_blank" rel="noopener">Open the sign-in page</a>` : ''}`; };
+    try {
+      let st = await quiet('mcp-signin', { name }); show(st);
+      const t0 = Date.now();
+      while (!['done', 'failed', 'idle'].includes(st.state) && Date.now() - t0 < 10 * 60e3) {
+        await new Promise((r) => setTimeout(r, 2000));
+        st = await quiet('mcp-signin-status', { name }); show(st);
+      }
+      if (st.state === 'done') { toast(`${name}: signed in.`); row.hidden = true; await loadMcpAuth(true); }
+      else if (st.state === 'failed') toast(`${name}: ${st.detail}`, true);
+    } catch (err) { msg.textContent = err.message; }
+  }
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-mcpsignin]'); if (b) { b.disabled = true; await mcpSignInFlow(b.dataset.mcpsignin); b.disabled = false; return; }
+    const snd = e.target.closest('[data-mcpsisend]');
+    if (snd) { const row = snd.closest('tr'); const input = row.querySelector('[data-mcpsipaste]'); try { await quiet('mcp-signin-paste', { name: snd.dataset.mcpsisend, address: input.value }); input.value = ''; } catch (err) { toast(err.message, true); } return; }
+    if (e.target.id === 'mcpAuthRefresh') { mcpAuth = null; drawAdded(); loadMcpAuth(true); }
+  });
 
   // ── Sign-in: provider cards (like an identity provider page), one editor at a time, and groups → roles
   const ROLE_NAME = { 'senior-it': 'Senior IT: office and Settings', it: 'IT: the office', user: 'User: Ask IT portal', none: 'No access' };
@@ -357,6 +492,7 @@
   let ssoOpen = null, roleRows = null;
   function renderSso() {
     const o = S.sso; if (!o) return;
+    renderAccounts();
     $('ssoOn').value = String(o.on); $('ssoLocal').value = String(o.local.enabled);
     $('ssoUrl').value = o.publicUrl; $('ssoHours').value = o.sessionHours;
     $('ssoStatus').innerHTML = o.override ? dot(o.active, `On: VIT_OFFICE_LOGIN=${esc(o.override)} in .env`, `Off: VIT_OFFICE_LOGIN=${esc(o.override)} in .env`) : dot(o.active, 'On: the office asks everyone to sign in', 'Off');
@@ -374,21 +510,21 @@
       <td class="end"><button class="btn danger" data-rdel="${i}">Remove</button></td></tr>`).join('') : '<tr><td colspan="3" class="sub">No groups yet.</td></tr>';
     $('ssoDefault').innerHTML = ['user', 'it', 'senior-it', 'none'].map((x) => `<option value="${esc(x)}"${x === o.defaultRole ? ' selected' : ''}>${esc(ROLE_NAME[x])}</option>`).join('');
   }
+  function renderAccounts() {
+    const box = $('accountsBox'), o = S.sso; if (!box || !o) return;
+    box.innerHTML = `<h3>Local accounts</h3><div class="body">
+        <p class="note">User names and passwords kept by the office itself (only a scrypt hash is saved). Keep one senior IT account here as a way back in.</p>
+        ${o.local.accounts.length ? `<div class="wrap"><table><thead><tr><th>User</th><th>Role</th><th><span class="sr">Remove</span></th></tr></thead><tbody>${o.local.accounts.map((a) => `<tr><td>${esc(a.user)}</td><td>${esc(ROLE_NAME[a.role] || a.role)}</td><td class="end"><button class="btn" data-localpw="${esc(a.user)}" data-role="${esc(a.role)}">Change password</button> <button class="btn danger" data-localdel="${esc(a.user)}">Remove</button></td></tr><tr data-pwrow="${esc(a.user)}" hidden><td colspan="3"><div class="actions"><input type="password" autocomplete="new-password" data-newpw="${esc(a.user)}" placeholder="New password for ${esc(a.user)} (12 characters or more)" aria-label="New password for ${esc(a.user)}" style="flex:1" /><button class="btn primary" data-pwsave="${esc(a.user)}" data-role="${esc(a.role)}">Save password</button></div></td></tr>`).join('')}</tbody></table></div>` : '<p class="note">No Local accounts yet.</p>'}
+        <div class="grid2"><div><label class="f" for="locUser">User name</label><input id="locUser" autocomplete="off" /></div>
+        <div><label class="f" for="locRole">Role</label><select id="locRole">${o.roles.map((x) => `<option value="${esc(x)}">${esc(ROLE_NAME[x])}</option>`).join('')}</select></div></div>
+        <label class="f" for="locPw">Password (12 characters or more)</label><input id="locPw" type="password" autocomplete="new-password" />
+        <div class="actions"><button class="btn primary" id="locAdd">Save account</button></div></div>`;
+  }
   function renderSsoEdit() {
     const box = $('ssoEdit'), o = S.sso;
     box.hidden = !ssoOpen;
     if (!ssoOpen) return;
     const base = (o.publicUrl || location.origin).replace(/\/+$/, '');
-    if (ssoOpen === 'local') {
-      box.innerHTML = `<h3>Local accounts<span class="grow"></span><button class="btn" data-ssoclose>Close</button></h3><div class="body">
-        <p class="note">User names and passwords kept by the office itself (only a scrypt hash is saved). Keep one senior IT account here as a way back in.</p>
-        ${o.local.accounts.length ? `<div class="wrap"><table><thead><tr><th>User</th><th>Role</th><th><span class="sr">Remove</span></th></tr></thead><tbody>${o.local.accounts.map((a) => `<tr><td>${esc(a.user)}</td><td>${esc(ROLE_NAME[a.role] || a.role)}</td><td class="end"><button class="btn danger" data-localdel="${esc(a.user)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="note">No Local accounts yet.</p>'}
-        <div class="grid2"><div><label class="f" for="locUser">User name</label><input id="locUser" autocomplete="off" /></div>
-        <div><label class="f" for="locRole">Role</label><select id="locRole">${o.roles.map((x) => `<option value="${esc(x)}">${esc(ROLE_NAME[x])}</option>`).join('')}</select></div></div>
-        <label class="f" for="locPw">Password (12 characters or more; saving the same user name again changes it)</label><input id="locPw" type="password" autocomplete="new-password" />
-        <div class="actions"><button class="btn primary" id="locAdd">Save account</button></div></div>`;
-      return;
-    }
     const p = o.providers.find((x) => x.id === ssoOpen);
     box.innerHTML = `<h3>${esc(p.name)}<span class="grow"></span><button class="btn" data-ssoclose>Close</button></h3><div class="body">
       <p class="note">${esc(p.help)}</p>
@@ -539,6 +675,19 @@
   $('aiProv').addEventListener('change', () => showAiProvider($('aiProv').value));
   $('aiKey').addEventListener('change', loadAiModels);
   $('aiClaudeMode').addEventListener('change', () => showAiProvider($('aiProv').value));
+  $('aiSignOut').addEventListener('click', async () => {
+    if (!confirm('Sign this computer out of its Claude account? The agents stop working until someone signs in again or a token is added.')) return;
+    try { const s = await signInAsk('claude-signout'); paintSignIn(s); S.ai.claudeSignedIn = false; renderRail(); }
+    catch (e) { $('aiLoginState').textContent = e.message; }
+  });
+  $('aiCodeSend').addEventListener('click', async () => {
+    try { paintSignIn(await signInAsk('claude-signin-code', { code: $('aiCode').value.trim() })); $('aiCode').value = ''; watchSignIn(); }
+    catch (e) { $('aiLoginState').textContent = e.message; }
+  });
+  $('aiSignIn').addEventListener('click', async () => {
+    try { paintSignIn(await signInAsk('claude-signin', { sso: false, email: $('aiEmail').value.trim() })); watchSignIn(); }
+    catch (e) { $('aiLoginState').textContent = e.message; }
+  });
   $('aiBase').addEventListener('change', loadAiModels);
   $('aiTest').addEventListener('click', async () => {
     const b = $('aiTest'); b.disabled = true; $('aiTestOut').textContent = 'Testing…';
@@ -561,6 +710,16 @@
   $('keyGroups').addEventListener('click', async (e) => {
     const rm = e.target.closest('button[data-keyremove]');
     if (rm) { if (confirmBox(`Remove ${rm.dataset.keyremove} and its value?`, rm)) post('key-remove', { key: rm.dataset.keyremove }); return; }
+    const cl = e.target.closest('button[data-keyclear], button[data-keyclearall]');
+    if (cl) {
+      const keys = (cl.dataset.keyclear || cl.dataset.keyclearall).split(',').filter(Boolean);
+      if (!confirmBox(`Clear ${keys.join(', ')}? You can paste new values afterwards.`, cl)) return;
+      cl.disabled = true;
+      let ok = 0; for (const key of keys) if (await post('key', { key, value: '' })) ok++;
+      cl.disabled = false;
+      if (ok) { restartWhy.add(`${keys.join(', ')} cleared`); showRestart(); }
+      return;
+    }
     const b = e.target.closest('button[data-key]'); if (!b) return;
     const input = document.querySelector(`input[data-keyval="${CSS.escape(b.dataset.key)}"]`);
     const clearable = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'].includes(b.dataset.key);
@@ -570,12 +729,18 @@
     input.value = '';
     if (j) { restartWhy.add(`${b.dataset.key} replaced`); showRestart(); }
   });
-  $('ssoCards').addEventListener('click', (e) => { const b = e.target.closest('button[data-sso]'); if (!b) return; ssoOpen = b.dataset.sso; renderSso(); $('ssoEdit').scrollIntoView({ block: 'nearest' }); });
-  $('ssoEdit').addEventListener('click', async (e) => {
-    if (e.target.closest('[data-ssoclose]')) { ssoOpen = null; renderSso(); return; }
+  $('ssoCards').addEventListener('click', (e) => { const b = e.target.closest('button[data-sso]'); if (!b) return; if (b.dataset.sso === 'local') { location.hash = 'accounts'; return; } ssoOpen = b.dataset.sso; renderSso(); $('ssoEdit').scrollIntoView({ block: 'nearest' }); });
+  $('accountsBox').addEventListener('click', async (e) => {
+    const pw = e.target.closest('button[data-localpw]');
+    if (pw) { const row = document.querySelector(`[data-pwrow="${CSS.escape(pw.dataset.localpw)}"]`); row.hidden = !row.hidden; if (!row.hidden) row.querySelector('input').focus(); return; }
+    const pws = e.target.closest('button[data-pwsave]');
+    if (pws) { const inp = document.querySelector(`[data-newpw="${CSS.escape(pws.dataset.pwsave)}"]`); await post('sso-local-add', { user: pws.dataset.pwsave, role: pws.dataset.role, password: inp.value }); inp.value = ''; return; }
     const del = e.target.closest('button[data-localdel]');
     if (del) { if (confirmBox(`Remove ${del.dataset.localdel}?`, del)) post('sso-local-remove', { user: del.dataset.localdel }); return; }
     if (e.target.id === 'locAdd') { const j = await post('sso-local-add', { user: $('locUser').value, role: $('locRole').value, password: $('locPw').value }); $('locPw').value = ''; if (j) $('locUser').value = ''; return; }
+  });
+  $('ssoEdit').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-ssoclose]')) { ssoOpen = null; renderSso(); return; }
     if (e.target.id === 'ssoProvSave') {
       const body = { id: ssoOpen, enabled: $('ssoEnabled').checked, secret: $('ssoSecret').value };
       for (const i of document.querySelectorAll('#ssoEdit [data-ssofield]')) body[i.dataset.ssofield] = i.value;

@@ -152,6 +152,23 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     }
     const forceNew = force_new || /^new[:\s]/i.test(text);
     if (forceNew) text = text.replace(/^new[:\s]+/i, '');
+    // senior IT starting with another ticket's number ("HD-1055 remote session allowed"): a note from senior IT on
+    // that ticket, which wakes its owner, instead of a new task for the Helpdesk Lead
+    const named = !forceNew && isSenior(from) && text.match(/^\s*([A-Z][A-Z0-9]*-\d+)\b[\s:,.-]*/i);
+    if (named) {
+      let target = null;
+      try { target = await sd.getTicket(named[1].toUpperCase()); } catch {}
+      if (target && target.requester !== from && !target.parent && !['demo', 'change'].includes(target.type)) {
+        const body = text.slice(named[0].length).trim() || text;
+        await sd.addComment(target.id, { body, visibility: 'internal', author: `senior-it:${from}` });
+        record({ ticket: target.id, user: from, from: 'user', text, source });
+        office({ type: 'comment', ticketId: target.id, comment: { author: from, visibility: 'internal', body } });
+        onMessage(target.id);
+        const reply = `Added your note to ${target.id} and let its owner know.`;
+        record({ ticket: target.id, user: from, from: 'it', text: reply });
+        return { ticket: { id: target.id }, created: false };
+      }
+    }
     if (!forceNew && !ticket_id && !thread) ticket_id = await namedTicket(from, text);
     // an approver answering an access request
     let existing = null;
@@ -173,7 +190,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
       onMessage(existing.id);
       return { ticket: existing, created: false };
     }
-    // a task from senior IT for the team (goes to the Help Desk Lead to split up, not to triage)
+    // a task from senior IT for the team (goes to the Helpdesk Lead to split up, not to triage)
     const seniorTask = isSenior(from);
     const summary = (seniorTask ? '[Senior IT task] ' : '') + (text.split(/[.!?\n]/)[0].slice(0, 90) || 'Help request');
     const channelName = ['teams', 'slack', 'email', 'portal'].includes(source) ? source : 'portal';
@@ -183,7 +200,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
     if (!t.meta?.chat) await sd.updateTicket(t.id, { meta: { chat } });
     office({ type: 'ticket', action: 'created', ticket: t });
     await tellUser({ ...t, meta: { chat } }, seniorTask
-      ? `Got it. I've logged your task as ${t.id}. The Help Desk Lead will split it across the team and report back here. Reply to add anything.`
+      ? `Got it. I've logged your task as ${t.id}. The Helpdesk Lead will split it across the team and report back here. Reply to add anything.`
       : `Hi ${firstName(from)}, thanks. I've logged this as ${t.id} and the IT team is on it. Reply here to add anything.`, 'created');
     onMessage(t.id);
     return { ticket: t, created: true };
@@ -270,7 +287,7 @@ export function createGateway({ env = {}, sd, dataDir, fetchImpl = fetch, log = 
 
   // ---------- questions for the IT team (no ticket) ----------
   // "Are all C-level requests P1?" A question is answered read-only by the team (onAsk, the listener runs the
-  // Help Desk Lead with reading tools only). Nothing is logged as a ticket; questions live in data/chat/questions.json.
+  // Helpdesk Lead with reading tools only). Nothing is logged as a ticket; questions live in data/chat/questions.json.
   const qFile = path.join(dataDir, 'chat', 'questions.json');
   const readQ = () => (fs.existsSync(qFile) ? JSON.parse(fs.readFileSync(qFile, 'utf8')) : []);
   const writeQ = (all) => { fs.mkdirSync(path.dirname(qFile), { recursive: true }); fs.writeFileSync(qFile, JSON.stringify(all.slice(-500), null, 2)); };
@@ -502,7 +519,8 @@ export function createSlack({ env, fetchImpl = fetch, log = () => {} }) {
     return j;
   };
   const emails = {};
-  const emailOf = async (user) => (emails[user] ||= (await api('users.info', { user })).user?.profile?.email);
+  // users.info ignores JSON bodies (it answers user_not_found), so ask with a query string.
+  const emailOf = async (user) => (emails[user] ||= (await fetchImpl(`https://slack.com/api/users.info?user=${encodeURIComponent(user)}`, { headers: { authorization: `Bearer ${env.SLACK_BOT_TOKEN}` } }).then((r) => r.json())).user?.profile?.email);
   return {
     post: (channel, text, thread_ts) => api('chat.postMessage', { channel, text, ...(thread_ts ? { thread_ts } : {}) }),
     // DM someone by email (needs users:read.email and im:write)

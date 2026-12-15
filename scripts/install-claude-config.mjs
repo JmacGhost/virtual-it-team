@@ -21,7 +21,7 @@ if (fs.existsSync('.claude/agents')) for (const f of fs.readdirSync('.claude/age
 // roles folded into another agent must not linger in the installed copy either
 for (const a of Object.keys(RETIRED)) fs.rmSync(`.claude/agents/${a}.md`, { force: true });
 fs.cpSync('claude-config/dot-claude', '.claude', { recursive: true });
-// custom roles (added in Settings > Roles): Triage and the Help Desk Lead learn where to send their work
+// custom roles (added in Settings > Roles): Triage and the Helpdesk Lead learn where to send their work
 const custom = [...srcAgents].map((f) => fs.readFileSync(`claude-config/dot-claude/agents/${f}`, 'utf8')).filter((t) => /^custom:\s*true\s*$/m.test(t.split('\n---')[0]))
   .map((t) => ({ name: (t.match(/^name:\s*(.+)$/m) || [])[1], description: (t.match(/^description:\s*(.+)$/m) || [])[1] || '' })).filter((a) => a.name);
 if (custom.length) for (const a of ['help-desk-triage', 'help-desk-lead']) {
@@ -32,7 +32,9 @@ if (custom.length) for (const a of ['help-desk-triage', 'help-desk-lead']) {
 const envFile = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : '';
 const provider = (process.env.VIT_IDENTITY_PROVIDER || (envFile.match(/^VIT_IDENTITY_PROVIDER=(.*)$/m) || [])[1] || 'microsoft').replace(/"/g, '').trim().toLowerCase();
 const mcp = JSON.parse(fs.readFileSync('claude-config/mcp.json', 'utf8'));
-if (provider === 'okta') delete mcp.mcpServers.ms365;
+// VIT_MS365_SERVER=off drops the big Microsoft 365 server (AZURE_* keys) when you use the Entra groups server (MS_* keys) instead
+const ms365Off = /^(off|false|no)$/i.test((process.env.VIT_MS365_SERVER || (envFile.match(/^VIT_MS365_SERVER=(.*)$/m) || [])[1] || '').replace(/"/g, '').trim());
+if (provider === 'okta' || ms365Off) delete mcp.mcpServers.ms365;
 
 // A pre-registered OAuth client (e.g. Google's MCP servers): the client ID goes in .mcp.json; the secret
 // can't, so it's stored in the keychain by adding the server once more at local scope with --client-secret.

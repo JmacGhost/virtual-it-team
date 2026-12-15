@@ -4,6 +4,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Virtual IT Team — 3D Office</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="stylesheet" href="/office3d.css" />
 <script type="importmap">
 { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
@@ -11,48 +14,74 @@
 </head>
 <body>
 <div id="scene"></div>
-<header class="glass">
-  <div class="brand"><span class="logo">VIT</span><b id="company">Virtual IT Team</b><span id="live" class="pill">● Connecting</span></div>
+<header id="topbar">
+  <div class="brand">
+    <img class="logo" src="/logo.svg" alt="" width="28" height="28">
+    <b id="company">Virtual IT Team</b><span id="live" class="pill">● Connecting</span><span id="ai-total" class="usage" aria-live="polite"></span><span id="sandboxChip" class="sandbox-chip" hidden></span>
+  </div>
   <nav>
-    <button id="btn-board">📋 Tickets</button>
-    <button id="btn-push" title="Try the waiting work now, instead of at the next automatic try">🚀 Push tasks</button>
-    <button id="btn-stop-demos" title="Stops any demo that is playing and keeps demos off everywhere, so the only tickets are the ones you type">⏹ Stop demos</button>
-    <button id="btn-demo">▶ Onboarding demo</button>
-    <button id="btn-demo-off">▶ Offboarding demo</button>
-    <button id="btn-hall">📣 All hands</button>
-    <button id="btn-clear-all" title="Empties the IT Help test chat, the live feed and the ticket board, on every device. Nothing is deleted: the board can show cleared tickets again.">🧽 Clear all</button>
-    <button id="btn-clear" title="Clear the speech bubbles over everyone's heads. New activity still shows.">🧹 Clear bubbles</button>
-    <button id="btn-time">🌙 Night</button>
-    <button id="btn-tour">🎥 Tour</button>
-    <a class="btn" href="/2d">2D view</a>
-    <a class="btn" href="/settings" title="Senior IT: roles, team rules, MCP servers, access, guard rails, AI engine, keys">⚙️ Settings</a>
+    <button id="btn-board" class="tab">Tickets</button>
+    <button id="btn-push" title="Try the waiting work now, instead of at the next automatic try">Push tasks</button>
+    <details class="menu">
+      <summary>Demos</summary>
+      <div class="menu-list">
+        <button id="btn-demo">Onboarding demo</button>
+        <button id="btn-demo-off">Offboarding demo</button>
+        <button id="btn-hall">All hands</button>
+        <hr>
+        <button id="btn-stop-demos" title="Stops any demo that is playing and keeps demos off everywhere, so the only tickets are the ones you type">Stop demos</button>
+      </div>
+    </details>
+    <details class="menu">
+      <summary>Actions</summary>
+      <div class="menu-list">
+        <button id="btn-clear" title="Clear the speech bubbles over everyone's heads. New activity still shows.">Clear bubbles</button>
+        <button id="btn-clear-all" title="Empties the IT Help chat, the live feed and the ticket board, on every device. Nothing is deleted: the board can show cleared tickets again.">Clear chat, feed and board</button>
+      </div>
+    </details>
+    <span class="sep"></span>
+    <button id="btn-walk" class="quiet" title="Walk around the office yourself (B). Arrow keys or W A S D to move, Shift to run, Esc to stop.">Walk</button>
+    <button id="btn-tour" class="quiet">Tour</button>
+    <button id="btn-time" class="quiet">Night</button>
+    <div class="seg" role="group" aria-label="View"><span class="on">3D</span><a href="/2d">2D</a></div>
+    <a class="btn" href="/settings" title="Senior IT: roles, team rules, MCP servers, access, guard rails, AI engine, keys">Settings</a>
+    <a id="usersBtn" class="btn" href="/account" title="Your account (password, 2FA) and, for senior IT, who can sign in">Account</a>
   </nav>
 </header>
 <div id="tasksNote" class="glass" role="status" hidden></div>
-<a id="usersBtn" class="glass" href="/account" title="Your account (password, 2FA) and, for senior IT, who can sign in">👤 Account &amp; sign-in</a>
-<aside id="feedPanel" class="glass"><h2>Live feed</h2><ol id="feed"><li class="muted">Waiting for activity… Tell Claude Code about a new starter, or press Demo.</li></ol></aside>
+<aside id="feedPanel" class="glass"><h2 class="fold">Live feed<button type="button" class="foldBtn" data-fold="feedPanel" aria-expanded="true" aria-label="Collapse live feed" title="Collapse">–</button></h2><ol id="feed"><li class="muted">Waiting for activity. Tell Claude Code about a new starter, or start a demo.</li></ol></aside>
 <aside id="teamPanel" class="glass">
-  <h2>Team</h2>
+  <h2 class="fold">Team<button type="button" class="foldBtn" data-fold="teamPanel" aria-expanded="true" aria-label="Collapse team" title="Collapse">–</button></h2>
   <ul id="team"></ul>
-  <div id="detail" class="muted">Click an agent (here or in the office) to see what they're doing.</div>
+  <div id="detail" class="muted">Click an agent, here or in the office, to see what they're doing.</div>
   <div class="legend"></div>
 </aside>
+<div id="walkHud" hidden><div id="walkNear"></div><div class="keys">↑ ↓ or W S walk · ← → or A D turn · Shift run · Esc stop</div></div>
 <section id="chatBox" class="glass">
-  <div class="chat-head"><b>💬 IT Help test chat</b><label>as <input id="chatWho" type="text" list="chatPeople" value="Maya" placeholder="first name or email" aria-label="Who you are testing as: a first name or an email"><datalist id="chatPeople"></datalist></label><button id="chatToggle" aria-label="Hide chat">–</button></div>
-  <div id="chatLive" hidden>🟢 <b>Live testing.</b> Demos are off. What you send here goes to the real team.</div>
-  <div id="chatDemos"><span>Watch a demo (one ticket, start to finish):</span><button type="button" data-demo="request" title="App access: triage, the owner approves, the access manager adds the group, closed">🧾 IT request</button><button type="button" data-demo="project" title="A new office: split into steps for the network, endpoint and asset agents, approved by senior IT, closed">🏗️ IT project</button><button type="button" data-demo="senior" title="A task from Senior IT: the Help Desk Lead splits it into handoffs and reports back, closed">📋 Senior IT task</button><button type="button" data-demo="issue" title="A problem: triage, a fix from a help article, confirmed by the person, closed">🛠️ Something's broken</button></div>
+  <div class="chat-head"><b>IT Help</b><label>as <input id="chatWho" type="text" list="chatPeople" value="Maya" placeholder="first name or email" aria-label="Who you are testing as: a first name or an email"><datalist id="chatPeople"></datalist></label><button id="chatToggle" aria-label="Hide chat">–</button></div>
+  <div id="chatLive" hidden><i class="ok-dot"></i><b>Live testing.</b> Demos are off. What you send here goes to the real team.</div>
+  <div id="chatDemos"><span>Watch a demo, one ticket from start to finish:</span><button type="button" data-demo="request" title="App access: triage, the owner approves, the access manager adds the group, closed">IT request</button><button type="button" data-demo="project" title="A new office: split into steps for the network, endpoint and asset agents, approved by senior IT, closed">IT project</button><button type="button" data-demo="senior" title="A task from Senior IT: the Helpdesk Lead splits it into handoffs and reports back, closed">Senior IT task</button><button type="button" data-demo="issue" title="A problem: triage, a fix from a help article, confirmed by the person, closed">Something's broken</button></div>
   <div id="chatFlow" hidden></div>
-  <ol id="chatLog"><li class="muted">Say what's wrong, like "Outlook keeps saying Working offline". Watch the agents react.</li></ol>
+  <ol id="chatLog"><li class="muted">Say what's wrong, like "Outlook keeps saying Working offline", and watch the agents react.</li></ol>
   <ol id="askLog" hidden></ol>
-  <div id="chatMode" role="tablist"><button type="button" data-mode="ticket" class="on" role="tab">🎫 Raise a ticket</button><button type="button" data-mode="ask" role="tab" title="Ask the IT team how things work, for example &quot;Are all C-level requests P1?&quot;. They answer from their own rules. No ticket is created.">❓ Ask the IT team (no ticket)</button></div>
-  <form id="chatForm"><input id="chatText" placeholder="Message IT… (add HD-1234 to reply on that ticket, or new: for a new one)" autocomplete="off"><button>Send</button></form>
+  <div id="chatMode" role="tablist"><button type="button" data-mode="ticket" class="on" role="tab">Raise a ticket</button><button type="button" data-mode="ask" role="tab" title="Ask the IT team how things work, for example &quot;Are all C-level requests P1?&quot;. They answer from their own rules. No ticket is created.">Ask without a ticket</button></div>
+  <form id="chatForm"><input id="chatText" placeholder="Message IT" title="Add HD-1234 to reply on that ticket, or new: for a new one" autocomplete="off"><button type="button" id="chatMic" class="mic" title="Dictate (speak your message)" aria-label="Dictate" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button><button class="send">Send</button></form>
+  <p class="chat-tip">Add a ticket number like HD-1234 to reply on that ticket, or start with new: for a new one</p>
 </section>
 <div id="hint" class="glass">Drag to look around · Scroll to zoom · Click an agent</div>
 <dialog id="board">
-  <div class="board-head"><h2>📋 Ticket board</h2><span class="muted">Live from the service desk</span><button id="show-cleared" class="btn" hidden></button><button id="close-board" aria-label="Close">✕</button></div>
+  <div class="board-head"><h2>Ticket board</h2><span class="muted">Live from the service desk</span><button id="show-cleared" class="btn" hidden></button><button id="close-board" aria-label="Close">✕</button></div>
   <div id="board-cols"></div>
 </dialog>
 <div id="loading">Building the office…</div>
+<script>
+// close an open menu when clicking outside it or after picking an item
+document.addEventListener('click', (e) => {
+  for (const d of document.querySelectorAll('details.menu[open]')) {
+    if (!d.contains(e.target) || e.target.closest('.menu-list button')) d.open = false;
+  }
+});
+</script>
 <script type="module" src="/office3d.js"></script>
 </body>
 </html>

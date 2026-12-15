@@ -1,7 +1,7 @@
 # Virtual IT Team
 
 A virtual IT department made of Claude Code agents. Each agent has a role, its own skills and its
-own MCP connections. **Help Desk first**, for end users, **Microsoft 365 first**, or **Okta + Google Workspace**.
+own MCP connections. **Helpdesk first**, for end users, **Microsoft 365 first**, or **Okta + Google Workspace**.
 
 **📘 New here? Read [GUIDE.md](GUIDE.md)**: how it works, setting it up step by step in Settings, adding roles and access, and automating it from day one.
 
@@ -19,7 +19,7 @@ own MCP connections. **Help Desk first**, for end users, **Microsoft 365 first**
 ## What's in phase 1
 | Piece | Where |
 |---|---|
-| Help Desk Lead and Help Desk Tech agents | `.claude/agents/` |
+| Helpdesk Lead and Helpdesk Tech agents | `.claude/agents/` |
 | Skills: triage, KB lookup, runbooks, escalation, user comms, KB authoring | `.claude/skills/` |
 | Service desk MCP server (built-in ticket store, pluggable for your service desk app) | `mcp/servicedesk/` |
 | Microsoft 365 connector (Outlook, Teams, Entra ID, SharePoint), **read-only** | `.mcp.json` |
@@ -31,15 +31,17 @@ own MCP connections. **Help Desk first**, for end users, **Microsoft 365 first**
 ```bash
 cd virtual-it-team
 ./setup.sh        # installs packages, agents, skills, MCP servers, demo data, runs the tests
-npm run office    # open http://127.0.0.1:4317
+npm start         # starts the office and the team together; open http://127.0.0.1:4317
 ```
-In a second terminal, in the same folder:
-```bash
-set -a; . ./.env; set +a; claude
-```
-Approve the project MCP servers when asked. Everything runs in simulation until you add your
-connections to `.env` (see `SETUP-CONNECTIONS.md`). Easiest: `npm run connect` asks for each role's keys; the list of what each
-role connects to is in `CONNECTIONS-BY-ROLE.md`.
+The first time you open the office, the **setup wizard** (`/setup`) walks you through it, one step at a time:
+the AI engine, your company and who approves changes, then Microsoft Entra, Jira and Slack (each optional,
+each with a **Test** button). It ends with a restart, and you're live. Open it again any time from Settings.
+
+`npm start` reads `.env` and keeps both parts running: the Restart button in Settings restarts them with your
+new keys, and Ctrl+C stops everything. Everything runs in simulation until you add your connections
+(`SETUP-CONNECTIONS.md` has the details; the list of what each role connects to is in `CONNECTIONS-BY-ROLE.md`).
+
+To talk to the team from a terminal instead, in the same folder: `set -a; . ./.env; set +a; claude`
 
 Try: *"sam@contoso.com says Outlook keeps saying Working offline"*.
 
@@ -55,7 +57,7 @@ Try: *"sam@contoso.com says Outlook keeps saying Working offline"*.
 | it-asset-manager | Sonnet | low | Asset register (weekly review), joiners/movers/leavers equipment, broken or lost hardware, 3-year refresh |
 | endpoint-engineer | Sonnet | low | Pure endpoint support, read-only. Weekly review of Intune and Jamf Pro (or a simulated fleet): unused configurations, devices not checking in, out-of-date settings and OS versions, Apple devices missing actively exploited fixes (MacAdmins SOFA). Reads the week's Microsoft, Apple, Jamf, Okta and MacAdmins updates. Opens one project ticket with a checklist for you |
 | network-engineer | Sonnet | low | Sites, offices and Wi-Fi across UniFi, Meraki, Juniper Mist and Palo Alto (plus any vendor MCP server you add), read-only. Plans new-site Wi-Fi, refreshes and office moves as one project ticket with check-and-pass subtasks, works site-wide Wi-Fi issues, and checks every site weekly |
-| head-of-security | Sonnet | medium | The whole security team in one role: works every security alert (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender or any webhook) to a true/false positive verdict, runs the weekly posture review and known-exploited vulnerabilities as project checklists with owners, writes the weekly threat briefing, and owns escalated incidents and the security queue. Read-only |
+| security-engineer | Sonnet | medium | The whole security team in one role: works every security alert (Datadog, Splunk, CrowdStrike, Jamf Protect, Defender or any webhook) to a true/false positive verdict, runs the weekly posture review and known-exploited vulnerabilities as project checklists with owners, writes the weekly threat briefing, and owns escalated incidents and the security queue. Read-only |
 | incident-manager | Sonnet | medium | Runs major incidents (P1 outages): declares one parent ticket and links every report, hands the fix to the right specialist, puts a human in charge, posts status updates every 30 minutes to tickets and Slack/Teams, and publishes a blameless post-incident review. Coordinates only; changes go to senior IT |
 
 Change these in `claude-config/dot-claude/agents/*.md` (`model:` and `effort:`), then run
@@ -65,7 +67,7 @@ Change these in `claude-config/dot-claude/agents/*.md` (`model:` and `effort:`),
 ```bash
 set -a; . ./.env; set +a; npm run listen
 ```
-Checks for new tickets every 60 seconds (local store or Jira) and starts Help Desk Triage on each
+Checks for new tickets every 60 seconds (local store or Jira) and starts Helpdesk Triage on each
 one. New HR joiners and leavers start the Onboarding Coordinator straight away, and it checks back every
 15 minutes while any of their steps are outstanding (no joiners or leavers in progress, no run). It
 hands out steps that can run at the same time together (for example Firstbase and Microsoft 365
@@ -75,7 +77,7 @@ To cap what one job can spend, set `VIT_JOB_MAX_USD` (Claude only). Try it safel
 ## Agents work together: handoffs and the team brain
 Agents hand parts of a ticket to each other (`servicedesk_handoff`), in any direction. Example: the Security
 Analyst confirms a phishing click, raises the password reset as a change for senior IT, and hands the user side
-to the Help Desk Tech, who keeps the user updated and helps them back in. The listener wakes whoever was handed
+to the Helpdesk Tech, who keeps the user updated and helps them back in. The listener wakes whoever was handed
 work, and wakes the giver again when it's done. A ticket can't be closed while any handoff is open.
 
 Every agent also shares one **team brain**: they recall what the team knows before starting
@@ -97,8 +99,8 @@ but never two jobs on the same ticket.
 `npm run listen` also starts the chat and webhook gateway on port 4318:
 - **Test chat page:** http://127.0.0.1:4318. Type as a user, and the agents' replies appear there.
 - **Workflow demos in the office's IT Help test chat:** press **🧾 IT request**, **🏗️ IT project** or **🛠️ Something's broken** to watch one `[Demo]` ticket go from logged to closed by itself. No agent runs and nothing leaves the service desk (with `VIT_JIRA_DEMO=true` it's also copied to Jira). To see the real agents work, type your own message. **⏹ Stop demos** at the top stops a demo that is playing and keeps demos off on every device, for live testing. A Workflow panel follows the ticket live: its stages (logged, triaged, approval, work, resolved, closed), the owner, handoffs to other agents, any project they open with its steps, change requests waiting for senior IT, and the agents' latest notes.
-- **Senior IT in the test chat:** press **📋 Senior IT task** (or type `Senior IT` in the "as" box) to talk as senior IT. A new message is a task for the team: the Help Desk Lead splits it into handoffs and reports back to you in the chat. As Senior IT the Workflow panel also lists every change request waiting for you, with **Approve** and **Reject** buttons (or type `approve HD-1042` / `reject HD-1042 because ...`). Set `SENIOR_IT_EMAIL` to your real senior IT people.
-- **Ask the IT team (no ticket):** in the test chat, switch to **❓ Ask the IT team** and ask how IT works, for example "Are all C-level requests P1?". The Help Desk Lead answers from the team's own rules (CLAUDE.md, ITIL.md, agents, skills, config, KB, the team brain) with reading tools only, and says which file the rule comes from. No ticket is created; questions are kept in `data/chat/questions.json`. Needs `npm run listen`.
+- **Senior IT in the test chat:** press **📋 Senior IT task** (or type `Senior IT` in the "as" box) to talk as senior IT. A new message is a task for the team: the Helpdesk Lead splits it into handoffs and reports back to you in the chat. As Senior IT the Workflow panel also lists every change request waiting for you, with **Approve** and **Reject** buttons (or type `approve HD-1042` / `reject HD-1042 because ...`). Set `SENIOR_IT_EMAIL` to your real senior IT people.
+- **Ask the IT team (no ticket):** in the test chat, switch to **❓ Ask the IT team** and ask how IT works, for example "Are all C-level requests P1?". The Helpdesk Lead answers from the team's own rules (CLAUDE.md, ITIL.md, agents, skills, config, KB, the team brain) with reading tools only, and says which file the rule comes from. No ticket is created; questions are kept in `data/chat/questions.json`. Needs `npm run listen`.
 - **Incoming webhook:** any tool can `POST /webhook/inbound` with `{"from": "user@company.com", "text": "..."}`
   and the header `x-vit-secret: <WEBHOOK_SECRET>`. A new conversation opens a ticket; a follow-up joins it.
   Add `"ticket_id"` to reply to a specific ticket, or start the text with `new:` to force a new one.
@@ -114,7 +116,7 @@ Webhooks are one-way on their own: an outgoing Slack webhook posts to one channe
 For a real back-and-forth, use the Slack app, or a pair of Teams Workflows (see `SETUP-CONNECTIONS.md`).
 
 ## Naming apps and groups
-The Help Desk Access Manager keeps every app and group in Okta, Entra ID and Google to one pattern. The patterns
+The Helpdesk Access Manager keeps every app and group in Okta, Entra ID and Google to one pattern. The patterns
 below are a **starting template** with `acme` as the example: each company sets its own short name with
 `VIT_NAME_PREFIX` in `.env` (or `npm run connect`), and can change any pattern in `config/naming.json` (for example
 dots instead of hyphens, or `members`/`owners` instead of `users`/`admins`). The agents, the checks and the audit all
@@ -139,13 +141,13 @@ Not every agent needs full access to every connection. Each vendor MCP server in
 
 | Level | Gets | Example on Jira |
 |---|---|---|
-| **Lead** | every tool listed for the server | Help Desk Lead creates issues and links |
-| **Editor** | read tools plus updates | Help Desk Tech comments, edits fields, moves status |
-| **Viewer** | read and search only | Head of Security watches tickets |
+| **Lead** | every tool listed for the server | Helpdesk Lead creates issues and links |
+| **Editor** | read tools plus updates | Helpdesk Tech comments, edits fields, moves status |
+| **Viewer** | read and search only | Security Engineer watches tickets |
 
 ```json
 "atlassian": {
-  "access": { "help-desk-lead": "lead", "help-desk-tech": "editor", "head-of-security": "viewer" },
+  "access": { "help-desk-lead": "lead", "help-desk-tech": "editor", "security-engineer": "viewer" },
   "tools": { "viewer": ["getJiraIssue", "searchJiraIssuesUsingJql"], "editor": ["addCommentToJiraIssue", "transitionJiraIssue"], "lead": ["createJiraIssue"] }
 }
 ```

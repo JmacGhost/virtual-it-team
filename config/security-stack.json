@@ -1,5 +1,5 @@
 {
-  "_help": "What this company runs, so the Head of Security can tell which new vulnerabilities matter. 'match' are words looked for in the CISA KEV vendor/product. 'owner' is the agent (or team) that would patch it. Edit to match your estate. Keep 'match' specific (e.g. 'meraki', not 'cisco') unless you run that vendor's other products too.",
+  "_help": "What this company runs, so the Security Engineer can tell which new vulnerabilities matter. 'match' are words looked for in the CISA KEV vendor/product. 'owner' is the agent (or team) that would patch it. Edit to match your estate. Keep 'match' specific (e.g. 'meraki', not 'cisco') unless you run that vendor's other products too.",
   "stack": [
     {
       "name": "Microsoft Windows / 365 / Edge",
@@ -32,7 +32,7 @@
       "match": [
         "okta"
       ],
-      "owner": "head-of-security"
+      "owner": "security-engineer"
     },
     {
       "name": "Jamf Pro",
@@ -82,7 +82,7 @@
       "match": [
         "atlassian"
       ],
-      "owner": "head-of-security"
+      "owner": "security-engineer"
     },
     {
       "name": "Zoom",
@@ -98,7 +98,7 @@
       "match": [
         "slack"
       ],
-      "owner": "head-of-security"
+      "owner": "security-engineer"
     },
     {
       "name": "CrowdStrike Falcon",
@@ -106,7 +106,7 @@
       "match": [
         "crowdstrike"
       ],
-      "owner": "head-of-security"
+      "owner": "security-engineer"
     },
     {
       "name": "Mozilla Firefox",

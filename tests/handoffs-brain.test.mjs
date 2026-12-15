@@ -27,19 +27,19 @@ async function connect(t) {
   return { dir, kbDir, sd, client, call };
 }
 
-test('security hands the user side to the help desk; the ticket closes only when both parts are done', async (t) => {
+test('security hands the user side to the helpdesk; the ticket closes only when both parts are done', async (t) => {
   const c = await connect(t); if (!c) return;
   const { sd, call } = c;
   try {
-    const tk = sd.createTicket({ summary: 'Phishing: user entered password on fake sign-in page', requester: 'maya@contoso.com', assignee: 'head-of-security', category: 'security' });
+    const tk = sd.createTicket({ summary: 'Phishing: user entered password on fake sign-in page', requester: 'maya@contoso.com', assignee: 'security-engineer', category: 'security' });
     sd.updateTicket(tk.id, { status: 'in_progress' });
-    const h = await call('servicedesk_handoff', { ticket_id: tk.id, from: 'head-of-security', to: 'help-desk-tech', task: 'Help the user sign in again after the approved reset and re-register MFA. Done = user signed in and told how to spot the next one.', user_facing: true });
+    const h = await call('servicedesk_handoff', { ticket_id: tk.id, from: 'security-engineer', to: 'help-desk-tech', task: 'Help the user sign in again after the approved reset and re-register MFA. Done = user signed in and told how to spot the next one.', user_facing: true });
     assert.equal(h.error, false, h.data);
     const ho = sd.getTicket(h.data.handoff);
     assert.equal(ho.type, 'handoff'); assert.equal(ho.parent, tk.id); assert.equal(ho.assignee, 'help-desk-tech');
     assert.equal(sd.getTicket(tk.id).meta.user_contact, 'help-desk-tech');
 
-    // the user replies on the main ticket: it goes to the Help Desk Tech, not the analyst
+    // the user replies on the main ticket: it goes to the Helpdesk Tech, not the analyst
     sd.addComment(tk.id, { body: 'What do I do now?', visibility: 'public', author: 'maya@contoso.com' });
     const work = await findTicketWork(sd, { tickets: [], replies: {} });
     const reply = work.find((w) => w.kind === 'reply' && w.ticket.id === tk.id);
@@ -51,7 +51,7 @@ test('security hands the user side to the help desk; the ticket closes only when
     assert.ok(blocked.error && /handoffs open/.test(blocked.data), blocked.data);
 
     const done = await call('servicedesk_handoff_done', { handoff_id: ho.id, by: 'help-desk-tech', outcome: 'User signed in, MFA re-registered, shown how to report phishing.' });
-    assert.equal(done.data.back_to, 'head-of-security');
+    assert.equal(done.data.back_to, 'security-engineer');
     assert.deepEqual(done.data.open_handoffs, []);
     assert.equal(sd.getTicket(tk.id).meta.user_contact, null);
     assert.ok(sd.getTicket(tk.id).comments.some((x) => /done by help-desk-tech/.test(x.body)));
@@ -66,13 +66,13 @@ test('handoffs go any direction, but not to yourself and not on change requests'
   const { sd, call } = c;
   try {
     const tk = sd.createTicket({ summary: 'Weird pop-ups on laptop', requester: 'sam@contoso.com', assignee: 'help-desk-tech' });
-    const r = await call('servicedesk_handoff', { ticket_id: tk.id, from: 'help-desk-tech', to: 'head-of-security', task: 'Unknown browser extension installed. Check if it is malicious.' });
+    const r = await call('servicedesk_handoff', { ticket_id: tk.id, from: 'help-desk-tech', to: 'security-engineer', task: 'Unknown browser extension installed. Check if it is malicious.' });
     assert.equal(r.error, false);
     assert.ok((await call('servicedesk_handoff', { ticket_id: tk.id, from: 'help-desk-tech', to: 'help-desk-tech', task: 'x' })).error);
     const cr = await call('servicedesk_change_request', { summary: 'x', change: 'x', reason: 'x', systems: 'x', risk: 'low', rollback: 'x', requested_by: 'help-desk-tech' });
     assert.ok((await call('servicedesk_handoff', { ticket_id: cr.data.id, from: 'help-desk-tech', to: 'endpoint-engineer', task: 'x' })).error);
     // a handoff of a handoff hangs off the same main ticket
-    const r2 = await call('servicedesk_handoff', { ticket_id: r.data.handoff, from: 'head-of-security', to: 'endpoint-engineer', task: 'Check Defender scan on the device.' });
+    const r2 = await call('servicedesk_handoff', { ticket_id: r.data.handoff, from: 'security-engineer', to: 'endpoint-engineer', task: 'Check Defender scan on the device.' });
     assert.equal(r2.data.ticket, tk.id);
   } finally { await c.client.close(); }
 });
@@ -114,5 +114,5 @@ test('every agent can hand off and use the brain', () => {
       assert.ok(tools.includes('mcp__servicedesk__*') || tools.includes(`mcp__servicedesk__${n}`), `${f} is missing ${n}`);
     assert.match(s, /## Working together: handoffs and the team brain/, f);
   }
-  assert.match(fs.readFileSync(path.join(dir, 'head-of-security.md'), 'utf8'), /hand it to `help-desk-tech`/);
+  assert.match(fs.readFileSync(path.join(dir, 'security-engineer.md'), 'utf8'), /hand it to `help-desk-tech`/);
 });

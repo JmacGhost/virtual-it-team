@@ -9,6 +9,6 @@ Everything is ready for your first day on {{start_date}}:
 
 On day one, sign in with your work email ({{work_email}}). Your manager will share your temporary password with you.
 
-Need help? Reply to this email or message the IT Help Desk in Teams.
+Need help? Reply to this email or message the IT Helpdesk in Teams.
 
-IT Help Desk
+IT Helpdesk

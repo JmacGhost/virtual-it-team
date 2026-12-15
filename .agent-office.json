@@ -2,19 +2,19 @@
   "team": [
     {
       "id": "help-desk-triage",
-      "name": "Help Desk Triage"
+      "name": "Helpdesk Triage"
     },
     {
       "id": "help-desk-lead",
-      "name": "Help Desk Lead"
+      "name": "Helpdesk Lead"
     },
     {
       "id": "help-desk-tech",
-      "name": "Help Desk Tech"
+      "name": "Helpdesk Tech"
     },
     {
       "id": "help-desk-access-manager",
-      "name": "Help Desk Access Manager"
+      "name": "Helpdesk Access Manager"
     },
     {
       "id": "onboarding-coordinator",
@@ -37,8 +37,8 @@
       "name": "Network Engineer"
     },
     {
-      "id": "head-of-security",
-      "name": "Head of Security"
+      "id": "security-engineer",
+      "name": "Security Engineer"
     },
     {
       "id": "incident-manager",

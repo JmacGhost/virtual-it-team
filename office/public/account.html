@@ -4,22 +4,36 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Account · Virtual IT Team</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <style>
-  body{margin:0;min-height:100vh;background:#0b1020;color:#e8ecf8;font:15px/1.5 system-ui,sans-serif}
+@font-face{font-family:"IBM Plex Sans";font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:500;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:600;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-weight:500;font-display:swap;src:url(/fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2")}
+  body{margin:0;min-height:100vh;background:#05070F;color:#E9EDF7;font:14.5px/1.5 "IBM Plex Sans",system-ui,sans-serif}
   main{width:min(560px,92vw);margin:48px auto;display:grid;gap:16px}
-  h1{font-size:22px;margin:0}h2{font-size:16px;margin:0 0 8px}
-  section{background:#121933;border:1px solid #26304f;border-radius:14px;padding:20px}
-  label{display:block;margin:8px 0 4px;color:#9aa6c8;font-size:13px}
-  input{width:100%;box-sizing:border-box;padding:10px;border-radius:9px;border:1px solid #2d3a63;background:#0b1020;color:inherit;font:inherit}
-  button,.b{display:inline-block;padding:10px 14px;margin-top:12px;border-radius:9px;border:0;background:#4f6cf7;color:#fff;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
-  .ghost{background:#1d2747}.muted{color:#9aa6c8}.ok{color:#42ce91}.err{color:#f2678d}
-  code{font:14px ui-monospace,monospace;background:#0b1020;padding:6px 8px;border-radius:6px;display:inline-block;word-break:break-all}
-  a{color:#4cb6ff}.top{display:flex;justify-content:space-between;align-items:center}
+  h1{font-size:22px;font-weight:600;margin:0;display:flex;align-items:center;gap:10px}h2{font-size:15px;font-weight:600;margin:0 0 8px}
+  .logo{width:28px;height:28px;border-radius:7px;background:#1F6BFF;display:grid;place-items:center;flex:none}
+  section{background:#0B1020;border:1px solid #1A2236;border-radius:12px;padding:20px}
+  label{display:block;margin:12px 0 6px;color:#8E98B3;font-size:13px}
+  input{width:100%;box-sizing:border-box;height:40px;padding:0 12px;border-radius:8px;border:1px solid #1A2236;background:#05070F;color:inherit;font:inherit}
+  input:focus{outline:none;border-color:#4D8CFF;box-shadow:0 0 0 3px rgba(31,107,255,.25)}
+  button,.b{display:inline-flex;align-items:center;height:38px;padding:0 16px;margin-top:14px;border-radius:8px;border:1px solid #1F6BFF;background:#1F6BFF;color:#fff;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
+  button:hover,.b:hover{background:#1858D6}
+  .ghost{background:transparent;border-color:#2B3243;color:#E9EDF7}.ghost:hover{background:#0F1629}.muted{color:#8E98B3}.ok{color:#3FCF8E}.err{color:#FF6B6B}
+  code{font:13px "IBM Plex Mono",ui-monospace,monospace;background:#05070F;border:1px solid #1A2236;padding:6px 8px;border-radius:6px;display:inline-block;word-break:break-all}
+  [hidden]{display:none!important}
+  a{color:#4D8CFF}.top{display:flex;justify-content:space-between;align-items:center}
+img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;display:block;flex:none}
 </style>
 </head>
 <body>
 <main>
-  <div class="top"><h1>👤 Account</h1><a href="/">← Back to the office</a></div>
+  <div class="top"><h1><img class="logo" src="/logo.svg" alt="" width="28" height="28">Account</h1><a id="backLink" href="/">Back to the office</a></div>
+  <section id="must2fa" hidden><h2>One more step: turn on 2FA</h2><p class="muted">Your admin account needs two-factor sign-in before the office and Settings open. Scan the QR code below with your authenticator app; it takes a minute.</p></section>
   <section id="who"><p class="muted">Loading…</p></section>
 
   <section id="users" hidden>
@@ -44,9 +58,9 @@
       <p class="muted">After your password, you'll also type a 6-digit code from an authenticator app (Microsoft Authenticator, Google Authenticator, 1Password…).</p>
       <button id="tfaStart" type="button">Set up 2FA</button>
       <div id="tfaSetup" hidden>
-        <p>1. In your authenticator app, add an account and choose <b>Enter a setup key</b>. Type this key (time-based):</p>
-        <p><code id="tfaSecret"></code></p>
-        <p class="muted">On your phone? <a id="tfaLink" href="#">Open it in your authenticator app</a>.</p>
+        <p>1. Open your authenticator app (Microsoft Authenticator, Google Authenticator, 1Password, Authy…), choose to add an account, and scan this code:</p>
+        <div id="tfaQr" style="width:220px;max-width:70vw;margin:8px 0;border-radius:10px;overflow:hidden"></div>
+        <details><summary class="muted">Can't scan it?</summary><p class="muted">Choose <b>Enter a setup key</b> in the app and type this key (time-based):</p><p><code id="tfaSecret"></code></p><p class="muted">On this phone? <a id="tfaLink" href="#">Open it in your authenticator app</a>.</p></details>
         <label for="tfaCode">2. Type the 6-digit code it shows</label><input id="tfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" />
         <button id="tfaConfirm" type="button">Turn on 2FA</button>
       </div>
@@ -78,6 +92,11 @@ async function load() {
   $('users').hidden = !me.manageUsers;
   $('pw').hidden = $('tfa').hidden = !me.local;
   $('tfaOff').hidden = me.twoFactor; $('tfaOn').hidden = !me.twoFactor;
+  // a senior IT Local account must turn on 2FA before the office opens: say so, and only offer the way back once it's on
+  const must = !!(me.local && me.user?.role === 'senior-it' && !me.twoFactor);
+  $('must2fa').hidden = !must; $('backLink').hidden = must;
+  if (must && $('tfaSetup').hidden) { $('tfaStart').click(); $('tfa').scrollIntoView({ block: 'start' }); }
+  if (me.local && me.twoFactor && me.user?.role === 'senior-it') $('tfaOn').querySelector('.ok').innerHTML = '✓ 2FA is on for your account. <a class="b" href="/">Open the office</a> <a class="b ghost" href="/settings">Open Settings</a>';
 }
 
 $('pwForm').addEventListener('submit', async (e) => {
@@ -87,11 +106,11 @@ $('pwForm').addEventListener('submit', async (e) => {
   catch (err) { say($('pwMsg'), err.message, false); }
 });
 $('tfaStart').addEventListener('click', async () => {
-  try { const r = await post('2fa/start'); $('tfaSecret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim(); $('tfaLink').href = r.uri; $('tfaSetup').hidden = false; $('tfaStart').hidden = true; $('tfaCode').focus(); }
+  try { const r = await post('2fa/start'); $('tfaQr').innerHTML = r.qr || ''; $('tfaSecret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim(); $('tfaLink').href = r.uri; $('tfaSetup').hidden = false; $('tfaStart').hidden = true; $('tfaCode').focus(); }
   catch (err) { say($('tfaMsg'), err.message, false); }
 });
 $('tfaConfirm').addEventListener('click', async () => {
-  try { await post('2fa/confirm', { code: $('tfaCode').value }); say($('tfaMsg'), '✓ 2FA is on. Next time you sign in, you will be asked for a code.', true); load(); }
+  try { await post('2fa/confirm', { code: $('tfaCode').value }); say($('tfaMsg'), '✓ 2FA is on. Next time you sign in, you will be asked for a code.', true); $('tfaSetup').hidden = true; load(); }
   catch (err) { say($('tfaMsg'), err.message, false); }
 });
 $('tfaDisable').addEventListener('click', async () => {

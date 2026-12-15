@@ -45,7 +45,7 @@ test('Jira copy: a new ticket, the conversation and the status all follow, and i
   await wait(); sd.addComment(t.id, { body: 'That worked', visibility: 'public', author: `user:${MAYA}` }); sd.updateTicket(t.id, { status: 'resolved' }); await copy.pass();
   await wait(); sd.updateTicket(t.id, { status: 'closed' }); await copy.pass();
   assert.deepEqual([i.status, i.resolution], ['Closed', 'Done'], 'so it leaves the open lists in Jira');
-  assert.deepEqual(i.comments.map((c) => c.commentBody), ['**IT Help Desk:**\n\nPlease try another headset', '**Maya Patel (customer):**\n\nThat worked']);
+  assert.deepEqual(i.comments.map((c) => c.commentBody), ['**IT Helpdesk:**\n\nPlease try another headset', '**Maya Patel (customer):**\n\nThat worked']);
   assert.ok(i.comments.every((c) => c.jsmCommentType === 'publicComment'), 'shown in the customer view too');
   assert.ok(!JSON.stringify(jira.issues).includes('SECRET'));
   const n = jira.calls.length; await copy.pass(); assert.equal(jira.calls.length, n, 'nothing changed, so Jira is not called');
@@ -69,11 +69,12 @@ test('Jira copy: a problem is said once, one bad ticket does not stop the others
   assert.equal(jira.issues.length, 2); assert.ok(logs.includes('Jira is working again'));
 });
 
-test('Jira copy: off unless switched on; changes, steps and handoffs stay here', async () => {
+test('Jira copy: off unless switched on; steps and handoffs stay here, change requests are copied', async () => {
   const off = setup({}); ticket(off.sd); assert.equal((await off.copy.pass()).skipped, true); assert.ok(!fs.existsSync(path.join(off.d, 'jira-copy.json')));
   const { sd, jira, copy } = setup(); await copy.pass(); await wait();
-  for (const type of ['change', 'project', 'subtask', 'handoff', 'onboarding']) ticket(sd, { type });
+  for (const type of ['project', 'subtask', 'handoff', 'onboarding']) ticket(sd, { type });
   await copy.pass(); assert.equal(jira.calls.length, 0);
+  ticket(sd, { type: 'change' }); await copy.pass(); assert.equal(jira.issues.length, 1, 'a change request (e.g. from senior IT) is copied');
 });
 
 // ---- requests raised in Jira ----

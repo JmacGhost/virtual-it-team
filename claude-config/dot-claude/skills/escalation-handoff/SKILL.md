@@ -13,7 +13,7 @@ To pass **part** of a ticket to another agent and keep the ticket yourself, use 
 | Any change: admin (password reset, MFA, licences, groups, permissions) or configuration | Senior IT, as a change request (`servicedesk_change_request`, skill `change-request`) |
 | Devices beyond Tier 1, configuration questions | `endpoint-engineer` (read-only; changes go to senior IT) |
 | Wi-Fi, VPN, internet, many users offline | `network-engineer` (read-only; changes go to senior IT) |
-| Phishing, compromised account, lost device | `head-of-security` via `servicedesk_handoff` (and a human in Security for anything live) |
+| Phishing, compromised account, lost device | `security-engineer` via `servicedesk_handoff` (and a human in Security for anything live) |
 | Major incident: many people or a whole service down, any P1 outage | `incident-manager` (runs the response and comms; a human is in charge; changes go to senior IT) |
 | Servers, M365 tenant settings, backups | Senior IT - human |
 

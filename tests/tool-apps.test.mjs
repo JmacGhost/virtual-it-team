@@ -35,7 +35,7 @@ test('apps: Microsoft 365 tools fall into apps you would recognise', () => {
 
 test('apps: on Microsoft 365 an agent in a group gets exactly its apps; others keep what they had', () => {
   const dir = sandbox();
-  const cfg = { groups: { hd: { name: 'Help Desk', agents: ['help-desk-lead'] } }, servers: { ms365: { grants: { hd: ['sign-in', 'users'] } } } };
+  const cfg = { groups: { hd: { name: 'Helpdesk', agents: ['help-desk-lead'] } }, servers: { ms365: { grants: { hd: ['sign-in', 'users'] } } } };
   const { line, changes } = A.applyToTools('Read, mcp__servicedesk__*, mcp__ms365__*', 'help-desk-lead', cfg, { root: dir });
   assert.equal(line, 'Read, mcp__servicedesk__*, mcp__ms365__verify-login, mcp__ms365__list-users');
   assert.deepEqual(changes.ms365, { tools: 2, tokens: 1100 });
@@ -63,20 +63,20 @@ test('apps: servers whose tools start with a thing are grouped by that word', ()
 
 test('apps: on a server you added, apps only narrow what the Access level gives', () => {
   const dir = sandbox();
-  const cfg = { groups: { sec: { name: 'Security', agents: ['head-of-security'] } }, servers: { vendor: { grants: { sec: ['alerts'] } } } };
+  const cfg = { groups: { sec: { name: 'Security', agents: ['security-engineer'] } }, servers: { vendor: { grants: { sec: ['alerts'] } } } };
   // a viewer level gives list_alerts and list_devices; the alerts app keeps list_alerts only, and never adds close_alert
-  const { line } = A.applyToTools('Read, mcp__vendor__list_alerts, mcp__vendor__list_devices', 'head-of-security', cfg, { root: dir });
+  const { line } = A.applyToTools('Read, mcp__vendor__list_alerts, mcp__vendor__list_devices', 'security-engineer', cfg, { root: dir });
   assert.equal(line, 'Read, mcp__vendor__list_alerts');
-  assert.equal(A.applyToTools('Read, mcp__vendor__*', 'head-of-security', cfg, { root: dir }).line, 'Read, mcp__vendor__list_alerts, mcp__vendor__close_alert');
-  assert.equal(A.applyToTools('Read', 'head-of-security', cfg, { root: dir }).line, 'Read', 'no level, no tools');
+  assert.equal(A.applyToTools('Read, mcp__vendor__*', 'security-engineer', cfg, { root: dir }).line, 'Read, mcp__vendor__list_alerts, mcp__vendor__close_alert');
+  assert.equal(A.applyToTools('Read', 'security-engineer', cfg, { root: dir }).line, 'Read', 'no level, no tools');
   // a tool the server gained after its tools were listed isn't in any app yet, so the agent keeps it
-  assert.equal(A.applyToTools('Read, mcp__vendor__list_alerts, mcp__vendor__brand_new', 'head-of-security', cfg, { root: dir }).line, 'Read, mcp__vendor__list_alerts, mcp__vendor__brand_new');
+  assert.equal(A.applyToTools('Read, mcp__vendor__list_alerts, mcp__vendor__brand_new', 'security-engineer', cfg, { root: dir }).line, 'Read, mcp__vendor__list_alerts, mcp__vendor__brand_new');
 });
 
 test('apps: groups and ticks can be changed, and a removed group takes its ticks with it', () => {
   const cfg = { groups: {}, servers: {} };
-  const id = A.setGroup(cfg, null, { name: 'Help Desk lookups', agents: ['help-desk-lead', 'help-desk-tech'] }, ['help-desk-lead', 'help-desk-tech']);
-  assert.equal(id, 'help-desk-lookups');
+  const id = A.setGroup(cfg, null, { name: 'Helpdesk lookups', agents: ['help-desk-lead', 'help-desk-tech'] }, ['help-desk-lead', 'help-desk-tech']);
+  assert.equal(id, 'helpdesk-lookups');
   assert.throws(() => A.setGroup(cfg, null, { name: 'x', agents: ['nobody'] }, ['help-desk-lead']), /No agent called nobody/);
   A.setGrant(cfg, 'ms365', id, 'users', true);
   A.setGrant(cfg, 'ms365', id, 'mail', true);
@@ -88,7 +88,7 @@ test('apps: groups and ticks can be changed, and a removed group takes its ticks
   assert.deepEqual(cfg.servers.ms365.grants, {});
 });
 
-test('apps: the shipped setup gives the Help Desk Lead and Tech a small part of Microsoft 365', () => {
+test('apps: the shipped setup gives the Helpdesk Lead and Tech a small part of Microsoft 365', () => {
   const cfg = A.loadToolApps(root);
   const cat = A.loadCatalog(root, 'ms365');
   const all = cat.reduce((n, t) => n + t.tokens, 0);
@@ -106,7 +106,7 @@ test('apps: Settings saves groups and ticks, and refuses a server whose tools ar
   fs.cpSync(path.join(root, 'claude-config'), path.join(dir, 'claude-config'), { recursive: true });
   for (const f of ['config/extra-mcp-servers.json', 'config/connections.json', '.env.example']) fs.cpSync(path.join(root, f), path.join(dir, f));
   const s = createSettings({ root: dir, install: () => ({ ok: true, output: '' }) });
-  s.saveToolGroup({ name: 'Security lookups', agents: ['head-of-security'] }, 'test');
+  s.saveToolGroup({ name: 'Security lookups', agents: ['security-engineer'] }, 'test');
   s.setToolAppsManaged({ server: 'vendor', on: true }, 'test');
   s.setToolGrant({ server: 'vendor', group: 'security-lookups', app: 'alerts', on: true }, 'test');
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'config/tool-apps.json'), 'utf8'));

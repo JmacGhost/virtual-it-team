@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>IT Help chat (test)</title>
+<title>IT Help chat</title>
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2433; --muted:#6b7385; --me:#2f6fec; --it:#eef1f6; }
   * { box-sizing: border-box; }
@@ -21,6 +21,10 @@
   form { display:flex; gap:8px; padding:12px 18px; border-top:1px solid #e3e6ec; }
   form textarea { flex:1; resize:none; height:44px; padding:10px; border:1px solid #cfd4dd; border-radius:8px; font:inherit; }
   form button { padding:0 18px; border:0; border-radius:8px; background:var(--me); color:#fff; font:inherit; cursor:pointer; }
+  form button.mic { padding:0 12px; background:#fff; color:#3a4150; border:1px solid #cfd4dd; display:flex; align-items:center; }
+  form button.mic svg { width:18px; height:18px; }
+  form button.mic.on { background:#e5484d; border-color:#e5484d; color:#fff; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity:.65; } }
   .hint { color:var(--muted); font-size:13px; padding:0 18px 12px; }
   .empty { color:var(--muted); text-align:center; margin-top:40px; }
 </style>
@@ -28,12 +32,13 @@
 <body>
 <main>
   <header>
-    <h1>IT Help (test chat)</h1>
+    <h1>IT Help chat</h1>
     <label>You are <input id="who" type="email" placeholder="sam@contoso.com" value="sam@contoso.com"></label>
   </header>
   <div id="log"><p class="empty">Say what's wrong, for example "Outlook keeps saying Working offline".</p></div>
   <form id="f">
     <textarea id="t" placeholder="Type a message. Add a ticket number (HD-1234) to reply on that one, or start with &quot;new:&quot; for a new ticket." required></textarea>
+    <button type="button" class="mic" id="mic" title="Dictate (speak your message)" aria-label="Dictate" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button>
     <button>Send</button>
   </form>
   <p class="hint">This page stands in for Slack or Teams while you test. Replies from the IT agents appear here a few seconds after they answer on the ticket.</p>
@@ -71,6 +76,24 @@
     load();
   };
   t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('f').requestSubmit(); } });
+  // Dictation: the browser's own speech recognition (Chrome, Edge, Safari). Words appear in the box as you speak;
+  // press the microphone again (or Send) to stop. Nothing is sent until you press Send.
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = document.getElementById('mic');
+  if (SR) {
+    mic.hidden = false;
+    let rec = null, base = '';
+    const stop = () => { if (rec) rec.stop(); };
+    mic.onclick = () => {
+      if (rec) return stop();
+      rec = new SR(); rec.lang = navigator.language || 'en-GB'; rec.continuous = true; rec.interimResults = true;
+      base = t.value ? t.value.replace(/\s*$/, ' ') : '';
+      rec.onresult = (e) => { let said = ''; for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript; t.value = base + said.trimStart(); };
+      rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert('The browser blocked the microphone. Allow it for this page (the icon in the address bar) and try again.'); };
+      rec.onend = () => { rec = null; mic.classList.remove('on'); mic.title = 'Dictate (speak your message)'; t.focus(); };
+      rec.start(); mic.classList.add('on'); mic.title = 'Listening… press to stop';
+    };
+    document.getElementById('f').addEventListener('submit', stop);
+  }
   load(); setInterval(load, 3000);
 </script>
 </body>

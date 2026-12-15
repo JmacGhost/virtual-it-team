@@ -1,6 +1,6 @@
 ---
 name: threat-intelligence
-description: How the Head of Security reads the threat landscape (CISA KEV, NCSC, CISA advisories, vendor and news feeds), decides what's relevant to this company, writes the weekly threat briefing, and handles escalated incidents and notifications. Use for the weekly briefing and any escalated security ticket.
+description: How the Security Engineer reads the threat landscape (CISA KEV, NCSC, CISA advisories, vendor and news feeds), decides what's relevant to this company, writes the weekly threat briefing, and handles escalated incidents and notifications. Use for the weekly briefing and any escalated security ticket.
 ---
 
 # Threat intelligence and security leadership
