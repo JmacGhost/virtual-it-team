@@ -8,10 +8,12 @@
 //   DOCS_PUBLISH_TOKEN  optional, sent as "Authorization: Bearer <token>" to that URL.
 //   DOCS_PUBLISH_EMAIL  one or more addresses (comma-separated) the doc is emailed to, through the
 //                       company mailbox (Microsoft 365 or Gmail). Saved to data/outbox/ until email is live.
+//   DOCS_CONFLUENCE_SPACE  a Confluence space key: each article becomes a page there (see confluence-docs.mjs).
 //   DOCS_LINK_BASE      where people can read the docs, e.g. a SharePoint or Confluence folder link.
 //                       The link becomes <DOCS_LINK_BASE>/<file>, unless the URL above replied with its own.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createConfluencePublisher } from './confluence-docs.mjs';
 
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 
@@ -22,6 +24,7 @@ export function docsConfig(env) {
 
 export function createDocPublisher({ env = {}, dataDir, kbDir, sendEmail, fetchImpl = fetch }) {
   const cfg = docsConfig(env);
+  const confluence = createConfluencePublisher(env, { fetchImpl });
   const registry = path.join(dataDir, 'kb-links.json');
   const links = () => readJson(registry, {});
   const remember = (file, entry) => {
@@ -30,7 +33,8 @@ export function createDocPublisher({ env = {}, dataDir, kbDir, sendEmail, fetchI
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(registry, JSON.stringify(all, null, 2));
   };
-  const titleOf = (md, file) => (md.match(/^title:\s*(.+)$/m) || [, file])[1].trim();
+  // the title from the front matter, without the quotes YAML allows around it
+  const titleOf = (md, file) => (md.match(/^title:\s*(.+)$/m) || [, file])[1].trim().replace(/^(["'])(.*)\1$/, '$2');
   const localLink = (file) => (cfg.linkBase ? `${cfg.linkBase}/${file}` : `kb/${file}`);
 
   const isWeb = (l) => /^https?:\/\//i.test(l || '');
@@ -72,13 +76,20 @@ export function createDocPublisher({ env = {}, dataDir, kbDir, sendEmail, fetchI
           out.sent_to.push('docs URL');
         } catch (e) { out.problems.push(`docs URL: ${e.message}`); }
       }
+      if (confluence.config.on) {
+        try {
+          const page = await confluence.publish({ title, markdown, ticketId });
+          out.link = page.link;
+          out.sent_to.push(`Confluence (${confluence.config.space}${page.updated ? ', page updated' : ', new page'})`);
+        } catch (e) { out.problems.push(`Confluence: ${e.message}`); }
+      }
       for (const to of cfg.emails) {
         try {
           const r = await sendEmail({ template: 'kb-article', to, ticketId, vars: { title, link: out.link, ticket: ticketId || '-', markdown } });
           out.sent_to.push(`${to}${r?.mode === 'simulated' ? ' (simulated, saved to data/outbox)' : ''}`);
         } catch (e) { out.problems.push(`email ${to}: ${e.message}`); }
       }
-      if (!cfg.url && !cfg.emails.length) out.note = 'No docs destination set yet (DOCS_PUBLISH_URL / DOCS_PUBLISH_EMAIL), so it is saved in kb/ only.';
+      if (!cfg.url && !cfg.emails.length && !confluence.config.on) out.note = 'No docs destination set yet (DOCS_CONFLUENCE_SPACE, DOCS_PUBLISH_URL or DOCS_PUBLISH_EMAIL), so it is saved in kb/ only.';
       remember(file, { title, link: out.link, published_at: new Date().toISOString(), ticket: ticketId || null });
       return out;
     },

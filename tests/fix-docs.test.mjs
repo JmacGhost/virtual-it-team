@@ -96,3 +96,77 @@ test('people get a link that opens or no link at all, never a file name', () => 
   assert.match(none.forPerson(none.linkFor('a.md')), /no web address/);
   assert.match(web.forPerson(web.linkFor('a.md')), /https:\/\/sp\.example\/kb\/a\.md/);
 });
+
+test('Confluence: a token with scopes goes through the gateway; the page is made once and updated after', async () => {
+  const { markdownToStorage } = await import('../mcp/servicedesk/confluence-docs.mjs');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-docs-'));
+  const calls = [];
+  let pages = [];
+  const reply = (status, body) => ({ ok: status < 400, status, text: async () => (body ? JSON.stringify(body) : ''), json: async () => body });
+  const fetchImpl = async (url, o = {}) => {
+    calls.push({ url, method: o.method || 'GET', body: o.body ? JSON.parse(o.body) : null, auth: o.headers?.authorization });
+    if (url.startsWith('https://acme.atlassian.net/wiki/')) return reply(401, { message: 'Unauthorized; scope does not match' });
+    if (url === 'https://acme.atlassian.net/_edge/tenant_info') return reply(200, { cloudId: 'c-123' });
+    const gw = 'https://api.atlassian.com/ex/confluence/c-123/wiki';
+    if (url === `${gw}/api/v2/spaces?keys=IT&limit=1`) return reply(200, { results: [{ id: '77', key: 'IT' }] });
+    if (url.startsWith(`${gw}/api/v2/pages?space-id=77&title=`)) return reply(200, { results: pages });
+    if (url === `${gw}/api/v2/pages` && o.method === 'POST') { pages = [{ id: '900', version: { number: 1 } }]; return reply(200, { id: '900', _links: { webui: '/spaces/IT/pages/900/Printer' } }); }
+    if (url === `${gw}/api/v2/pages/900` && o.method === 'PUT') return reply(200, { id: '900', _links: { webui: '/spaces/IT/pages/900/Printer' } });
+    return reply(404, { message: `unexpected ${url}` });
+  };
+  const env = { DOCS_CONFLUENCE_SPACE: 'IT', ATLASSIAN_SITE: 'https://acme.atlassian.net/', ATLASSIAN_EMAIL: 'it@acme.example', DOCS_CONFLUENCE_TOKEN: 'scoped' };
+  const docs = createDocPublisher({ env, dataDir: d, kbDir: d, fetchImpl, sendEmail: async () => {} });
+  const r = await docs.publish({ file: 'printer-shows-offline-on-mac.md', markdown: ARTICLE, ticketId: 'HD-7' });
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.link, 'https://acme.atlassian.net/wiki/spaces/IT/pages/900/Printer');
+  assert.match(r.sent_to[0], /Confluence \(IT, new page\)/);
+  const made = calls.find((c) => c.method === 'POST');
+  assert.equal(made.body.title, 'Printer shows offline on Mac');
+  assert.equal(made.body.spaceId, '77');
+  assert.match(made.body.body.value, /<h2>Quick fix<\/h2>\n<ol><li>Remove and re-add the printer.<\/li><\/ol>/);
+  assert.match(made.body.body.value, /from ticket HD-7/);
+  assert.equal(made.auth, 'Basic ' + Buffer.from('it@acme.example:scoped').toString('base64'));
+  assert.equal(docs.linkFor('printer-shows-offline-on-mac.md'), r.link);
+  // the same article again: the page is updated (version 2), not made twice
+  const r2 = await docs.publish({ file: 'printer-shows-offline-on-mac.md', markdown: ARTICLE, ticketId: 'HD-8' });
+  const upd = calls.find((c) => c.method === 'PUT');
+  assert.equal(upd.body.version.number, 2);
+  assert.match(r2.sent_to[0], /page updated/);
+  assert.equal(calls.filter((c) => c.method === 'POST').length, 1);
+  // markdown to storage: escaping, code, bold, links, and lists that switch kind
+  const html = markdownToStorage('---\ntitle: x\n---\n# A & B\nUse **Resume** and `lpstat -p`.\n- one\n1. two\n\n[Docs](https://example.com/a)');
+  assert.match(html, /<h1>A &amp; B<\/h1>/);
+  assert.match(html, /<strong>Resume<\/strong> and <code>lpstat -p<\/code>/);
+  assert.match(html, /<ul><li>one<\/li><\/ul>\n<ol><li>two<\/li><\/ol>/);
+  assert.match(html, /<a href="https:\/\/example.com\/a">Docs<\/a>/);
+});
+
+test('Confluence: a refused token is reported with the scopes it needs, and nothing breaks', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-docs-'));
+  const reply = (status, body) => ({ ok: status < 400, status, text: async () => JSON.stringify(body), json: async () => body });
+  const fetchImpl = async (url) => (url.endsWith('/_edge/tenant_info') ? reply(200, { cloudId: 'c-1' }) : reply(401, { message: 'no' }));
+  const docs = createDocPublisher({ env: { DOCS_CONFLUENCE_SPACE: 'IT', ATLASSIAN_SITE: 'acme.atlassian.net', ATLASSIAN_EMAIL: 'a@b.c', ATLASSIAN_API_TOKEN: 'x' }, dataDir: d, kbDir: d, fetchImpl, sendEmail: async () => {} });
+  const r = await docs.publish({ file: 'a.md', markdown: ARTICLE });
+  assert.match(r.problems[0], /Confluence .* 401\. .*write:page:confluence/);
+  assert.equal(r.link, 'kb/a.md');
+  assert.equal(r.note, undefined);
+  const none = createDocPublisher({ env: { DOCS_CONFLUENCE_SPACE: 'IT' }, dataDir: d, kbDir: d, fetchImpl, sendEmail: async () => {} });
+  assert.match((await none.publish({ file: 'b.md', markdown: ARTICLE })).problems[0], /needs ATLASSIAN_SITE/);
+});
+
+test('a quoted title in the front matter is published without its quotes', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-docs-'));
+  const posted = [];
+  const fetchImpl = async (url, o) => { posted.push(JSON.parse(o.body)); return { ok: true, json: async () => ({}) }; };
+  const docs = createDocPublisher({ env: { DOCS_PUBLISH_URL: 'https://hooks.example/kb' }, dataDir: d, kbDir: d, fetchImpl, sendEmail: async () => {} });
+  const r = await docs.publish({ file: 'group-acme-dept-x.md', markdown: '---\ntitle: "Group: acme-dept-x"\n---\nbody\n' });
+  assert.equal(r.title, 'Group: acme-dept-x');
+  assert.equal(posted[0].title, 'Group: acme-dept-x');
+});
+
+test('Confluence: markdown tables become real tables, with the first row as the header', async () => {
+  const { markdownToStorage } = await import('../mcp/servicedesk/confluence-docs.mjs');
+  const html = markdownToStorage('Patterns:\n\n| What | Pattern |\n|---|---|\n| App | `<co>-<app>` |\n| Dept group | acme-dept-finance |\nAfter.');
+  assert.match(html, /<p>Patterns:<\/p>\n<table><tbody><tr><th>What<\/th><th>Pattern<\/th><\/tr><tr><td>App<\/td><td><code>&lt;co&gt;-&lt;app&gt;<\/code><\/td><\/tr><tr><td>Dept group<\/td><td>acme-dept-finance<\/td><\/tr><\/tbody><\/table>\n<p>After.<\/p>/);
+  assert.doesNotMatch(html, /\|---/);
+});

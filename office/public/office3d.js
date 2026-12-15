@@ -2019,7 +2019,10 @@ connect();
       $('#chatPeople').innerHTML = '<option value="Senior IT">Senior IT · approves changes and gives the team tasks</option>' + list.map((p) => `<option value="${esc(p.first_name)}">${esc(p.name)} · ${esc(p.job_title || '')}, ${esc(p.department || '')}</option>`).join('');
     }).catch(() => {});
     who.onchange = () => { localStorage.setItem('vit-chat-user-name', who.value.trim()); lastChat = ''; prevMsgs = []; justClosed.clear(); loadChat(); };
-    $('#chatToggle').onclick = () => { box.classList.toggle('min'); $('#chatToggle').textContent = box.classList.contains('min') ? '+' : '–'; };
+    // like the Live feed and Team panels, the chat remembers whether it was folded away on this browser
+    const chatMin = (min) => { box.classList.toggle('min', min); $('#chatToggle').textContent = min ? '+' : '–'; try { localStorage.setItem('vit-chat-min', min ? '1' : ''); } catch {} };
+    try { if (localStorage.getItem('vit-chat-min') === '1') chatMin(true); } catch {}
+    $('#chatToggle').onclick = () => chatMin(!box.classList.contains('min'));
     let lastChat = '';
     let cleared = null, shown = 0; // "Clear all": only newer messages show
     // When a ticket closes, the service drops its messages from the chat. Keep the conversation on screen for
