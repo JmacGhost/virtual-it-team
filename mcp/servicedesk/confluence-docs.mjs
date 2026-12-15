@@ -41,8 +41,17 @@ function inline(s) {
 export function markdownToStorage(md) {
   const body = String(md || '').replace(/^---\n[\s\S]*?\n---\n?/, '');
   const out = [];
-  let list = null, para = [], code = null;
+  let list = null, para = [], code = null, table = null;
   const flushPara = () => { if (para.length) { out.push(`<p>${inline(para.join(' '))}</p>`); para = []; } };
+  // a markdown table: | a | b | rows, the second row |---|---| marks the first as the header
+  const cellsOf = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+  const flushTable = () => {
+    if (!table) return;
+    const rows = table.filter((r) => !r.every((c) => /^:?-{2,}:?$/.test(c)));
+    const head = table.length > 1 && table[1].every((c) => /^:?-{2,}:?$/.test(c));
+    out.push(`<table><tbody>${rows.map((r, i) => `<tr>${r.map((c) => (head && i === 0 ? `<th>${inline(c)}</th>` : `<td>${inline(c)}</td>`)).join('')}</tr>`).join('')}</tbody></table>`);
+    table = null;
+  };
   const flushList = () => { if (list) { out.push(`<${list.tag}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.tag}>`); list = null; } };
   for (const raw of body.split('\n')) {
     const line = raw.replace(/\s+$/, '');
@@ -50,7 +59,9 @@ export function markdownToStorage(md) {
       if (/^```/.test(line)) { out.push(`<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[${code.join('\n').replace(/]]>/g, ']]]]><![CDATA[>')}]]></ac:plain-text-body></ac:structured-macro>`); code = null; } else code.push(raw);
       continue;
     }
-    if (/^```/.test(line)) { flushPara(); flushList(); code = []; continue; }
+    if (/^```/.test(line)) { flushPara(); flushList(); flushTable(); code = []; continue; }
+    if (/^\s*\|.*\|\s*$/.test(line)) { flushPara(); flushList(); (table ||= []).push(cellsOf(line)); continue; }
+    flushTable();
     const h = line.match(/^(#{1,6})\s+(.*)$/);
     const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
     const ul = line.match(/^\s*[-*+]\s+(.*)$/);
@@ -65,7 +76,7 @@ export function markdownToStorage(md) {
     else { flushList(); para.push(line.trim()); }
   }
   if (code) out.push(`<pre>${esc(code.join('\n'))}</pre>`);
-  flushPara(); flushList();
+  flushPara(); flushList(); flushTable();
   return out.join('\n');
 }
 

@@ -163,3 +163,10 @@ test('a quoted title in the front matter is published without its quotes', async
   assert.equal(r.title, 'Group: acme-dept-x');
   assert.equal(posted[0].title, 'Group: acme-dept-x');
 });
+
+test('Confluence: markdown tables become real tables, with the first row as the header', async () => {
+  const { markdownToStorage } = await import('../mcp/servicedesk/confluence-docs.mjs');
+  const html = markdownToStorage('Patterns:\n\n| What | Pattern |\n|---|---|\n| App | `<co>-<app>` |\n| Dept group | acme-dept-finance |\nAfter.');
+  assert.match(html, /<p>Patterns:<\/p>\n<table><tbody><tr><th>What<\/th><th>Pattern<\/th><\/tr><tr><td>App<\/td><td><code>&lt;co&gt;-&lt;app&gt;<\/code><\/td><\/tr><tr><td>Dept group<\/td><td>acme-dept-finance<\/td><\/tr><\/tbody><\/table>\n<p>After.<\/p>/);
+  assert.doesNotMatch(html, /\|---/);
+});
