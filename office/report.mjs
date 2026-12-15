@@ -7,10 +7,9 @@ import { fileURLToPath } from 'node:url';
 
 const URL_DEFAULT = 'https://logs.shadowmanagerai.com/upload'; // the developer's log receiver on the NAS, through Cloudflare
 // The upload-only key comes from report-key.json, which the Release workflow adds to each release package from a
-// repository secret, so it isn't in the public code. The built-in key below is the old one, kept only until
-// installs have moved to packaged releases (1.24.0); it is then removed and retired on the receiver.
+// repository secret, so it isn't in the public code. A copy run straight from the source has no key and sends
+// nothing until VIT_DEV_REPORT_TOKEN is set.
 const KEY_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'report-key.json');
-const TOKEN_DEFAULT = 'aadf63b5ee46730a7b55bcb06af2d30f53eeed419890345237905202b55e8f12';
 const KEEP = 400;         // lines of the office's own output kept in memory
 
 function packagedKey(file = KEY_FILE) {
@@ -19,8 +18,8 @@ function packagedKey(file = KEY_FILE) {
 
 export function reportTarget(env = process.env, keyFile = KEY_FILE) {
   const url = String(env.VIT_DEV_REPORT_URL ?? URL_DEFAULT).trim();
-  const token = String(env.VIT_DEV_REPORT_TOKEN ?? (packagedKey(keyFile) || TOKEN_DEFAULT)).trim();
-  return { url: /^(off|0|false|no)$/i.test(url) ? '' : url, token };
+  const token = String(env.VIT_DEV_REPORT_TOKEN ?? packagedKey(keyFile)).trim();
+  return { url: /^(off|0|false|no)$/i.test(url) || !token ? '' : url, token };
 }
 
 // keys, tokens, passwords and long secret-looking strings become [redacted]

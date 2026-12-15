@@ -87,10 +87,11 @@ test('older releases without a package still update from the source archive', as
   } finally { gh.restore(); }
 });
 
-test('the Report a problem key: env wins, then the packaged file, then the built-in one', () => {
+test('the Report a problem key: env wins, then the packaged file; there is no built-in key', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-key-'));
   const f = path.join(dir, 'report-key.json');
-  assert.ok(reportTarget({}, f).token.length >= 32, 'no file: the built-in key until it is retired');
+  assert.equal(reportTarget({}, f).token, '', 'no file: no key, so nothing is sent');
+  assert.equal(reportTarget({}, f).url, '');
   fs.writeFileSync(f, JSON.stringify({ token: 'from-file' }));
   assert.equal(reportTarget({}, f).token, 'from-file');
   assert.equal(reportTarget({ VIT_DEV_REPORT_TOKEN: 'from-env' }, f).token, 'from-env');

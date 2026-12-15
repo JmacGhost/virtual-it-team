@@ -36,10 +36,13 @@ test('keys, tokens and passwords are taken out of the logs', () => {
 });
 
 test('reports go to the developer by default, an install can point them elsewhere, and off turns them off', () => {
-  assert.match(reportTarget({}).url, /^https:\/\/logs\.shadowmanagerai\.com\/upload$/);
-  assert.ok(reportTarget({}).token.length >= 32, 'the built-in upload-only key is set');
+  const keyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-key-'));
+  const keyFile = path.join(keyDir, 'report-key.json');
+  assert.equal(reportTarget({}, keyFile).url, '', 'no packaged key: nothing is sent');
+  fs.writeFileSync(keyFile, JSON.stringify({ token: 'k'.repeat(64) }));
+  assert.match(reportTarget({}, keyFile).url, /^https:\/\/logs\.shadowmanagerai\.com\/upload$/);
   assert.equal(reportTarget({ VIT_DEV_REPORT_URL: 'off' }).url, '');
-  assert.equal(reportTarget({ VIT_DEV_REPORT_URL: 'https://logs.example.com/upload' }).url, 'https://logs.example.com/upload');
+  assert.equal(reportTarget({ VIT_DEV_REPORT_URL: 'https://logs.example.com/upload' }, keyFile).url, 'https://logs.example.com/upload');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-report-'));
   const r = createReporter({ root, version: '9.9.9', env: { VIT_DEV_REPORT_URL: 'off' } });
   assert.equal(r.enabled(), false);
