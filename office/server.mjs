@@ -251,6 +251,7 @@ async function handleSettings(req, res, url) {
       'ai-test': () => settings.testAi(j),
       'claude-signin': () => settings.claudeSignIn(j, by),
       'claude-signin-status': () => settings.claudeSignInStatus(),
+      'claude-signin-code': () => settings.claudeSignInCode(j.code, by),
       'claude-signout': () => settings.claudeSignOut(by),
       'mcp-auth': () => settings.mcpAuth(),
       'mcp-signin': () => settings.mcpSignIn(String(j.name || ''), by),

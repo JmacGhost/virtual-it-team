@@ -660,7 +660,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       const args = ['auth', 'login', '--claudeai', ...(sso ? ['--sso'] : []), ...(email ? ['--email', email] : [])];
       signIn = { running: true, url: '', error: '', started: Date.now(), child: null };
       let c;
-      try { c = spawn(process.env.CLAUDE_BIN || 'claude', args, { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 5 * 60e3 }); }
+      try { c = spawn(process.env.CLAUDE_BIN || 'claude', args, { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_API_KEY: '' }, stdio: ['pipe', 'pipe', 'pipe'], timeout: 10 * 60e3 }); }
       catch (err) { signIn.running = false; throw new Error(`Couldn't start Claude Code: ${err.message}`); }
       signIn.child = c;
       let out = '';
@@ -673,6 +673,17 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
       });
       try { fs.mkdirSync(path.dirname(files.audit), { recursive: true }); fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'ai', detail: `Claude sign-in started on this computer${sso ? ' (single sign-on)' : ''}` }) + '\n'); } catch {}
       return { ...this.claudeSignInStatus(), started: true };
+    },
+    // On a server or in Docker the sign-in page can't send the browser back to this computer, so it shows a code
+    // instead: the person pastes it here and it goes to the waiting sign-in (never saved or logged).
+    claudeSignInCode(code, by = 'settings') {
+      code = String(code || '').trim();
+      if (!code || code.length > 2000 || /\s/.test(code)) throw new Error('Paste the code exactly as the sign-in page shows it.');
+      if (!signIn.child || !signIn.running) throw new Error('No sign-in is waiting for a code. Press Sign in with Claude first.');
+      signIn.child.stdin.write(code + '\n');
+      signIn.codeSent = true;
+      try { fs.appendFileSync(files.audit, JSON.stringify({ at: now().toISOString(), by, action: 'ai', detail: 'Claude sign-in code entered' }) + '\n'); } catch {}
+      return this.claudeSignInStatus();
     },
     // Signs this computer out of its Claude account (claude auth logout). A saved token or API key is not touched.
     claudeSignOut(by = 'settings') {
@@ -703,7 +714,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     claudeSignInStatus() {
       const s = authStatus();
       if (s.loggedIn && signIn.child) { try { signIn.child.kill(); } catch {} }
-      return { running: signIn.running && !s.loggedIn, url: signIn.url, error: s.loggedIn ? '' : signIn.error, ...s };
+      return { running: signIn.running && !s.loggedIn, url: signIn.url, codeSent: !!signIn.codeSent, error: s.loggedIn ? '' : signIn.error, ...s };
     },
 
     // Checks the key and model(s) without saving anything. Claude runs through Claude Code: its API key is checked

@@ -100,6 +100,7 @@ img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;di
         <p class="hint" id="aiLoginState">Checking whether this computer is signed in to Claude…</p>
         <label for="aiEmail">Work email (optional, fills in the sign-in page)</label><input type="email" id="aiEmail" autocomplete="email" placeholder="you@company.com">
         <div class="row"><button class="btn primary" id="aiSignIn">Sign in with Claude</button><button class="btn" id="aiSignOut" style="display:none;margin-left:8px">Sign out</button><a id="aiSignInLink" target="_blank" rel="noopener" style="display:none">Open the sign-in page</a></div>
+        <div id="aiCodeBox" style="display:none;margin-top:12px"><label for="aiCode">Sign-in code</label><div class="hint">On a server (like the NAS) the sign-in page shows a code when you finish. Copy it and paste it here.</div><div class="row"><input type="text" id="aiCode" autocomplete="off" spellcheck="false" placeholder="Paste the code from the sign-in page"><button class="btn" id="aiCodeSend" style="margin-left:8px">Use code</button></div></div>
       </div>
       <div id="aiKeyBox" style="display:none"><label for="aiKey">Paste it here <span class="set" id="aiKeySet"></span></label><input type="password" id="aiKey" autocomplete="off" placeholder="Leave empty to keep the saved one"></div>
       <div class="out" id="aiOut"></div>
@@ -341,7 +342,7 @@ document.querySelectorAll('input[name=aimode]').forEach((r) => r.addEventListene
 function signInText(s) {
   if (!s.installed) return ['bad', 'Claude Code isn\'t installed on this computer, so it can\'t sign in here. Install it, or pick a token instead.'];
   if (s.loggedIn) return ['ok', `Signed in to Claude${s.account ? ' as ' + s.account : ''}${s.org ? ' (' + s.org + ')' : ''}. Press Save and continue.`];
-  if (s.running) return ['wait', 'Finish signing in in the browser window that just opened. This page updates by itself.'];
+  if (s.running) return ['wait', s.codeSent ? 'Checking the code…' : 'Press Open the sign-in page if no window opened, sign in (single sign-on works), then paste the code it shows below. This page updates by itself.'];
   if (s.error) return ['bad', `The sign-in didn't finish: ${s.error}`];
   return ['', 'Not signed in yet. Press Sign in with Claude: a browser window opens where you sign in (single sign-on works there too).'];
 }
@@ -354,6 +355,7 @@ function paintSignIn(s) {
   $('aiSignIn').disabled = !!s.running || !s.installed;
   $('aiSignOut').style.display = s.loggedIn ? '' : 'none';
   const a = $('aiSignInLink'); a.style.display = s.running && s.url ? '' : 'none'; if (s.url) a.href = s.url;
+  $('aiCodeBox').style.display = s.running && !s.loggedIn ? '' : 'none';
 }
 async function showSignIn() {
   try { paintSignIn(await post('claude-signin-status')); } catch (err) { say('aiOut', 'bad', err.message); }
@@ -373,6 +375,10 @@ $('aiSignOut').onclick = async () => {
   try { const s = await post('claude-signout'); okSteps.delete('ai'); paintSignIn(s); say('aiOut', 'ok', 'Signed out of Claude on this computer.'); }
   catch (err) { say('aiOut', 'bad', err.message); }
 };
+$('aiCodeSend').onclick = async () => {
+  try { paintSignIn(await post('claude-signin-code', { code: $('aiCode').value.trim() })); $('aiCode').value = ''; watchSignIn(); }
+  catch (err) { say('aiOut', 'bad', err.message); }
+};
 $('aiSignIn').onclick = async () => {
   try { paintSignIn(await post('claude-signin', { sso: false, email: $('aiEmail').value.trim() })); watchSignIn(); }
   catch (err) { say('aiOut', 'bad', err.message); }
@@ -380,6 +386,7 @@ $('aiSignIn').onclick = async () => {
 $('aiNext').onclick = (e) => saveStep('ai', async () => {
   const mode = document.querySelector('input[name=aimode]:checked')?.value;
   if (!mode) throw new Error('Pick one of the three.');
+  if (mode === 'login' && !(await post('claude-signin-status')).loggedIn) throw new Error('Sign in with Claude first (or pick a token). Saving now would leave the agents with no way to sign in.');
   if (mode === 'login') { await post('key', { key: 'CLAUDE_CODE_OAUTH_TOKEN', value: '' }); await post('key', { key: 'ANTHROPIC_API_KEY', value: '' }); return post('ai', { provider: 'claude' }); }
   return post('ai', { provider: 'claude', claudeMode: mode, apiKey: $('aiKey').value.trim() });
 }, e.target);

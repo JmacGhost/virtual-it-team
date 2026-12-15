@@ -504,6 +504,7 @@ img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;di
                 <p class="note" id="aiLoginState" style="margin-top:10px"></p>
                 <label class="f" for="aiEmail">Work email (optional, fills in the sign-in page)</label><input id="aiEmail" type="email" autocomplete="email" placeholder="you@company.com" />
                 <div style="margin-top:10px;display:flex;gap:12px;align-items:center"><button class="btn primary" id="aiSignIn" type="button">Sign in with Claude</button><button class="btn" id="aiSignOut" type="button" hidden>Sign out</button><a id="aiSignInLink" target="_blank" rel="noopener" hidden>Open the sign-in page</a></div>
+                <div id="aiCodeRow" hidden style="margin-top:10px"><label class="f" for="aiCode">Sign-in code</label><p class="note">On a server (like the NAS) the sign-in page shows a code when you finish. Copy it and paste it here.</p><div style="display:flex;gap:12px;align-items:center"><input id="aiCode" type="text" autocomplete="off" spellcheck="false" placeholder="Paste the code from the sign-in page" /><button class="btn" id="aiCodeSend" type="button">Use code</button></div></div>
               </div>
               <div id="aiKeyRow"><label class="f" for="aiKey" id="aiKeyLabel">API key</label><input id="aiKey" type="password" autocomplete="off" spellcheck="false" /></div>
               <div id="aiBaseRow"><label class="f" for="aiBase" id="aiBaseLabel">Base address</label><input id="aiBase" placeholder="https://" /></div>

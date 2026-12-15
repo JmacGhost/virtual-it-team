@@ -324,13 +324,14 @@
   function paintSignIn(s) {
     const text = !s.installed ? 'Claude Code isn\'t installed on this computer, so it can\'t sign in here. Install it, or use a token instead.'
       : s.loggedIn ? `Signed in to Claude${s.account ? ' as ' + s.account : ''}${s.org ? ' (' + s.org + ')' : ''}. The agents use this account.`
-      : s.running ? 'Finish signing in in the browser window that just opened. This page updates by itself.'
+      : s.running ? (s.codeSent ? 'Checking the code…' : 'Press Open the sign-in page if no window opened, sign in (single sign-on works), then paste the code it shows below. This page updates by itself.')
       : s.error ? `The sign-in didn't finish: ${s.error}` : 'Not signed in yet.';
     $('aiLoginState').innerHTML = dot(!!s.loggedIn, esc(text), esc(text));
     $('aiSignIn').textContent = s.loggedIn ? 'Sign in again' : 'Sign in with Claude';
     $('aiSignIn').disabled = !!s.running || !s.installed;
     $('aiSignOut').hidden = !s.loggedIn;
     $('aiSignInLink').hidden = !(s.running && s.url); if (s.url) $('aiSignInLink').href = s.url;
+    $('aiCodeRow').hidden = !(s.running && !s.loggedIn);
   }
   async function showSignIn() { try { paintSignIn(await signInAsk('claude-signin-status')); } catch (e) { $('aiLoginState').textContent = e.message; } }
   let signInTimer = null;
@@ -649,6 +650,10 @@
   $('aiSignOut').addEventListener('click', async () => {
     if (!confirm('Sign this computer out of its Claude account? The agents stop working until someone signs in again or a token is added.')) return;
     try { const s = await signInAsk('claude-signout'); paintSignIn(s); S.ai.claudeSignedIn = false; renderRail(); }
+    catch (e) { $('aiLoginState').textContent = e.message; }
+  });
+  $('aiCodeSend').addEventListener('click', async () => {
+    try { paintSignIn(await signInAsk('claude-signin-code', { code: $('aiCode').value.trim() })); $('aiCode').value = ''; watchSignIn(); }
     catch (e) { $('aiLoginState').textContent = e.message; }
   });
   $('aiSignIn').addEventListener('click', async () => {
