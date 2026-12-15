@@ -36,6 +36,7 @@ export const RULES = [
   { key: 'VIT_JIRA_INTAKE_PER_HOUR', label: 'Most new Jira requests an hour (20 if empty; the rest wait)', type: 'number', min: 1, group: 'Jira' },
   { key: 'VIT_JIRA_COPY_PROJECT', label: 'Jira project key (IT if empty)', type: 'text', group: 'Jira' },
   { key: 'VIT_COMPANY_DOMAIN', label: 'Company email domain', type: 'text', group: 'Company' },
+  { key: 'DOCS_CONFLUENCE_SPACE', label: 'Publish new KB articles to this Confluence space (its key, e.g. IT; empty = off). Its token goes under Keys', type: 'text', group: 'Documentation' },
   { key: 'VIT_NAME_PREFIX', label: 'Name prefix for apps and groups', type: 'text', group: 'Company' },
   { key: 'SECURITY_NOTIFY_MIN_SEVERITY', label: 'Lowest security alert severity that notifies', type: 'select', options: ['low', 'medium', 'high', 'critical'], group: 'Security' },
   { key: 'VIT_LISTEN_MAX_PARALLEL', label: 'Agents working at the same time', type: 'number', min: 1, group: 'Schedule' },
@@ -61,6 +62,8 @@ const ENV_KEY = /^[A-Z][A-Z0-9_]{1,80}$/;
 // keys that sign the agents' AI in, shown in their own group
 // names a key you add may not take: they change how the system or the containers run, not what a tool signs in with
 const SYSTEM_NAME = /^(NODE_|NPM_|LD_|DYLD_|TS_|OFFICE_|CHAT_|(PATH|HOME|USER|SHELL|PWD|TZ|LANG|TERM|HOSTNAME|TMPDIR|WEBHOOK_SECRET)$)/;
+// keys for features of the team itself (not an MCP server), with what they're for
+const TEAM_KEYS = { DOCS_CONFLUENCE_TOKEN: 'Publishing new KB articles to Confluence (Atlassian API token: read:space:confluence, read:page:confluence, write:page:confluence)' };
 const AI_SECRET = new Set(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'VIT_AI_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'AZURE_OPENAI_API_KEY']);
 
 // Ready-made MCP servers the Keys page can add with one button. Keys start empty: their boxes appear on the Keys page.
@@ -336,7 +339,10 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     return use;
   }
   function keyNames(onlyOn = false) {
-    const names = new Set([...AI_SECRET, ...Object.keys(serverKeys(onlyOn)), ...Object.keys(customKeys())]);
+    // a team key shows once its feature is on (or the key is saved): the Confluence token once a space is set
+    const e = onlyOn ? env() : {};
+    const team = Object.keys(TEAM_KEYS).filter((k) => !onlyOn || e[k] || e.DOCS_CONFLUENCE_SPACE);
+    const names = new Set([...AI_SECRET, ...team, ...Object.keys(serverKeys(onlyOn)), ...Object.keys(customKeys())]);
     for (const n of NEVER) names.delete(n);
     return [...names].sort();
   }
@@ -346,6 +352,7 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     const use = serverKeys(), custom = customKeys();
     return (key) => {
       if (AI_SECRET.has(key)) return { group: 'ai', for: 'AI for the agents' };
+      if (TEAM_KEYS[key]) return { group: 'server', for: TEAM_KEYS[key] };
       if (custom[key]) return { group: 'custom', for: custom[key].note || '' };
       return use[key] ? { group: 'server', for: [...use[key]].join(', ') } : { group: 'custom', for: '' };
     };

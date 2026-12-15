@@ -258,6 +258,7 @@ img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;di
         </ol>
         Google Workspace and Microsoft 365 use keys instead: paste them on the tile.</div>
       <div class="qgrid" id="docsGrid"></div>
+      <div class="hint" style="margin:14px 0 0"><b>Where the team's own articles go.</b> Every new fix (and every group the team creates) is written up as a KB article. To publish them as pages in a Confluence space, after setup: in Settings &gt; Rules &gt; Documentation, type the space's key (for example <code>IT</code>), and in Settings &gt; API keys &amp; MCP servers, paste an Atlassian API token as <b>DOCS_CONFLUENCE_TOKEN</b>. A token with scopes needs <code>read:space:confluence</code>, <code>read:page:confluence</code> and <code>write:page:confluence</code>. Without them, articles stay in the team's own KB.</div>
       <div class="out" id="docsOut"></div>
       <div class="row"><button class="btn" data-back>Back</button><button class="btn" data-skip>Skip</button><span class="spacer"></span><button class="btn primary" id="docsNext">Save and continue</button></div>
     </section>

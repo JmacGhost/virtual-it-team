@@ -311,3 +311,14 @@ test('chat: Slack, Teams and webhooks saved to .env, tokens never returned, a ne
   assert.ok(!fs.readFileSync(path.join(root, 'data/settings-audit.jsonl'), 'utf8').includes(r.secret), 'the secret is not logged');
   assert.equal(s.view().chat.webhooks.connected, true);
 });
+
+test('the Confluence token shows on the Keys page once a Confluence space is set, and can be saved there', () => {
+  const { s, root } = fixture();
+  assert.ok(!s.view().keys.some((k) => k.key === 'DOCS_CONFLUENCE_TOKEN'));
+  s.setRule('DOCS_CONFLUENCE_SPACE', 'IT', 'tester');
+  const k = s.view().keys.find((x) => x.key === 'DOCS_CONFLUENCE_TOKEN');
+  assert.ok(k && k.set === false && /Confluence/.test(k.for));
+  s.setKey('DOCS_CONFLUENCE_TOKEN', 'tok-123', 'tester');
+  assert.match(fs.readFileSync(path.join(root, '.env'), 'utf8'), /DOCS_CONFLUENCE_TOKEN=tok-123/);
+  assert.ok(!JSON.stringify(s.view()).includes('tok-123'));
+});
