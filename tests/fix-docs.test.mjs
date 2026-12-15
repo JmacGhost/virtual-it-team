@@ -153,3 +153,13 @@ test('Confluence: a refused token is reported with the scopes it needs, and noth
   const none = createDocPublisher({ env: { DOCS_CONFLUENCE_SPACE: 'IT' }, dataDir: d, kbDir: d, fetchImpl, sendEmail: async () => {} });
   assert.match((await none.publish({ file: 'b.md', markdown: ARTICLE })).problems[0], /needs ATLASSIAN_SITE/);
 });
+
+test('a quoted title in the front matter is published without its quotes', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-docs-'));
+  const posted = [];
+  const fetchImpl = async (url, o) => { posted.push(JSON.parse(o.body)); return { ok: true, json: async () => ({}) }; };
+  const docs = createDocPublisher({ env: { DOCS_PUBLISH_URL: 'https://hooks.example/kb' }, dataDir: d, kbDir: d, fetchImpl, sendEmail: async () => {} });
+  const r = await docs.publish({ file: 'group-acme-dept-x.md', markdown: '---\ntitle: "Group: acme-dept-x"\n---\nbody\n' });
+  assert.equal(r.title, 'Group: acme-dept-x');
+  assert.equal(posted[0].title, 'Group: acme-dept-x');
+});

@@ -33,7 +33,8 @@ export function createDocPublisher({ env = {}, dataDir, kbDir, sendEmail, fetchI
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(registry, JSON.stringify(all, null, 2));
   };
-  const titleOf = (md, file) => (md.match(/^title:\s*(.+)$/m) || [, file])[1].trim();
+  // the title from the front matter, without the quotes YAML allows around it
+  const titleOf = (md, file) => (md.match(/^title:\s*(.+)$/m) || [, file])[1].trim().replace(/^(["'])(.*)\1$/, '$2');
   const localLink = (file) => (cfg.linkBase ? `${cfg.linkBase}/${file}` : `kb/${file}`);
 
   const isWeb = (l) => /^https?:\/\//i.test(l || '');
