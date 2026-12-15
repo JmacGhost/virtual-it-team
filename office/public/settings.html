@@ -268,7 +268,7 @@ img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;di
       <button role="tab" data-tab="restart"><span class="lbl">Update &amp; restart</span></button>
       <button role="tab" data-tab="apps"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span class="lbl">Apps and owners</span><span class="count bad" id="meta-apps"></span></button>
     </nav>
-    <div class="foot"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><a href="/">Back to the office</a></div>
+    <div class="foot"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><a href="/">Back to the office</a><a href="#restart" id="reportLink" style="margin-left:auto">Report a problem</a></div>
   </aside>
 
   <div>
@@ -577,6 +577,13 @@ img.logo.logo{background:none;border:0;border-radius:0;width:28px;height:28px;di
             <p class="note">Updating keeps your .env (keys), data (tickets, HR, chat), config, KB and anything you changed in Settings. Every file it replaces is saved in data/update-backups first. The team restarts afterwards.</p>
             <pre class="note" id="updateNotes" hidden style="white-space:pre-wrap;max-height:200px;overflow:auto"></pre>
             <div class="actions"><button class="btn" id="updateCheck">Check again</button><button class="btn primary" id="updateBtn" hidden>Update</button></div></div></div>
+        <div class="panel" id="reportPanel"><h3>Report a problem</h3>
+          <div class="body"><p class="note" id="reportNote">Something not working? Tell the Virtual IT developer, and they can look into it and fix it in an update.</p>
+            <div id="reportForm" hidden>
+              <textarea id="reportText" spellcheck="true" style="min-height:120px;font-family:var(--sans)" placeholder="What happened, and what did you expect? Please don't paste passwords or keys."></textarea>
+              <label class="note" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="reportLogs" checked style="width:auto;min-height:0;margin-top:3px"> Include the recent logs (keys, tokens and passwords are taken out first), so the problem can be found quickly</label>
+              <div class="actions"><button class="btn primary" id="reportSend">Send to the developer</button></div>
+            </div></div></div>
       </section>
 
       <section id="keys" role="tabpanel" hidden>

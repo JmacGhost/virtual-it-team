@@ -15,9 +15,11 @@ import { createUpdater } from './update.mjs';
 import { createSandbox } from './sandbox.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
 import { appsView } from '../mcp/integrations/apps.mjs';
+import { createReporter } from './report.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
+const reporter = createReporter({ root, version: JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version });
 const PORT = Number(process.env.OFFICE_PORT || 4317);
 const HOST = process.env.OFFICE_HOST || '127.0.0.1';
 const TICKETS = process.env.SERVICEDESK_DATA_DIR
@@ -209,7 +211,7 @@ const busyAgents = () => [...agents.values()].filter((a) => ['briefing', 'workin
 async function handleSettings(req, res, url) {
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (!settingsAllowed(req)) return send(403, { error: 'Settings are for senior IT: sign in to the office with a senior IT login (VIT_SETTINGS=on, VIT_SETTINGS_USERS), or open it on the server itself.' });
-  if (req.method === 'GET' && url.pathname === '/api/settings') return send(200, { ...settings.view(), busy: busyAgents(), restartWhy: [...restartWhy], canRestart: true });
+  if (req.method === 'GET' && url.pathname === '/api/settings') return send(200, { ...settings.view(), busy: busyAgents(), restartWhy: [...restartWhy], canRestart: true, devReports: reporter.enabled() });
   if (req.method === 'GET' && url.pathname === '/api/settings/setup') return send(200, settings.setupView());
   // apps, owners, approvals and who has access (read-only)
   if (req.method === 'GET' && url.pathname === '/api/settings/apps') {
@@ -287,6 +289,7 @@ async function handleSettings(req, res, url) {
         setTimeout(() => process.exit(0), 500); // start-all.sh stops the listener too and Docker starts both again
         return { ok: true, detail: 'Restarting the team. The office comes back in about 30 seconds.' };
       },
+      'report-problem': () => reporter.send({ text: j.text, page: j.page, includeLogs: j.logs !== false }, by),
     }[action];
     if (!out) return send(404, { error: 'unknown setting' });
     const r = await out();
