@@ -8,7 +8,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createSettings } from '../office/settings.mjs';
-import { createAuth, hashPassword } from '../office/auth.mjs';
+import { createAuth, hashPassword, totpCode } from '../office/auth.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -77,11 +77,16 @@ test('office: IT cannot act as someone else in chat, waiting restarts are rememb
   await new Promise((r) => chat.listen(0, '127.0.0.1', r));
   const probe = http.createServer(); await new Promise((r) => probe.listen(0, '127.0.0.1', r)); const port = probe.address().port; await new Promise((r) => probe.close(r));
   const a = createAuth({ root });
-  a.save({ ...a.config(), on: true, local: { enabled: true, accounts: [{ user: 'boss', role: 'senior-it', hash: hashPassword('correct horse battery') }, { user: 'tech@acme.test', role: 'it', hash: hashPassword('correct horse battery') }] } });
+  const TOTP = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; // senior IT signs in with 2FA
+  a.save({ ...a.config(), on: true, local: { enabled: true, accounts: [{ user: 'boss', role: 'senior-it', hash: hashPassword('correct horse battery'), totp: TOTP }, { user: 'tech@acme.test', role: 'it', hash: hashPassword('correct horse battery') }] } });
   const p = spawn(process.execPath, ['office/server.mjs'], { cwd: root, env: { PATH: process.env.PATH, OFFICE_PORT: String(port), CHAT_URL: `http://127.0.0.1:${chat.address().port}`, VIT_SETTINGS_RESTART: 'on' }, stdio: 'ignore' });
   const base = `http://127.0.0.1:${port}`;
   const post = (u, body, cookie) => fetch(base + u, { method: 'POST', headers: { 'content-type': 'application/json', 'x-vit-settings': '1', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
-  const login = async (user) => (await fetch(`${base}/auth/local`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ user, password: 'correct horse battery' }) })).headers.get('set-cookie').split(';')[0];
+  const login = async (user) => {
+    const first = (await fetch(`${base}/auth/local`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ user, password: 'correct horse battery' }) })).headers.get('set-cookie').split(';')[0];
+    if (!first.startsWith('vit_2fa=')) return first;
+    return (await fetch(`${base}/auth/local/2fa`, { method: 'POST', redirect: 'manual', headers: { cookie: first }, body: new URLSearchParams({ code: totpCode(TOTP) }) })).headers.get('set-cookie').split(';')[0];
+  };
   try {
     assert.ok(await until(async () => (await fetch(`${base}/login`)).ok));
     const boss = await login('boss'), tech = await login('tech@acme.test');

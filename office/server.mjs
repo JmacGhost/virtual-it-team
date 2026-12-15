@@ -12,6 +12,7 @@ import { qrSvg } from './qr.mjs';
 import { createLocalBackend } from '../mcp/servicedesk/backends/local.mjs';
 import { handleDevice } from './remote.mjs';
 import { createUpdater } from './update.mjs';
+import { createSandbox } from './sandbox.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
 import { appsView } from '../mcp/integrations/apps.mjs';
 
@@ -68,8 +69,16 @@ function tickets() {
     return [];
   }
 }
+// Sandbox (VIT_SANDBOX_DAYS): wipes itself and starts fresh every N days; restarting afterwards starts the listener fresh too
+const sandbox = createSandbox({ root, log: (m) => console.log(m) });
+function afterSandboxWipe() {
+  feed.length = 0; clearedAt = null;
+  broadcast();
+  if (!supervised()) relaunch();
+  setTimeout(() => process.exit(0), 500);
+}
 function state() {
-  return { company: team.company, departments: team.departments.map((d) => ({ id: d.id, name: d.name, color: d.color })), agents: [...agents.values()], feed: feed.slice(-100), cleared_at: clearedAt, tickets: tickets() };
+  return { company: team.company, departments: team.departments.map((d) => ({ id: d.id, name: d.name, color: d.color })), agents: [...agents.values()], feed: feed.slice(-100), cleared_at: clearedAt, tickets: tickets(), sandbox: sandbox.info() };
 }
 function broadcast() {
   const data = `data: ${JSON.stringify(state())}\n\n`;
@@ -242,6 +251,8 @@ async function handleSettings(req, res, url) {
       'ai-test': () => settings.testAi(j),
       'claude-signin': () => settings.claudeSignIn(j, by),
       'claude-signin-status': () => settings.claudeSignInStatus(),
+      'claude-signin-code': () => settings.claudeSignInCode(j.code, by),
+      'claude-trust': () => settings.trustClaudeFolder(by),
       'claude-signout': () => settings.claudeSignOut(by),
       'mcp-auth': () => settings.mcpAuth(),
       'mcp-signin': () => settings.mcpSignIn(String(j.name || ''), by),
@@ -438,6 +449,14 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (url.pathname === '/api/sandbox/reset') { // senior IT: wipe the sandbox now (Settings and the office's sandbox chip)
+    if (req.method !== 'POST' || req.headers['x-vit-office'] !== '1') return res.writeHead(405).end();
+    if (!settingsAllowed(req)) return res.writeHead(403, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Only senior IT can reset the sandbox' }));
+    if (!sandbox.info()) return res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'This copy is not a sandbox' }));
+    const i = sandbox.wipe(`senior IT (${whoFrom(req) || 'office'})`);
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, ...i, detail: 'Sandbox wiped. The team restarts with the demo company in about 30 seconds.' }));
+    return afterSandboxWipe();
+  }
   if (url.pathname === '/api/clear') {
     if (req.method !== 'POST' || req.headers['x-vit-office'] !== '1') return res.writeHead(405).end(); // the header keeps other websites out
     clearOffice();
@@ -471,3 +490,4 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => console.log(`Virtual IT Team office: http://${HOST}:${PORT}`));
+sandbox.start({ onWiped: afterSandboxWipe }); // after everything above is defined: a wipe that is due at start restarts the team

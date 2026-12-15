@@ -7,3 +7,6 @@ dist/
 *.zip
 .env.*
 !.env.example
+# sandbox copies (deploy/sandbox/setup.mjs writes these in the sandbox folder)
+/docker-compose.yaml
+/tailscale/

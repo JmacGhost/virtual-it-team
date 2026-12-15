@@ -7,8 +7,18 @@ let S = null, selected = null;
 
 $('.legend').innerHTML = [['idle', 'Idle'], ['working', 'Working'], ['done', 'Done'], ['problem', 'Problem']].map(([s, l]) => `<span><i class="dot" style="background:${color(s)}"></i>${l}</span>`).join('');
 
+// Sandbox copy (VIT_SANDBOX_DAYS): say so, and when it next starts fresh
+function sandboxChip(sb) {
+  const el = document.getElementById('sandboxChip'); if (!el) return;
+  el.hidden = !sb;
+  if (!sb) return;
+  const d = new Date(sb.next_wipe), left = Math.max(0, Math.ceil((d - Date.now()) / 864e5));
+  el.textContent = `Sandbox · fresh start ${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}`;
+  el.title = `A test copy: it wipes its tickets, chat and simulated company every ${sb.days} days and starts again with the demo company (${left} day${left === 1 ? '' : 's'} left). Sign-ins and Settings are kept. Senior IT can reset it now in Settings.`;
+}
 function render() {
   if (!S) return;
+  sandboxChip(S.sandbox);
   $('#company').textContent = S.company;
   const byDept = (d) => S.agents.filter((a) => a.department === d.id);
   $('#floor').innerHTML = S.departments.map((d) => `

@@ -1348,6 +1348,15 @@ function declutter() {
 }
 
 // ---------- panels ----------
+// Sandbox copy (VIT_SANDBOX_DAYS): say so, and when it next starts fresh
+function sandboxChip(sb) {
+  const el = document.getElementById('sandboxChip'); if (!el) return;
+  el.hidden = !sb;
+  if (!sb) return;
+  const d = new Date(sb.next_wipe), left = Math.max(0, Math.ceil((d - Date.now()) / 864e5));
+  el.textContent = `Sandbox · fresh start ${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}`;
+  el.title = `A test copy: it wipes its tickets, chat and simulated company every ${sb.days} days and starts again with the demo company (${left} day${left === 1 ? '' : 's'} left). Sign-ins and Settings are kept. Senior IT can reset it now in Settings.`;
+}
 $('.legend').innerHTML = [['idle', 'Idle'], ['working', 'Working'], ['done', 'Done'], ['problem', 'Problem']].map(([s, l]) => `<span><i class="dot" style="background:${STATUS_COLOR[s]}"></i>${l}</span>`).join('');
 let STATE = null;
 // AI use is recorded at the end of each agent run, beside the tickets: pick it up every 5 seconds
@@ -1357,6 +1366,7 @@ if (!STATIC) setInterval(async () => {
 
 function renderPanels() {
   if (!STATE) return;
+  sandboxChip(STATE.sandbox);
   $('#company').textContent = STATE.company;
   $('#team').innerHTML = STATE.agents.filter((a) => !a.planned).map((a) =>
     `<li data-id="${esc(a.id)}" class="${selected === a.id ? 'sel' : ''}"><i class="dot" style="background:${STATUS_COLOR[a.status]}"></i><div>${esc(a.name)}<small>${esc(a.status)}</small></div></li>`).join('');

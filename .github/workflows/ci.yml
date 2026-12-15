@@ -1,0 +1,22 @@
+name: CI
+# Every pull request and every push to main: syntax check and the whole test suite (npm test).
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-fund --no-audit
+      - name: Syntax check
+        run: |
+          for f in $(git ls-files '*.mjs' '*.js' | grep -v '^office/public/vendor/'); do node --check "$f" || exit 1; done
+      - run: npm test
