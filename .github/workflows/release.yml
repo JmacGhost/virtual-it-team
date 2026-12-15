@@ -24,3 +24,24 @@ jobs:
           PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
           { echo "Virtual IT Team $V"; echo; echo "Changes:"; git log --no-merges --format='- %s' ${PREV:+$PREV..}HEAD | head -40; } > notes.md
           gh release create "v$V" --target "$GITHUB_SHA" --title "Virtual IT Team $V" --notes-file notes.md
+          echo "released=$V" >> "$GITHUB_ENV"
+      # The package Settings > Update & restart installs: this commit's files, plus the upload-only key for
+      # Report a problem (repository secret VIT_REPORT_TOKEN), so the key isn't in the public code. Installs
+      # check the package against the .sha256 before installing it.
+      - name: Build the release package
+        if: env.released != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT_TOKEN: ${{ secrets.VIT_REPORT_TOKEN }}
+        run: |
+          V="$released"; P="virtual-it-team-$V"
+          mkdir -p "pkg/$P"
+          git archive HEAD | tar -x -C "pkg/$P"
+          if [ -n "$REPORT_TOKEN" ]; then
+            node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ token: process.env.REPORT_TOKEN }) + "\n")' "pkg/$P/office/report-key.json"
+          else
+            echo "::warning::VIT_REPORT_TOKEN is not set: this package has no Report a problem key"
+          fi
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git log -1 --format=%ct)" -C pkg -cf - "$P" | gzip -n > "$P.tar.gz"
+          sha256sum "$P.tar.gz" > "$P.tar.gz.sha256"
+          gh release upload "v$V" "$P.tar.gz" "$P.tar.gz.sha256"

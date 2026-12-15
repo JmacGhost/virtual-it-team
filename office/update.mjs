@@ -1,11 +1,14 @@
 // Settings > Update & restart: checks GitHub for a newer version of the Virtual IT Team and installs it in place.
 // Source: the latest GitHub release of VIT_UPDATE_REPO (default JmacGhost/virtual-it-team), or, when the repo has no
 // releases, the version in package.json on VIT_UPDATE_BRANCH (default main).
+// From 1.24.0 each release has a built package (virtual-it-team-<version>.tar.gz) and its SHA-256 (.sha256): the
+// package is installed only when its SHA-256 matches. Releases without a package fall back to GitHub's source archive.
 // Your own things are kept:
 //   never touched: .env, data/, node_modules/, .claude/, .mcp.json, .git/, dist/
 //   only new files are added: config/ and kb/ (your mappings, connections, KB articles and team brain)
 //   kept when you changed them in Settings: CLAUDE.md, agent roles and claude-config/mcp.json
 // Every file it replaces is copied to data/update-backups/<old version>-<time>/ first.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,11 +33,14 @@ export function createUpdater({ root, env = process.env }) {
   async function check() {
     // no releases yet (404), or GitHub's API limit hit (403): fall back to the branch
     const r = await gh(`https://api.github.com/repos/${repo}/releases/latest`).catch(() => ({ ok: false }));
-    let latest, tarball, notes = '', url;
+    let latest, tarball, pkg = null, notes = '', url;
     if (r.ok) {
       const j = await r.json();
       latest = j.tag_name.replace(/^v/, '');
       tarball = `https://codeload.github.com/${repo}/tar.gz/refs/tags/${encodeURIComponent(j.tag_name)}`;
+      const asset = (name) => (j.assets || []).find((a) => a.name === name)?.browser_download_url;
+      const pkgName = `virtual-it-team-${latest}.tar.gz`;
+      if (asset(pkgName) && asset(`${pkgName}.sha256`)) pkg = { url: asset(pkgName), sha256Url: asset(`${pkgName}.sha256`) };
       notes = String(j.body || '').slice(0, 2000);
       url = j.html_url;
     } else {
@@ -45,7 +51,7 @@ export function createUpdater({ root, env = process.env }) {
       url = `https://github.com/${repo}/commits/${branch}`;
     }
     const cur = current();
-    return { ok: true, current: cur, latest, available: newer(latest, cur), repo, url, notes, tarball };
+    return { ok: true, current: cur, latest, available: newer(latest, cur), repo, url, notes, tarball, pkg, verified: Boolean(pkg) };
   }
 
   // files changed in Settings: each save keeps a backup under data/settings-backups/<time>/<same path>
@@ -66,9 +72,17 @@ export function createUpdater({ root, env = process.env }) {
     try {
       const c = await check();
       if (!c.available) return { ok: false, detail: `Already on the latest version (${c.current}).` };
-      const res = await fetch(c.tarball, { signal: AbortSignal.timeout(120000) });
+      const res = await fetch(c.pkg ? c.pkg.url : c.tarball, { signal: AbortSignal.timeout(120000) });
       if (!res.ok) throw new Error(`Download failed (HTTP ${res.status}).`);
-      fs.writeFileSync(path.join(tmp, 'src.tgz'), Buffer.from(await res.arrayBuffer()));
+      const body = Buffer.from(await res.arrayBuffer());
+      if (c.pkg) { // the release package must match its published SHA-256, or nothing is installed
+        const s = await fetch(c.pkg.sha256Url, { signal: AbortSignal.timeout(20000) });
+        if (!s.ok) throw new Error(`Could not read the package's SHA-256 (HTTP ${s.status}). Nothing changed.`);
+        const want = (await s.text()).trim().split(/\s+/)[0].toLowerCase();
+        const got = crypto.createHash('sha256').update(body).digest('hex');
+        if (!/^[0-9a-f]{64}$/.test(want) || want !== got) throw new Error('The downloaded package does not match its published SHA-256, so it was not installed. Nothing changed.');
+      }
+      fs.writeFileSync(path.join(tmp, 'src.tgz'), body);
       fs.mkdirSync(path.join(tmp, 'src'));
       const t = spawnSync('tar', ['-xzf', path.join(tmp, 'src.tgz'), '-C', path.join(tmp, 'src')], { encoding: 'utf8' });
       if (t.status !== 0) throw new Error('Could not unpack the download: ' + (t.stderr || t.error?.message));
@@ -110,7 +124,7 @@ export function createUpdater({ root, env = process.env }) {
       fs.appendFileSync(path.join(root, 'data', 'settings-audit.jsonl'), JSON.stringify({ at: new Date().toISOString(), action: 'update', detail: `${c.current} -> ${ver}`, changed, kept }) + '\n');
       return {
         ok: true, from: c.current, to: ver, changed, kept, backup: path.relative(root, backupDir),
-        detail: `Updated ${c.current} → ${ver} (${changed} files; ${steps.join('; ')}). Your .env, config, data and KB were kept${kept.length ? `, and so were ${kept.length} file(s) you changed in Settings: ${kept.join(', ')}` : ''}. Replaced files are saved in ${path.relative(root, backupDir)}.`,
+        detail: `Updated ${c.current} → ${ver}${c.pkg ? ', package checked against its SHA-256' : ''} (${changed} files; ${steps.join('; ')}). Your .env, config, data and KB were kept${kept.length ? `, and so were ${kept.length} file(s) you changed in Settings: ${kept.join(', ')}` : ''}. Replaced files are saved in ${path.relative(root, backupDir)}.`,
       };
     } finally {
       running = false;
