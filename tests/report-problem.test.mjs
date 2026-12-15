@@ -35,12 +35,13 @@ test('keys, tokens and passwords are taken out of the logs', () => {
   assert.ok(out.includes('ticket VIT-104 moved to in_progress'), 'ordinary lines are kept');
 });
 
-test('nothing is sent until a receiver is set, and off turns it off', () => {
-  assert.equal(reportTarget({}).url, '');
+test('reports go to the developer by default, an install can point them elsewhere, and off turns them off', () => {
+  assert.match(reportTarget({}).url, /^https:\/\/logs\.shadowmanagerai\.com\/upload$/);
+  assert.ok(reportTarget({}).token.length >= 32, 'the built-in upload-only key is set');
   assert.equal(reportTarget({ VIT_DEV_REPORT_URL: 'off' }).url, '');
   assert.equal(reportTarget({ VIT_DEV_REPORT_URL: 'https://logs.example.com/upload' }).url, 'https://logs.example.com/upload');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vit-report-'));
-  const r = createReporter({ root, version: '9.9.9', env: {} });
+  const r = createReporter({ root, version: '9.9.9', env: { VIT_DEV_REPORT_URL: 'off' } });
   assert.equal(r.enabled(), false);
   return assert.rejects(r.send({ text: 'something broke' }), /switched off/);
 });

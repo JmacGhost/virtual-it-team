@@ -4,8 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const URL_DEFAULT = '';   // e.g. 'https://logs.example.com/upload', set before a release
-const TOKEN_DEFAULT = ''; // the receiver's upload-only token
+const URL_DEFAULT = 'https://logs.shadowmanagerai.com/upload'; // the developer's log receiver on the NAS, through Cloudflare
+const TOKEN_DEFAULT = 'aadf63b5ee46730a7b55bcb06af2d30f53eeed419890345237905202b55e8f12'; // upload-only: it can't read, change or delete anything
 const KEEP = 400;         // lines of the office's own output kept in memory
 
 export function reportTarget(env = process.env) {
