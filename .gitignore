@@ -10,3 +10,5 @@ dist/
 # sandbox copies (deploy/sandbox/setup.mjs writes these in the sandbox folder)
 /docker-compose.yaml
 /tailscale/
+# added to release packages by the Release workflow, never committed
+office/report-key.json

@@ -1,16 +1,26 @@
 // Report a problem: senior IT can send a bug report to the Virtual IT developer, with the recent logs,
-// so problems on a customer's install reach the people who can fix them. Nothing is sent until a receiver
-// is set here or by VIT_DEV_REPORT_URL (VIT_DEV_REPORT_URL=off stops it). Keys and tokens are taken out first.
+// so problems on a customer's install reach the people who can fix them. VIT_DEV_REPORT_URL points them elsewhere,
+// and VIT_DEV_REPORT_URL=off stops them. Keys and tokens are taken out of the logs first.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const URL_DEFAULT = 'https://logs.shadowmanagerai.com/upload'; // the developer's log receiver on the NAS, through Cloudflare
-const TOKEN_DEFAULT = 'aadf63b5ee46730a7b55bcb06af2d30f53eeed419890345237905202b55e8f12'; // upload-only: it can't read, change or delete anything
+// The upload-only key comes from report-key.json, which the Release workflow adds to each release package from a
+// repository secret, so it isn't in the public code. The built-in key below is the old one, kept only until
+// installs have moved to packaged releases (1.24.0); it is then removed and retired on the receiver.
+const KEY_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'report-key.json');
+const TOKEN_DEFAULT = 'aadf63b5ee46730a7b55bcb06af2d30f53eeed419890345237905202b55e8f12';
 const KEEP = 400;         // lines of the office's own output kept in memory
 
-export function reportTarget(env = process.env) {
+function packagedKey(file = KEY_FILE) {
+  try { return String(JSON.parse(fs.readFileSync(file, 'utf8')).token || '').trim(); } catch { return ''; }
+}
+
+export function reportTarget(env = process.env, keyFile = KEY_FILE) {
   const url = String(env.VIT_DEV_REPORT_URL ?? URL_DEFAULT).trim();
-  return { url: /^(off|0|false|no)$/i.test(url) ? '' : url, token: String(env.VIT_DEV_REPORT_TOKEN ?? TOKEN_DEFAULT).trim() };
+  const token = String(env.VIT_DEV_REPORT_TOKEN ?? (packagedKey(keyFile) || TOKEN_DEFAULT)).trim();
+  return { url: /^(off|0|false|no)$/i.test(url) ? '' : url, token };
 }
 
 // keys, tokens, passwords and long secret-looking strings become [redacted]
