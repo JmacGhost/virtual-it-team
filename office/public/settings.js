@@ -587,6 +587,7 @@
     S = j;
     for (const why of S.restartWhy || []) restartWhy.add(why);
     $('loadMsg').hidden = true;
+    renderReport();
     renderRoles(); renderServers(); renderAccess(); renderToolApps(); renderGroups(); renderRules(); renderAi(); renderSso(); renderChat(); renderKeys(); renderRail(); showRestart(); loadApps();
     // the address names a section (#keys); the browser would jump to it, under the top bar
     if (first) { $('rulesText').value = S.teamRules; requestAnimationFrame(() => setTimeout(() => window.scrollTo(0, 0), 30)); }
@@ -796,6 +797,21 @@
     if (j?.ok) { $('updateState').innerHTML = tag('ok', `Updated to ${j.to}`); b.hidden = true; if (j.restarting) setTimeout(() => location.reload(), 30000); }
     else checkUpdate();
   });
+  // Report a problem: sends the words (and, if ticked, the recent logs) to the developer's receiver
+  function renderReport() {
+    $('reportForm').hidden = !S.devReports;
+    $('reportLink').hidden = !S.devReports;
+    if (!S.devReports) $('reportNote').textContent = 'Problem reports to the developer are switched off on this server (VIT_DEV_REPORT_URL).';
+  }
+  $('reportLink').addEventListener('click', () => setTimeout(() => { $('reportPanel').scrollIntoView({ block: 'center' }); $('reportText').focus(); }, 50));
+  $('reportSend').addEventListener('click', async () => {
+    const btn = $('reportSend');
+    btn.disabled = true;
+    const r = await post('report-problem', { text: $('reportText').value, page: location.hash.slice(1) || 'settings', logs: $('reportLogs').checked });
+    btn.disabled = false;
+    if (r) $('reportText').value = '';
+  });
+
   checkUpdate();
 
   load().catch((e) => { $('loadMsg').textContent = 'Could not load settings: ' + e.message; });
