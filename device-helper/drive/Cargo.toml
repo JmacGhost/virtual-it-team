@@ -1,0 +1,43 @@
+[package]
+name = "vit-drive"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+description = "Virtual IT Team remote support: clicks, typing and takeover detection on the person's computer (Windows and Linux; the Mac version is mac/vit-drive.swift)"
+publish = false
+
+[[bin]]
+name = "vit-drive"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "=1.0.145"
+jpeg-encoder = "=0.6.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "=0.13.2", default-features = false, features = ["xinput", "xtest", "randr"] }
+zbus = { version = "=5.13.2", default-features = false, features = ["blocking-api", "async-io"] }
+serde = "1"
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "=0.62.2"
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
