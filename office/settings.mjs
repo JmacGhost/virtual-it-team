@@ -82,6 +82,8 @@ const QUICK_GROUPS = { microsoft: 'Identity and access', okta: 'Identity and acc
   azure: 'Cloud', 'google-cloud': 'Cloud', jsm: 'Service desk', freshdesk: 'Service desk',
   hibob: 'People and HR', bamboohr: 'People and HR', workday: 'People and HR', firstbase: 'IT assets', oomnitza: 'IT assets', 'atlassian-assets': 'IT assets', confluence: 'Documentation', notion: 'Documentation', github: 'Developer tools', salesforce: 'Business apps', netsuite: 'Business apps', splunk: 'Monitoring and logs', datadog: 'Monitoring and logs', unifi: 'Network', meraki: 'Network', mist: 'Network' };
 // each quick add's own web address, for its logo on the Keys page
+// quick adds that hold documents, and the docs app each one is (DOCS_APP)
+const DOCS_QUICK = { confluence: 'confluence', notion: 'notion', 'google-apps': 'google-drive', 'microsoft-365': 'sharepoint' };
 const QUICK_SITES = { microsoft: 'microsoft.com', intune: 'microsoft.com', jamf: 'jamf.com', fleet: 'fleetdm.com', 'atlassian-assets': 'atlassian.com', confluence: 'atlassian.com', notion: 'notion.so', github: 'github.com', salesforce: 'salesforce.com', netsuite: 'netsuite.com', splunk: 'splunk.com', datadog: 'datadoghq.com', unifi: 'ui.com', meraki: 'meraki.cisco.com', mist: 'mist.com', iru: 'iru.com', addigy: 'addigy.com', azure: 'azure.microsoft.com', jsm: 'atlassian.com', okta: 'okta.com',
   crowdstrike: 'crowdstrike.com', firstbase: 'firstbase.com', 'microsoft-defender': 'microsoft.com', 'jamf-protect': 'jamf.com', 'google-apps': 'workspace.google.com', 'microsoft-365': 'microsoft365.com',
   'google-cloud': 'cloud.google.com', oomnitza: 'oomnitza.com', freshdesk: 'freshdesk.com', hibob: 'hibob.com', bamboohr: 'bamboohr.com', workday: 'workday.com' };
@@ -952,8 +954,10 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
         // documentation servers the wizard offers as quick adds, the same ones as Settings > API keys & MCP servers
         docs: ['confluence', 'notion', 'google-apps', 'microsoft-365'].filter((id) => QUICK_SERVERS[id]).map((id) => {
           const q = QUICK_SERVERS[id], name = q.servers ? q.servers[0][0] : id;
-          return { id, name, family: !!q.servers, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', added: !!extras[name], oauth: !!(q.oauth || q.servers), keys: (q.keys || []).map((k) => ({ key: k.key, set: !!e[k.key] })) };
+          return { id, name, app: DOCS_QUICK[id], family: !!q.servers, vendor: q.vendor, about: q.about, site: QUICK_SITES[id] || '', added: !!extras[name], oauth: !!(q.oauth || q.servers), keys: (q.keys || []).map((k) => ({ key: k.key, set: !!e[k.key] })) };
         }),
+        // where the agents write new IT docs (servicedesk_docs_destination): the docs app, its parent and the IT folder
+        docsWhere: { app: e.DOCS_APP || 'none', parent: e.DOCS_PARENT || '', folder: e.DOCS_IT_FOLDER || '', layout: e.DOCS_FOLDER_LAYOUT === 'flat' ? 'flat' : 'by-category' },
       };
     },
     // answers in plain words; never returns a key
@@ -1017,7 +1021,8 @@ export function createSettings({ root, sd = null, now = () => new Date(), instal
     // the wizard's plain (non-secret) values and its picks; secrets go through setKey / setChat
     setupSave({ values = {}, choices } = {}, by) {
       const ALLOWED = { OKTA_ORG_URL: /^https:\/\/[a-z0-9.-]+$/i, OKTA_MODE: /^(live|simulated)$/, GOOGLE_MODE: /^(live|simulated)$/, GOOGLE_SERVICE_ACCOUNT_FILE: /^[\w./ -]{1,200}$/, GOOGLE_ADMIN_EMAIL: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
-        FRESHDESK_DOMAIN: /^[a-z0-9.-]+\.freshdesk\.com$/i, MS_TENANT_ID: /^[\w.-]{1,100}$/, MS_CLIENT_ID: /^[\w-]{1,100}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, ATLASSIAN_EMAIL: /^([^@\s]+@[^@\s]+\.[^@\s]+)?$/ };
+        FRESHDESK_DOMAIN: /^[a-z0-9.-]+\.freshdesk\.com$/i, MS_TENANT_ID: /^[\w.-]{1,100}$/, MS_CLIENT_ID: /^[\w-]{1,100}$/, ATLASSIAN_SITE: /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i, ATLASSIAN_EMAIL: /^([^@\s]+@[^@\s]+\.[^@\s]+)?$/,
+        DOCS_APP: /^(none|notion|confluence|google-drive|sharepoint)$/, DOCS_PARENT: /^[\w.:/ ~%#=?&-]{1,300}$/, DOCS_IT_FOLDER: /^[\w/ .&()-]{1,120}$/, DOCS_FOLDER_LAYOUT: /^(by-category|flat)$/ };
       const up = {};
       for (const [k, v] of Object.entries(values)) {
         if (!ALLOWED[k]) throw new Error(`${k} can't be set here`);
