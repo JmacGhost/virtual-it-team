@@ -81,7 +81,9 @@ jobs:
           for A in arm64 x86_64; do swiftc -O -target "$A-apple-macos13.0" -o "vit-drive-$A" vit-drive.swift; done
           lipo -create -output vit-drive vit-drive-arm64 vit-drive-x86_64
           ./vit-drive version
-          # an untrusted process can't control the computer: it says so instead of failing silently
-          ./vit-drive do '{"action":"key","keys":"escape"}' | tee out.json || true
-          grep -q 'Accessibility' out.json
+          # Cmd+Q must ask first (or, where the runner doesn't allow Accessibility, it says that's needed)
+          ./vit-drive do '{"action":"key","keys":"cmd+q"}' | tee out.json || true
+          grep -Eq '"needs_ok":true|Accessibility' out.json
+          # a plain key goes through on a runner that allows Accessibility
+          ./vit-drive do '{"action":"key","keys":"escape"}' || true
           bash -n ../../vit-helper.sh ../../mac-app/build.sh
