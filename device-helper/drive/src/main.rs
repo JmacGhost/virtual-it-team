@@ -1,11 +1,12 @@
-//! vit-drive: the Virtual IT Team remote support helper's hands on Windows and Linux (the Mac version is
+//! vit-drive: the Virtual IT Team remote support helper's hands on Windows (the Mac version is
 //! mac/vit-drive.swift, with the same commands). The helper script calls it during a remote session,
 //! only after the person has allowed IT support to control their mouse and keyboard:
 //!
-//!   vit-drive do '<json>'          one click, key, typed text, scroll or drag; prints a JSON result
+//!   vit-drive do '<json>' [--state <dir>] [--confirmed]
+//!                                   one click, key, typed text, scroll or drag; prints a JSON result
 //!   vit-drive watch <state dir>     runs until stopped: notes when the person uses their own mouse or
 //!                                   keyboard (the agent's own input is ignored), and Esc twice
-//!   vit-drive screenshot <out.jpg> [max px]   the screen as a JPEG; prints {"w":..,"h":..}
+//!   vit-drive screenshot <out.jpg> [max px]   the screen as a JPEG; prints {"w":..,"h":..} (the Mac helper uses screencapture)
 //!   vit-drive version
 //!
 //! Before each action `do` checks, in order: the person pressed Esc twice (stopped), the person used
@@ -14,10 +15,10 @@
 //! and runs the action again with "confirmed": true). Ported in large part from Freefall
 //! (github.com/walidboulanouar/freefall, MIT licence): see THIRD-PARTY-NOTICES.md.
 
+#![cfg_attr(not(windows), allow(dead_code))]
+
 mod arbiter;
 mod gate;
-#[cfg(target_os = "linux")]
-mod linux;
 #[cfg(windows)]
 mod windows;
 
@@ -299,14 +300,32 @@ pub fn jpeg(rgb: &[u8], w: u32, h: u32, max: u32) -> Result<(Vec<u8>, u32, u32),
 fn run<D: Desk>(mut d: D, args: &[String]) -> i32 {
     match args.get(1).map(String::as_str) {
         Some("do") => {
-            let a: Value = match serde_json::from_str(args.get(2).map(String::as_str).unwrap_or("")) {
+            // the JSON itself, or @file (PowerShell 5.1 mangles quotes in arguments to programs)
+            let raw = args.get(2).cloned().unwrap_or_default();
+            let raw = match raw.strip_prefix('@') {
+                Some(f) => std::fs::read_to_string(f).unwrap_or_default(),
+                None => raw,
+            };
+            let mut a: Value = match serde_json::from_str(raw.trim_start_matches('\u{feff}')) {
                 Ok(v) => v,
                 Err(e) => {
                     println!("{}", json!({ "error": format!("bad JSON: {e}") }));
                     return 2;
                 }
             };
-            let out = act(&mut d, &a);
+            // flags the helper scripts add: where the watcher keeps its state, and the person's OK
+            if let Some(i) = args.iter().position(|x| x == "--state")
+                && let Some(dir) = args.get(i + 1)
+            {
+                a["state"] = json!(dir);
+            }
+            if args.iter().any(|x| x == "--confirmed") {
+                a["confirmed"] = json!(true);
+            }
+            let mut out = act(&mut d, &a);
+            if args.iter().any(|x| x == "--confirmed") && out.get("ok").is_some() {
+                out["confirmed_by_person"] = json!(true);
+            }
             println!("{out}");
             if out.get("error").is_some() { 1 } else { 0 }
         }
@@ -354,20 +373,12 @@ fn run<D: Desk>(mut d: D, args: &[String]) -> i32 {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    #[cfg(target_os = "linux")]
-    let code = match linux::X11Desk::connect() {
-        Ok(d) => run(d, &args),
-        Err(e) => {
-            println!("{}", json!({ "error": e }));
-            1
-        }
-    };
     #[cfg(windows)]
     let code = run(windows::WinDesk::new(), &args);
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(windows))]
     let code = {
         let _ = args;
-        eprintln!("vit-drive: this build is for Windows and Linux; on a Mac use mac/vit-drive.swift");
+        eprintln!("vit-drive: this build is for Windows; on a Mac use mac/vit-drive.swift (the shared checks are tested with cargo test on any OS)");
         2
     };
     std::process::exit(code);
@@ -400,7 +411,7 @@ mod tests {
         focus: Option<Elem>,
     }
     impl Desk for Fake {
-        const OS: &'static str = "linux";
+        const OS: &'static str = "windows";
         fn screen(&mut self) -> Result<[f64; 4], String> {
             Ok([0.0, 0.0, 1000.0, 500.0])
         }

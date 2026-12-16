@@ -152,7 +152,7 @@ pub fn click_reason(name: &str, context: &str) -> Option<String> {
 }
 
 /// Shortcuts that delete files, send, or quit or close: they always ask. `keys` are names as given
-/// ("cmd+shift+d"); `os` is "mac", "windows" or "linux".
+/// ("cmd+shift+d"); `os` is "mac" or "windows".
 pub fn combo_reason(keys: &[String], os: &str) -> Option<String> {
     let set: Vec<String> = keys.iter().map(|k| canon(k)).collect();
     let has = |want: &[&str]| want.len() == set.len() && want.iter().all(|w| set.iter().any(|s| s == w));
@@ -247,7 +247,7 @@ mod tests {
         assert!(combo_reason(&k("ctrl+enter"), "windows").is_some());
         assert!(combo_reason(&k("alt+f4"), "windows").is_some());
         assert!(combo_reason(&k("cmd+c"), "mac").is_none());
-        assert!(combo_reason(&k("ctrl+c"), "linux").is_none());
+        assert!(combo_reason(&k("ctrl+c"), "windows").is_none());
         assert!(key_reason(&k("return"), "Send", "").is_some());
         assert!(key_reason(&k("return"), "Search", "").is_none());
         assert!(type_reason("hello\nworld").is_some());

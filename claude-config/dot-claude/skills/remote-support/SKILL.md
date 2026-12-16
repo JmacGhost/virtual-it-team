@@ -19,11 +19,13 @@ You can connect to a person's computer, like a helpdesk tech starting a remote s
    - `remote_screenshot` to see what they see, before and after changes.
    - `remote_run` for commands (zsh on Mac, PowerShell on Windows). Read and check before you change. Before closing an app, say so in a public comment so they can save their work.
    - Move files out of the way (to a dated backup folder) rather than deleting them.
+   - **Clicking and typing (remote control)** only when commands can't do it: a setting that's only reachable by clicking, a dialog to answer. `remote_request_control` with a one-line reason: the person has to click **Allow** (a second OK). Then `remote_screenshot` and work from it: `remote_click`, `remote_type`, `remote_key`, `remote_scroll`, `remote_drag` take pixels in your latest screenshot, and each returns a fresh screenshot. Look before each click; one step at a time.
+   - The person stays in charge: if they move their mouse or type, you're **paused** and they choose whether you carry on; Esc twice **stops** control. Don't fight it: say in a public comment what you were about to do and wait. Anything that sends, deletes, pays, signs in, installs, restarts or closes an app shows them a countdown with Cancel: if they cancel, don't try another way, ask them.
 5. When it's fixed (or you've done what you can), `remote_end_session` with a one-line summary, confirm with the person in a public comment, then document the fix as usual (`kb-authoring`).
 
 ## Rules
 - Only what the ticket needs. Don't open, read or copy personal files, email or browser data beyond what the fix needs.
-- Never ask for, type or show passwords or MFA codes. Never change security settings, turn off protection, or install software that isn't already approved.
+- Never ask for, type or show passwords or MFA codes. Remote control refuses to type into password fields: the person types those. Never change security settings, turn off protection, or install software that isn't already approved.
 - You work as the person, not admin. If the fix needs admin rights or an MDM/system change, stop and raise a change request for senior IT (`change-request`).
 - If they end the session, stop. Ask in a comment before requesting again.
 - One session per computer; up to 30 minutes. Disconnect as soon as you're done.

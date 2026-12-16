@@ -16,11 +16,26 @@ When a person needs hands-on help (they ask for a remote session, or the helpdes
 | `remote_devices` | Find the person's computer by their email |
 | `remote_request_session` | Ask to connect, for a ticket, with a one-line reason the person sees |
 | `remote_session_status` | Waiting, connected (and until when), declined or ended |
-| `remote_screenshot` | See the person's screen (Mac only for now: on Windows, antivirus blocks a script that captures the screen) |
+| `remote_screenshot` | See the person's screen (on Windows this needs the remote control add-on, below) |
 | `remote_run` | Run a command as the person (zsh on Mac, PowerShell on Windows), up to 2 minutes each |
+| `remote_request_control` | Ask to control the mouse and keyboard: a second OK, with a one-line reason |
+| `remote_click`, `remote_type`, `remote_key`, `remote_scroll`, `remote_drag` | Once allowed: click, type, press keys, scroll and drag, at pixels in the latest screenshot; each returns a fresh screenshot |
 | `remote_end_session` | Disconnect, with a one-line summary for the ticket |
 
 The helpdesk's `remote-support` skill says when to offer a session and how to work in one.
+
+## Remote control (clicking and typing)
+Some fixes can't be done with commands: a setting that's only reachable by clicking, a dialog to answer. For those, the agent asks a second time: **"IT support wants to control your mouse and keyboard"**, with its reason, and the person clicks **Allow** or **Deny** (no answer in 2 minutes counts as Deny). The pointer moves on their screen as the agent works, like a person sitting next to them. A "remote control" window stays on screen to stop it.
+
+- **Their input stops it.** If the person moves their mouse (more than a nudge), clicks or types, the agent is **paused** before its next action and nothing is done. A window asks them whether IT support can carry on. **Esc twice** stops remote control altogether.
+- **Risky steps ask first.** A click on anything that sends, deletes, pays, signs in, installs, restarts or signs out, a shortcut that deletes, sends, closes or quits, or typed text with a line break: the person sees "IT support is about to …" with **Cancel**, and it goes ahead after 10 seconds if they don't cancel. A cancel is final for that step.
+- **Never passwords.** It refuses to type into password fields: the person types those.
+- **All on the ticket.** Every click (with what was clicked), every key and every typed text, each pause, cancel and countdown.
+- As the person, like the rest of the session: it can't click into apps running as administrator, or on Windows' secure screens (UAC prompts).
+
+It needs the **remote control add-on**, `vit-drive` (`device-helper/drive/`, ported from the open-source [Freefall](https://github.com/walidboulanouar/freefall) agent):
+- **Mac:** it's inside the signed IT Support Helper app (`device-helper/mac-app/build.sh` builds it in). macOS asks the person once to allow **Accessibility** and **Input Monitoring** for IT Support Helper; with Jamf, a Privacy Preferences profile can allow Accessibility for `com.virtualitteam.helper` in advance (Input Monitoring can only be approved by the person). Without the signed app, remote control is off on Macs (otherwise macOS would put the permission on "bash", which every script could then use). For a test Mac, `sh device-helper/mac-app/build.sh adhoc` builds a locally signed copy.
+- **Windows:** `vit-drive.exe` comes with each release (Release workflow) and the Windows installer fetches it. It also gives Windows remote sessions screenshots. Sign it with your own code-signing certificate (`signtool sign /fd sha256 /a vit-drive.exe` in `device-helper/dist/drive/` on the office server) so antivirus trusts it: a program that moves the mouse and watches the keyboard is the kind antivirus looks at closely. Helpers that were installed before this version pick it up when you run the installer again.
 
 ## One computer, by hand
 Switch on the `remote` server under **Settings > Tools**. Further down, under **Remote support**, type the email of the person whose computer it is and press **Mac command** or **Windows command**. Copy the command and run it on that computer (Terminal, or PowerShell as administrator). The token is already in it; it works once, within an hour. The computer shows under that person a minute later.

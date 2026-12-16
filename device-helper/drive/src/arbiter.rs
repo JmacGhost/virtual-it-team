@@ -20,7 +20,7 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Event {
     pub kind: Kind,
-    /// true for the agent's own input (a tag on the event, or the XTest device on X11)
+    /// true for the agent's own input (it carries the tag)
     pub ours: bool,
     /// seconds, any steady clock
     pub t: f64,

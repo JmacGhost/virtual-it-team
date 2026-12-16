@@ -109,6 +109,25 @@ test('the remote server is in Access: viewers look, editors connect', () => {
   assert.ok(g['help-desk-tech'].includes('mcp__remote__remote_run'));
   assert.ok(g['help-desk-triage'].includes('mcp__remote__remote_devices'));
   assert.ok(!g['help-desk-triage'].includes('mcp__remote__remote_run'));
+  for (const t of ['remote_request_control', 'remote_click', 'remote_type', 'remote_key', 'remote_scroll', 'remote_drag']) {
+    assert.ok(g['help-desk-tech'].includes(`mcp__remote__${t}`), `${t} for editors`);
+    assert.ok(!g['help-desk-triage'].includes(`mcp__remote__${t}`), `${t} never for viewers`);
+  }
+});
+
+test('every tool the remote server offers is listed in Access, and the Mac and Windows gates ask about the same words', () => {
+  const extras = JSON.parse(fs.readFileSync(path.join(repo, 'config/extra-mcp-servers.json'), 'utf8')).servers.remote.tools;
+  const listed = [...extras.viewer, ...extras.editor];
+  const offered = [...fs.readFileSync(path.join(repo, 'mcp/remote/server.mjs'), 'utf8').matchAll(/reg\('(remote_\w+)'/g)].map((m) => m[1]);
+  assert.deepEqual(offered.filter((t) => !listed.includes(t)), [], 'a tool nobody can use');
+  const words = (src, rx) => [...src.matchAll(rx)].map((m) => m[1]);
+  const rs = fs.readFileSync(path.join(repo, 'device-helper/drive/src/gate.rs'), 'utf8');
+  const sw = fs.readFileSync(path.join(repo, 'device-helper/drive/mac/vit-drive.swift'), 'utf8');
+  const block = (src, a, b) => src.slice(src.indexOf(a), src.indexOf(b));
+  const fromRs = words(block(rs, 'pub const RISKY_WORDS', '// RISKY-WORDS-END') + block(rs, 'pub const PASSWORD_WORDS', '// PASSWORD-WORDS-END'), /"((?:[^"\\]|\\.)*)"/g);
+  const fromSw = words(block(sw, '// RISKY-WORDS-START', '// RISKY-WORDS-END'), /"((?:[^"\\]|\\.)*)"/g);
+  assert.ok(fromRs.length > 400);
+  assert.deepEqual(fromSw, fromRs, 'run device-helper/drive/sync-mac-lists.py after changing a list');
 });
 
 test('a one-time install code works once, within the hour, and the computer belongs to the person it was made for', () => {
@@ -160,4 +179,83 @@ test('Mac helper: a computer this office does not know joins again by itself, bu
     await run(); assert.match(device(), /dev-new/); assert.ok(seen.includes('/device/enrol once-abc'));
     await run(); assert.match(device(), /dev-new/); assert.equal(seen.filter((x) => x.startsWith('/device/enrol')).length, 1);
   } finally { srv.close(); srv.closeAllConnections?.(); }
+});
+
+// ---- remote control: a second OK, the person's input pauses it, risky actions ask, everything on the ticket
+function controlFixture() {
+  const f = fixture();
+  const { session } = f.store.requestSession({ device: f.id, ticket: 'HD-9', reason: 'Dock missing', by: 'help-desk-lead' });
+  f.store.poll(f.id, f.key);
+  f.store.answer(f.id, f.key, { session, action: 'accept' });
+  return { ...f, session };
+}
+const jpeg = (w, h) => Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]).toString('base64');
+
+test('controlling the mouse and keyboard needs the person to allow it, on top of accepting the session', () => {
+  const { store, logs, id, key, session } = controlFixture();
+  assert.throws(() => store.queue({ session, type: 'action', payload: { action: 'click', x: 1, y: 1 } }), /ask with remote_request_control/);
+  const ask = store.queue({ session, type: 'control', payload: { reason: 'To switch the Dock back on' } });
+  assert.match(logs.at(-1).body, /asked to control the mouse and keyboard \(To switch the Dock back on\)/);
+  const { commands } = store.poll(id, key);
+  assert.deepEqual(commands[0], { id: ask, type: 'control', command: '', payload: { reason: 'To switch the Dock back on' } });
+  store.answer(id, key, { session, action: 'control_decline' });
+  assert.equal(store.session(session).control, 'declined');
+  assert.throws(() => store.queue({ session, type: 'action', payload: { action: 'type', text: 'x' } }), /declined/);
+  store.queue({ session, type: 'control' });
+  store.answer(id, key, { session, action: 'control_decline' });
+  assert.throws(() => store.queue({ session, type: 'control' }), /declined remote control twice/, 'no nagging');
+});
+
+test('clicks use the latest screenshot\'s size, and the person\'s input pauses control until they let it carry on', () => {
+  const { store, logs, id, key, session } = controlFixture();
+  store.queue({ session, type: 'control' });
+  store.answer(id, key, { session, action: 'control_allow' });
+  assert.match(logs.at(-1).body, /allowed help-desk-lead to control the mouse and keyboard/);
+  assert.throws(() => store.queue({ session, type: 'action', payload: { action: 'click', x: 10, y: 10 } }), /Take a screenshot first/);
+  const s1 = store.queue({ session, type: 'screenshot' });
+  store.poll(id, key);
+  store.result(id, key, { session, command: s1, exit: 0, image: jpeg(1600, 900) });
+  const c = store.queue({ session, type: 'action', payload: { action: 'click', x: 800, y: 450 } });
+  const sent = store.poll(id, key).commands.find((x) => x.id === c);
+  assert.deepEqual(sent.payload, { action: 'click', x: 800, y: 450, img_w: 1600, img_h: 900 }, 'the computer maps the screenshot pixels to its screen');
+  store.result(id, key, { session, command: c, exit: 0, output: JSON.stringify({ ok: true, did: 'click at (800, 450)', target: { role: 'button', name: 'Dock & Menu Bar' } }) });
+  assert.match(logs.at(-1).body, /clicked at \(800, 450\) on button "Dock & Menu Bar"/);
+
+  const t = store.queue({ session, type: 'action', payload: { action: 'type', text: 'Dock' } });
+  store.poll(id, key);
+  store.result(id, key, { session, command: t, exit: 0, output: JSON.stringify({ paused: true }) });
+  assert.equal(store.session(session).control, 'paused');
+  assert.match(logs.at(-1).body, /paused, the person used their own mouse or keyboard. Nothing was done/);
+  assert.throws(() => store.queue({ session, type: 'action', payload: { action: 'key', keys: 'return' } }), /Control is paused/);
+  store.answer(id, key, { session, action: 'control_resume' });
+  assert.equal(store.session(session).control, 'on');
+  store.answer(id, key, { session, action: 'control_stop' });
+  assert.equal(store.session(session).control, 'stopped');
+  assert.match(logs.at(-1).body, /stopped remote control/);
+});
+
+test('a risky action the person cancels, and one they let go ahead, are both on the ticket', () => {
+  const { store, logs, id, key, session } = controlFixture();
+  store.queue({ session, type: 'control' });
+  store.answer(id, key, { session, action: 'control_allow' });
+  const k = store.queue({ session, type: 'action', payload: { action: 'key', keys: 'cmd+q' } });
+  store.poll(id, key);
+  store.result(id, key, { session, command: k, exit: 0, output: JSON.stringify({ cancelled: true, why: 'press cmd+q (closes or quits an app)' }) });
+  assert.match(logs.at(-1).body, /the person cancelled: press cmd\+q \(closes or quits an app\). Nothing was done/);
+  const k2 = store.queue({ session, type: 'action', payload: { action: 'key', keys: 'cmd+q' } });
+  store.poll(id, key);
+  store.result(id, key, { session, command: k2, exit: 0, output: JSON.stringify({ ok: true, did: 'pressed cmd+q', confirmed_by_person: true }) });
+  assert.match(logs.at(-1).body, /pressed cmd\+q\. \(The person was shown a countdown first and let it go ahead.\)/);
+  const p = store.queue({ session, type: 'action', payload: { action: 'type', text: 'hunter2' } });
+  store.poll(id, key);
+  store.result(id, key, { session, command: p, exit: 0, output: JSON.stringify({ refused: true }) });
+  assert.match(logs.at(-1).body, /refused to type into a password field/);
+});
+
+test('the installers carry the remote control parts, and the office serves only known add-on files', async () => {
+  const mac = installer('sh', 'https://it.example.com'), win = installer('ps1', 'https://it.example.com');
+  assert.match(mac, /"\$DRIVE" permissions/, 'the Mac helper asks macOS for the permissions');
+  assert.match(mac, /IT Support Helper.app\/Contents\/MacOS\/vit-drive/);
+  assert.match(win, /\/device\/drive\/vit-drive-windows-\$arch\.exe/);
+  assert.match(win, /--confirmed/);
 });

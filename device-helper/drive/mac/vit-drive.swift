@@ -2,7 +2,9 @@
 // checks as the Windows and Linux version (../src): the helper script calls it during a remote session,
 // only after the person has allowed IT support to control their mouse and keyboard.
 //
-//   vit-drive do '<json>'        one click, key, typed text, scroll or drag; prints a JSON result
+//   vit-drive do '<json>' [--state <dir>] [--confirmed]
+//                                one click, key, typed text, scroll or drag; prints a JSON result
+//   vit-drive permissions         asks macOS for Accessibility and Input Monitoring; says what is allowed
 //   vit-drive watch <state dir>   notes when the person uses their own mouse or keyboard, and Esc twice
 //   vit-drive version
 //
@@ -447,17 +449,28 @@ func printJSON(_ o: [String: Any]) {
 let args = CommandLine.arguments
 switch args.count > 1 ? args[1] : "" {
 case "do":
-    guard args.count > 2, let d = args[2].data(using: .utf8), let a = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else {
+    guard args.count > 2, let d = args[2].data(using: .utf8), var a = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else {
         printJSON(["error": "bad JSON"]); exit(2)
     }
-    let out = act(a)
+    // flags the helper script adds: where the watcher keeps its state, and the person's OK
+    if let i = args.firstIndex(of: "--state"), i + 1 < args.count { a["state"] = args[i + 1] }
+    let confirmed = args.contains("--confirmed")
+    if confirmed { a["confirmed"] = true }
+    var out = act(a)
+    if confirmed, out["ok"] != nil { out["confirmed_by_person"] = true }
     printJSON(out)
     exit(out["error"] == nil ? 0 : 1)
 case "watch":
     exit(watch(args.count > 2 ? args[2] : ".", assistive: args.contains("--assistive")))
+case "permissions":
+    // asks macOS for what remote control needs (the person sees the system's own prompts) and says what is allowed
+    let ax = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+    let listen = CGPreflightListenEventAccess() || CGRequestListenEventAccess()
+    printJSON(["accessibility": ax, "input_monitoring": listen])
+    exit(ax && listen ? 0 : 1)
 case "version":
     print("vit-drive 1.0.0 (mac)")
 default:
-    FileHandle.standardError.write("usage: vit-drive do '<json>' | watch <state dir> [--assistive] | version\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: vit-drive do '<json>' [--state <dir>] [--confirmed] | watch <state dir> [--assistive] | permissions | version\n".data(using: .utf8)!)
     exit(2)
 }

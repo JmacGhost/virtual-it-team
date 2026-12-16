@@ -4,7 +4,7 @@ version = "1.0.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
-description = "Virtual IT Team remote support: clicks, typing and takeover detection on the person's computer (Windows and Linux; the Mac version is mac/vit-drive.swift)"
+description = "Virtual IT Team remote support: clicks, typing and takeover detection on the person's Windows PC (the Mac version is mac/vit-drive.swift)"
 publish = false
 
 [[bin]]
@@ -15,10 +15,6 @@ path = "src/main.rs"
 serde_json = "=1.0.145"
 jpeg-encoder = "=0.6.1"
 
-[target.'cfg(target_os = "linux")'.dependencies]
-x11rb = { version = "=0.13.2", default-features = false, features = ["xinput", "xtest", "randr"] }
-zbus = { version = "=5.13.2", default-features = false, features = ["blocking-api", "async-io"] }
-serde = "1"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "=0.62.2"

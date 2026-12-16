@@ -17,7 +17,7 @@ const devices = () => (store ||= createDeviceStore({ env, dataDir, log: ticketLo
 
 /** the installer with this office's address and the helper inside it */
 export function installer(kind, baseUrl) {
-  const [inst, helper] = kind === 'sh' ? ['install-mac.sh', 'vit-helper.sh'] : ['install-windows.ps1', 'vit-helper.ps1'];
+  const [inst, helper] = { sh: ['install-mac.sh', 'vit-helper.sh'], ps1: ['install-windows.ps1', 'vit-helper.ps1'] }[kind];
   const read = (f) => fs.readFileSync(path.join(root, 'device-helper', f), 'utf8').replace(/\r\n/g, '\n').trimEnd();
   return read(inst).replace('__HELPER__', () => read(helper)).replaceAll('__VIT_URL__', () => baseUrl) + '\n';
 }
@@ -43,6 +43,15 @@ export async function handleDevice(req, res, url) {
     const f = path.join(root, 'device-helper', 'dist', 'IT-Support-Helper.zip');
     if (!fs.existsSync(f)) return send(404, { error: 'No signed Mac app built yet' });
     res.writeHead(200, { 'content-type': 'application/zip', 'cache-control': 'no-store' });
+    return fs.createReadStream(f).pipe(res);
+  }
+  // vit-drive, the remote control add-on (built by the Release workflow into device-helper/dist/drive/, or by
+  // scripts/build-drive.sh): the installers fetch the one for their computer. Only these names are served.
+  const drive = /^\/device\/drive\/(vit-drive-(?:windows-x64\.exe|windows-arm64\.exe))$/.exec(url.pathname);
+  if (drive && req.method === 'GET') {
+    const f = path.join(root, 'device-helper', 'dist', 'drive', drive[1]);
+    if (!fs.existsSync(f)) return send(404, { error: 'This office has no remote control add-on for that computer yet' });
+    res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
     return fs.createReadStream(f).pipe(res);
   }
   if (req.method !== 'POST') return send(405, { error: 'POST only' });
