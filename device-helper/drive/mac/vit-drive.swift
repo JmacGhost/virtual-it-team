@@ -5,6 +5,7 @@
 //   vit-drive do '<json>' [--state <dir>] [--confirmed]
 //                                one click, key, typed text, scroll or drag; prints a JSON result
 //   vit-drive permissions         asks macOS for Accessibility and Input Monitoring; says what is allowed
+//   vit-drive check               says what is allowed, without asking
 //   vit-drive watch <state dir>   notes when the person uses their own mouse or keyboard, and Esc twice
 //   vit-drive version
 //
@@ -468,9 +469,14 @@ case "permissions":
     let listen = CGPreflightListenEventAccess() || CGRequestListenEventAccess()
     printJSON(["accessibility": ax, "input_monitoring": listen])
     exit(ax && listen ? 0 : 1)
+case "check":
+    // what is allowed now, without asking
+    let ax = AXIsProcessTrusted(), listen = CGPreflightListenEventAccess()
+    printJSON(["accessibility": ax, "input_monitoring": listen])
+    exit(ax && listen ? 0 : 1)
 case "version":
     print("vit-drive 1.0.0 (mac)")
 default:
-    FileHandle.standardError.write("usage: vit-drive do '<json>' [--state <dir>] [--confirmed] | watch <state dir> [--assistive] | permissions | version\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: vit-drive do '<json>' [--state <dir>] [--confirmed] | watch <state dir> [--assistive] | permissions | check | version\n".data(using: .utf8)!)
     exit(2)
 }

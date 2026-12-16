@@ -84,15 +84,19 @@ const sessionArg = { session: z.string() };
 const point = { x: z.number().describe('pixels from the left of your latest screenshot'), y: z.number().describe('pixels from the top of your latest screenshot') };
 const shotArg = { screenshot: z.boolean().optional().describe('return a screenshot after it (default true)') };
 
-reg('remote_request_control', 'Ask the person to let you control their mouse and keyboard in an open session (a second OK on top of accepting the session). They see who is asking and why, and click Allow or Deny. Only ask when commands can\'t do the fix (a setting only reachable by clicking, a dialog to answer). While you have control, their own mouse or keyboard pauses you and Esc twice stops you; anything that sends, deletes, pays, signs in, installs or restarts shows them a countdown with Cancel first. Waits up to 2 minutes for their answer.', {
+reg('remote_request_control', 'Ask the person to let you control their mouse and keyboard in an open session (a second OK on top of accepting the session). They see who is asking and why, and click Allow or Deny. Only ask when commands can\'t do the fix (a setting only reachable by clicking, a dialog to answer). While you have control, their own mouse or keyboard pauses you and Esc twice stops you; anything that sends, deletes, pays, signs in, installs or restarts shows them a countdown with Cancel first. Waits up to 4 minutes for their answer (the first time on a Mac, macOS also asks them to allow Accessibility and Input Monitoring for IT Support Helper: the helper waits for that too).', {
   ...sessionArg,
   reason: z.string().max(300).describe('one line the person sees, e.g. "To turn your Dock back on in System Settings"'),
 }, async (a) => {
   const id = store.queue({ session: a.session, type: 'control', payload: { reason: a.reason } });
-  for (let i = 0; i < 130; i++) {
+  for (let i = 0; i < 250; i++) {
     const s = store.session(a.session);
     if (s.status !== 'active') return `The session is ${s.status}.`;
-    if (s.control !== 'asked') return s.control === 'on' ? 'The person allowed it: you can use remote_click, remote_type, remote_key, remote_scroll and remote_drag. Take a screenshot first; positions are pixels in your latest screenshot.' : `Remote control is ${s.control}. ${s.control === 'declined' ? 'Work with commands, or ask the person to do the steps.' : ''}`;
+    if (s.control !== 'asked') return {
+      on: 'The person allowed it: you can use remote_click, remote_type, remote_key, remote_scroll and remote_drag. Take a screenshot first; positions are pixels in your latest screenshot.',
+      declined: 'The person declined remote control. Work with commands, or ask them to do the steps.',
+      unavailable: `The person didn't decline: remote control couldn't start on their computer. ${s.control_error || ''} Keep the session open, tell them in a public comment exactly what to switch on, and ask again with remote_request_control once they say it's done.`,
+    }[s.control] || `Remote control is ${s.control}.`;
     await sleep(1000);
   }
   return `No answer yet (request ${id}). Check with remote_session_status.`;

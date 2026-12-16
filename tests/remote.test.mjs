@@ -206,6 +206,22 @@ test('controlling the mouse and keyboard needs the person to allow it, on top of
   assert.throws(() => store.queue({ session, type: 'control' }), /declined remote control twice/, 'no nagging');
 });
 
+test('remote control that the computer can\'t start yet is not a decline, and can be asked for again', () => {
+  const { store, logs, id, key, session } = controlFixture();
+  store.queue({ session, type: 'control' });
+  store.answer(id, key, { session, action: 'control_failed', error: "macOS hasn't allowed IT Support Helper Accessibility yet" });
+  assert.equal(store.session(session).control, 'unavailable');
+  assert.match(logs.at(-1).body, /remote control couldn't start, so nothing was done: macOS hasn't allowed IT Support Helper Accessibility yet/);
+  assert.throws(() => store.queue({ session, type: 'action', payload: { action: 'key', keys: 'escape' } }), /couldn't start on the computer: macOS hasn't allowed/);
+  for (let i = 0; i < 3; i++) {
+    store.queue({ session, type: 'control' });
+    store.answer(id, key, { session, action: 'control_failed', error: 'still off' });
+  }
+  store.queue({ session, type: 'control' });
+  store.answer(id, key, { session, action: 'control_allow' });
+  assert.equal(store.session(session).control, 'on');
+});
+
 test('clicks use the latest screenshot\'s size, and the person\'s input pauses control until they let it carry on', () => {
   const { store, logs, id, key, session } = controlFixture();
   store.queue({ session, type: 'control' });

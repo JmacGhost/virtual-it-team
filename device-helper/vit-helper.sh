@@ -122,14 +122,30 @@ Why: $REASON
 }
 You'll see the pointer move. Moving your own mouse or typing pauses IT support; press Esc twice to stop it. Anything that sends, deletes, pays, installs or restarts asks you first." "IT support" "Deny" "Allow" 110)"
         if [ "$A" = "Allow" ]; then
-          P="$("$DRIVE" permissions 2>&1)"
-          if [ "$(echo "$P" | jget accessibility)" != "true" ]; then
-            answer "$SID" control_failed "macOS hasn't allowed IT Support Helper to control the computer yet (System Settings > Privacy & Security > Accessibility). The person may need to switch it on, or your MDM can allow it."
+          # macOS asks the person to switch on Accessibility and Input Monitoring for IT Support Helper (the first
+          # time only): give them two minutes to do it, then go on only if both are on
+          "$DRIVE" permissions >/dev/null 2>&1
+          OKP=""
+          for i in $(seq 1 40); do
+            P="$("$DRIVE" check 2>/dev/null)"
+            [ "$(echo "$P" | jget accessibility)" = "true" ] && [ "$(echo "$P" | jget input_monitoring)" = "true" ] && { OKP=1; break; }
+            sleep 3
+          done
+          if [ -z "$OKP" ]; then
+            MISSING=""; [ "$(echo "$P" | jget accessibility)" = "true" ] || MISSING="Accessibility"
+            [ "$(echo "$P" | jget input_monitoring)" = "true" ] || MISSING="${MISSING:+$MISSING and }Input Monitoring"
+            answer "$SID" control_failed "the person allowed it, but macOS hasn't allowed IT Support Helper $MISSING yet (System Settings > Privacy & Security). Ask them to switch it on there, then ask again; or allow it with your MDM."
           else
             stop_control; rm -f "$DS/stop" "$DS/user"; agent_now
             "$DRIVE" watch "$DS" 2>"$STATE/watch.err" & WATCHPID=$!
-            osascript -e 'display dialog "IT support is controlling your mouse and keyboard. Move your mouse to pause it, or click Stop control." with title "IT support: remote control" buttons {"Stop control"} default button "Stop control" giving up after 1800' >/dev/null 2>&1 & CTLPID=$!
-            answer "$SID" control_allow
+            sleep 1
+            if ! kill -0 "$WATCHPID" 2>/dev/null; then
+              # without the watcher the person's own mouse couldn't pause IT support: no control
+              WATCHPID=""; answer "$SID" control_failed "couldn't watch the keyboard and mouse, so the person couldn't pause IT support: $(head -c 200 "$STATE/watch.err")"
+            else
+              osascript -e 'display dialog "IT support is controlling your mouse and keyboard. Move your mouse to pause it, or click Stop control." with title "IT support: remote control" buttons {"Stop control"} default button "Stop control" giving up after 1800' >/dev/null 2>&1 & CTLPID=$!
+              answer "$SID" control_allow
+            fi
           fi
         elif [ -n "$A" ]; then answer "$SID" control_decline
         else answer "$SID" control_failed "the question couldn't be shown on screen"

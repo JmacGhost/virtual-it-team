@@ -123,6 +123,12 @@ try {
           if ($ans -eq 'yes') {
             StopControl; AgentNow
             $script:Watch = Start-Process $Drive -ArgumentList 'watch', "`"$DS`"" -WindowStyle Hidden -PassThru
+            Start-Sleep 1
+            if ($script:Watch.HasExited) {
+              # without the watcher the person's own mouse couldn't pause IT support: no control
+              $script:Watch = $null; Answer $script:Sid 'control_failed' "couldn't watch the keyboard and mouse, so the person couldn't pause IT support" | Out-Null
+              Result $c.id 0 'asked'; continue
+            }
             $script:Ctl = Background "(New-Object -ComObject WScript.Shell).Popup('IT support is controlling your mouse and keyboard. Move your mouse to pause it, or click OK to stop remote control.', 1800, 'IT support: remote control - Stop control', 48 + 4096) | Out-Null"
             Answer $script:Sid 'control_allow' | Out-Null
           } elseif ($ans -eq 'failed') { Answer $script:Sid 'control_failed' "the question couldn't be shown on screen" | Out-Null }

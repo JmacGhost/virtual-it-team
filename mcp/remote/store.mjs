@@ -21,7 +21,7 @@ const clean = (s, n = 120) => String(s ?? '').replace(/[^\w .@:+()\-/]/g, '').sl
 const err = (msg, code) => Object.assign(new Error(msg), { code });
 const OPEN = ['requested', 'asked', 'active'];
 // remote control (the mouse and keyboard): off until the person allows it, inside an open session
-export const CONTROL = ['off', 'asked', 'on', 'paused', 'declined', 'stopped'];
+export const CONTROL = ['off', 'asked', 'on', 'paused', 'declined', 'unavailable', 'stopped'];
 const ACTIONS = ['click', 'double_click', 'right_click', 'middle_click', 'move', 'drag', 'scroll', 'type', 'key'];
 
 /** width and height of a JPEG or PNG, read from its header */
@@ -142,13 +142,16 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
       else if (action === 'failed' && OPEN.includes(s.status)) close(s, 'failed', 'system', `the request couldn't be shown on the computer, so nothing was done: ${String(error || '').slice(0, 300)}`);
       else if (action.startsWith('control_') && s.status === 'active') {
         const was = s.control || 'off';
-        const to = { control_allow: was === 'asked' && 'on', control_decline: was === 'asked' && 'declined', control_failed: was === 'asked' && 'declined',
+        const to = { control_allow: was === 'asked' && 'on', control_decline: was === 'asked' && 'declined', control_failed: was === 'asked' && 'unavailable',
           control_pause: was === 'on' && 'paused', control_resume: was === 'paused' && 'on', control_stop: ['on', 'paused', 'asked'].includes(was) && 'stopped' }[action];
         if (!to) throw err(`Remote control is ${was}`, 409);
         s.control = to; s.control_at = iso();
+        if (to === 'declined') s.control_declines = (s.control_declines || 0) + 1;
+        if (to === 'unavailable') s.control_error = String(error || '').slice(0, 400);
         const note = {
           on: was === 'paused' ? 'the person let IT support carry on controlling the mouse and keyboard.' : `the person allowed ${s.by} to control the mouse and keyboard. Moving their own mouse or typing pauses it; Esc twice stops it.`,
-          declined: action === 'control_failed' ? `the request to control the mouse and keyboard couldn't be shown, so nothing was done: ${String(error || '').slice(0, 300)}` : 'the person declined remote control, so the agent can\'t use the mouse or keyboard. Commands and screenshots still work.',
+          declined: 'the person declined remote control, so the agent can\'t use the mouse or keyboard. Commands and screenshots still work.',
+          unavailable: `remote control couldn't start, so nothing was done: ${String(error || 'the computer gave no reason').slice(0, 400)}`,
           paused: 'the person used their own mouse or keyboard, so remote control is paused until they let IT support carry on.',
           stopped: 'the person stopped remote control (Esc twice or Stop control). Commands and screenshots still work; ask again if control is still needed.',
         }[to];
@@ -239,7 +242,7 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
         if (control === 'on') fail('You already have control of the mouse and keyboard.');
         if (control === 'paused') fail('Control is paused: the person used their own mouse or keyboard. They choose when you carry on (a window on their screen asks them). Ask in a public comment if you need them to.');
         if (control === 'asked') fail('Already waiting for the person to allow control. Check with remote_session_status.');
-        if (control === 'declined' && s.control_asks >= 2) fail('The person declined remote control twice. Don\'t ask again in this session: work with commands, or ask the person to do the steps.');
+        if (control === 'declined' && s.control_declines >= 2) fail('The person declined remote control twice. Don\'t ask again in this session: work with commands, or ask the person to do the steps.');
         s.control = 'asked'; s.control_at = iso(); s.control_asks = (s.control_asks || 0) + 1;
         log(s.ticket, `Remote session on ${s.device_name}: ${s.by} asked to control the mouse and keyboard${payload?.reason ? ` (${String(payload.reason).slice(0, 300)})` : ''}. Waiting for the person to allow it.`);
       }
@@ -249,6 +252,7 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
           asked: 'Waiting for the person to allow control. Check with remote_session_status.',
           paused: 'Control is paused: the person used their own mouse or keyboard. Nothing was done. They choose when you carry on; ask in a public comment if you need to.',
           declined: 'The person declined remote control. Use commands, or ask them to do the step.',
+          unavailable: `Remote control couldn't start on the computer: ${s.control_error || 'no reason given'}. Ask again with remote_request_control once that's sorted.`,
           stopped: 'The person took back control (Esc twice or Stop control). Nothing was done. Ask with remote_request_control if you still need it.',
         }[control]);
         if (!ACTIONS.includes(payload?.action)) fail(`Unknown action: use one of ${ACTIONS.join(', ')}`);
