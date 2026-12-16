@@ -78,7 +78,7 @@ jobs:
       - name: Build for both kinds of Mac
         run: |
           cd device-helper/drive/mac
-          for A in arm64 x86_64; do swiftc -O -target "$A-apple-macos13.0" -o "vit-drive-$A" vit-drive.swift; done
+          for A in arm64 x86_64; do swiftc -O -target "$A-apple-macos14.0" -o "vit-drive-$A" vit-drive.swift; done
           lipo -create -output vit-drive vit-drive-arm64 vit-drive-x86_64
           ./vit-drive version
           # Cmd+Q must ask first (or, where the runner doesn't allow Accessibility, it says that's needed)

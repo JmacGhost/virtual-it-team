@@ -42,7 +42,7 @@ mkdir -p "$APP/Contents/MacOS" "$OUT"
 cp "$HERE/Info.plist" "$APP/Contents/Info.plist"
 clang -O2 -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -o "$APP/Contents/MacOS/it-support-helper" "$HERE/launcher.c"
 # the remote control add-on, for both kinds of Mac, signed before the app around it
-for A in arm64 x86_64; do swiftc -O -target "$A-apple-macos13.0" -o "$WORK/vit-drive-$A" "$HERE/../drive/mac/vit-drive.swift"; done
+for A in arm64 x86_64; do swiftc -O -target "$A-apple-macos14.0" -o "$WORK/vit-drive-$A" "$HERE/../drive/mac/vit-drive.swift"; done
 lipo -create -output "$APP/Contents/MacOS/vit-drive" "$WORK/vit-drive-arm64" "$WORK/vit-drive-x86_64"
 sign() {
   case "$TEAM" in
