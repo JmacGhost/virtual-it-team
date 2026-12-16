@@ -6,6 +6,7 @@
 //                                one click, key, typed text, scroll or drag; prints a JSON result
 //   vit-drive permissions         asks macOS for Accessibility, Input Monitoring and Screen Recording; says what is allowed
 //   vit-drive check               says what is allowed, without asking
+//   vit-drive screenshot <out.jpg> [max px]   the main display as a JPEG; prints {"w":..,"h":..}
 //   vit-drive watch <state dir>   notes when the person uses their own mouse or keyboard, and Esc twice
 //   vit-drive version
 //
@@ -19,6 +20,9 @@ import ApplicationServices
 import Carbon
 import CoreGraphics
 import Foundation
+import ImageIO
+import ScreenCaptureKit
+import UniformTypeIdentifiers
 
 let eventTag: Int64 = 0x4652_4545 // "FREE", Freefall's tag: the watcher ignores events that carry it
 
@@ -440,6 +444,38 @@ func watch(_ dir: String, assistive: Bool) -> Int32 {
     return 0
 }
 
+// MARK: - the screenshot (ScreenCaptureKit, so macOS counts it as IT Support Helper's, like the clicks)
+
+/// The main display as a JPEG no bigger than `maxSide` pixels; returns its size.
+func screenshot(_ path: String, maxSide: Int) -> [String: Any] {
+    var out: [String: Any] = ["error": "the screenshot timed out"]
+    let done = DispatchSemaphore(value: 0)
+    Task {
+        defer { done.signal() }
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            guard let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else {
+                out = ["error": "no display"]; return
+            }
+            let scale = min(1.0, Double(maxSide) / Double(max(display.width, display.height) * 2))
+            let config = SCStreamConfiguration()
+            config.width = max(1, Int(Double(display.width * 2) * scale))
+            config.height = max(1, Int(Double(display.height * 2) * scale))
+            config.showsCursor = true
+            let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: display, excludingWindows: []), configuration: config)
+            guard let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
+                out = ["error": "can't write \(path)"]; return
+            }
+            CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.75] as CFDictionary)
+            out = CGImageDestinationFinalize(dest) ? ["w": image.width, "h": image.height] : ["error": "can't write \(path)"]
+        } catch {
+            out = ["error": "screenshot failed: \(error.localizedDescription) (macOS needs Screen Recording allowed for IT Support Helper)"]
+        }
+    }
+    if done.wait(timeout: .now() + 20) == .timedOut { return ["error": "the screenshot timed out"] }
+    return out
+}
+
 // MARK: - main
 
 func printJSON(_ o: [String: Any]) {
@@ -471,6 +507,10 @@ case "permissions":
     let screen = CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
     printJSON(["accessibility": ax, "input_monitoring": listen, "screen_recording": screen])
     exit(ax && listen ? 0 : 1)
+case "screenshot":
+    let r = screenshot(args.count > 2 ? args[2] : "screen.jpg", maxSide: args.count > 3 ? Int(args[3]) ?? 1600 : 1600)
+    printJSON(r)
+    exit(r["error"] == nil ? 0 : 1)
 case "check":
     // what is allowed now, without asking
     let ax = AXIsProcessTrusted(), listen = CGPreflightListenEventAccess()
@@ -479,6 +519,6 @@ case "check":
 case "version":
     print("vit-drive 1.0.0 (mac)")
 default:
-    FileHandle.standardError.write("usage: vit-drive do '<json>' [--state <dir>] [--confirmed] | watch <state dir> [--assistive] | permissions | check | version\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: vit-drive do '<json>' [--state <dir>] [--confirmed] | watch <state dir> [--assistive] | screenshot <out.jpg> [max] | permissions | check | version\n".data(using: .utf8)!)
     exit(2)
 }

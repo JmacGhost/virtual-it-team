@@ -85,8 +85,13 @@ AS
 }
 shot() {  # screenshot as base64 JPEG in $1.b64; returns 1 on failure (message in $STATE/screen.err)
   rm -f "$1" "$1.b64"
-  screencapture -x -t png "$1" 2>"$STATE/screen.err" && [ -s "$1" ] || return 1
-  sips -Z 1600 -s format jpeg -s formatOptions 75 "$1" --out "$1.jpg" >/dev/null 2>&1 && mv "$1.jpg" "$1"
+  if [ -x "$DRIVE" ]; then
+    # vit-drive takes it inside IT Support Helper, so macOS checks IT Support Helper's Screen Recording permission
+    "$DRIVE" screenshot "$1" 1600 >"$STATE/screen.err" 2>&1 && [ -s "$1" ] || return 1
+  else
+    screencapture -x -t png "$1" 2>"$STATE/screen.err" && [ -s "$1" ] || return 1
+    sips -Z 1600 -s format jpeg -s formatOptions 75 "$1" --out "$1.jpg" >/dev/null 2>&1 && mv "$1.jpg" "$1"
+  fi
   base64 -i "$1" -o "$1.b64"
 }
 
