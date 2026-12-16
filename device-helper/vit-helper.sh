@@ -27,7 +27,7 @@ if [ ! -s "$STATE/device" ]; then
   ( umask 077; printf 'id=%s\nkey=%s\n' "$(echo "$R" | jget id)" "$(echo "$R" | jget key)" > "$STATE/device" )
 fi
 ID="$(sed -n 's/^id=//p' "$STATE/device")"; KEY="$(sed -n 's/^key=//p' "$STATE/device")"
-poll() { api -X POST "$VIT_URL/device/poll" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "version=$VERSION" --data-urlencode "user=$USER_ID"; }
+poll() { api -X POST "$VIT_URL/device/poll" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "version=$VERSION" --data-urlencode "user=$USER_ID" --data-urlencode "in_session=${SID:-}"; }
 answer() { api -X POST "$VIT_URL/device/answer" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "session=$1" --data-urlencode "action=$2" --data-urlencode "error=${3:-}" >/dev/null; }
 result() { api -X POST "$VIT_URL/device/result" --data-urlencode "id=$ID" --data-urlencode "key=$KEY" --data-urlencode "session=$SID" "$@" >/dev/null; }
 

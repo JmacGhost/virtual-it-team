@@ -206,6 +206,15 @@ test('controlling the mouse and keyboard needs the person to allow it, on top of
   assert.throws(() => store.queue({ session, type: 'control' }), /declined remote control twice/, 'no nagging');
 });
 
+test('a new request is never taken by the check-in of a session that is ending, so the person always sees it', () => {
+  const { store, id, key, session } = controlFixture();
+  store.endSession(session, { by: 'help-desk-tech' });
+  const { session: next } = store.requestSession({ device: id, ticket: 'HD-9', by: 'help-desk-tech' });
+  assert.deepEqual(store.poll(id, key, { in_session: session }), { session: null }, 'the old loop is told nothing');
+  assert.equal(store.session(next).status, 'requested');
+  assert.equal(store.poll(id, key, { in_session: '' }).ask.id, next, 'the next ordinary check-in asks the person');
+});
+
 test('remote control that the computer can\'t start yet is not a decline, and can be asked for again', () => {
   const { store, logs, id, key, session } = controlFixture();
   store.queue({ session, type: 'control' });

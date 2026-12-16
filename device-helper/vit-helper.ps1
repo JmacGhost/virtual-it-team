@@ -24,7 +24,7 @@ if (-not (Test-Path $DevFile)) {
   @{ id = $r.id; key = $r.key } | ConvertTo-Json | Set-Content -Path $DevFile -Encoding UTF8
 }
 $Dev = Get-Content $DevFile -Raw | ConvertFrom-Json
-function Poll { Api '/device/poll' @{ id = $Dev.id; key = $Dev.key; version = $Version; user = $user } }
+function Poll { Api '/device/poll' @{ id = $Dev.id; key = $Dev.key; version = $Version; user = $user; in_session = [string]$script:Sid } }
 # a request that already expired or ended on the office side is not an error here
 function Answer($sid, $action, $err = '') { try { Api '/device/answer' @{ id = $Dev.id; key = $Dev.key; session = $sid; action = $action; error = [string]$err } | Out-Null; $true } catch { $false } }
 function Result($cid, $exit, $output, $image = $null) {

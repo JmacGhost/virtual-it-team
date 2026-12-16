@@ -110,7 +110,7 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
     },
 
     /** helper checks in: a request to ask the person about, or the open session and its waiting commands */
-    poll(id, key, { version, user } = {}) {
+    poll(id, key, { version, user, in_session } = {}) {
       const db = load();
       const d = mine(db, id, key);
       d.last_seen = iso(); if (version) d.helper_version = clean(version, 20);
@@ -118,7 +118,10 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
       tidy(db);
       const s = db.sessions.find((x) => x.device === id && OPEN.includes(x.status));
       let out = { session: null };
-      if (s?.status === 'requested') { s.status = 'asked'; s.asked_at = iso(); out = { ask: { id: s.id, ticket: s.ticket, reason: s.reason, by: s.by, minutes: SESSION_MINUTES } }; }
+      // a check-in from inside a running session (in_session) never takes a new request: that loop is about to
+      // stop, so the person would never see it. The helper's next ordinary check-in asks them.
+      if (s?.status === 'requested' && in_session && in_session !== s.id) out = { session: null };
+      else if (s?.status === 'requested') { s.status = 'asked'; s.asked_at = iso(); out = { ask: { id: s.id, ticket: s.ticket, reason: s.reason, by: s.by, minutes: SESSION_MINUTES } }; }
       else if (s?.status === 'active') {
         const cmds = s.commands.filter((c) => c.status === 'queued');
         for (const c of cmds) { c.status = 'sent'; c.sent_at = iso(); }
