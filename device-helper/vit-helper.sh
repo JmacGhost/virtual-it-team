@@ -137,7 +137,7 @@ You'll see the pointer move. Moving your own mouse or typing pauses IT support; 
             sleep 3
           done
           if [ -z "$OKP" ]; then
-            MISSING=""; [ "$(echo "$P" | jget accessibility)" = "true" ] || MISSING="Accessibility"
+            MISSING=""; [ "$(echo "$P" | jget accessibility)" = "true" ] || MISSING="Accessibility (called Device Control and Data Access on macOS 27)"
             [ "$(echo "$P" | jget input_monitoring)" = "true" ] || MISSING="${MISSING:+$MISSING and }Input Monitoring"
             [ "$(echo "$P" | jget screen_recording)" = "true" ] || MISSING="${MISSING:+$MISSING and }Screen Recording"
             answer "$SID" control_failed "the person allowed it, but macOS hasn't allowed IT Support Helper $MISSING yet (System Settings > Privacy & Security). Ask them to switch it on there, then ask again; or allow it with your MDM."
