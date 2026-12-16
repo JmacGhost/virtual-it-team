@@ -148,6 +148,7 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
         s.control = to; s.control_at = iso();
         if (to === 'declined') s.control_declines = (s.control_declines || 0) + 1;
         if (to === 'unavailable') s.control_error = String(error || '').slice(0, 400);
+        if (to === 'on') delete s.control_error;
         const note = {
           on: was === 'paused' ? 'the person let IT support carry on controlling the mouse and keyboard.' : `the person allowed ${s.by} to control the mouse and keyboard. Moving their own mouse or typing pauses it; Esc twice stops it.`,
           declined: 'the person declined remote control, so the agent can\'t use the mouse or keyboard. Commands and screenshots still work.',

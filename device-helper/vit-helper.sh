@@ -122,18 +122,19 @@ Why: $REASON
 }
 You'll see the pointer move. Moving your own mouse or typing pauses IT support; press Esc twice to stop it. Anything that sends, deletes, pays, installs or restarts asks you first." "IT support" "Deny" "Allow" 110)"
         if [ "$A" = "Allow" ]; then
-          # macOS asks the person to switch on Accessibility and Input Monitoring for IT Support Helper (the first
-          # time only): give them two minutes to do it, then go on only if both are on
+          # macOS asks the person to switch on Accessibility, Input Monitoring and Screen Recording for IT Support
+          # Helper (the first time only): give them two minutes to do it, then go on only if all three are on
           "$DRIVE" permissions >/dev/null 2>&1
           OKP=""
           for i in $(seq 1 40); do
             P="$("$DRIVE" check 2>/dev/null)"
-            [ "$(echo "$P" | jget accessibility)" = "true" ] && [ "$(echo "$P" | jget input_monitoring)" = "true" ] && { OKP=1; break; }
+            [ "$(echo "$P" | jget accessibility)" = "true" ] && [ "$(echo "$P" | jget input_monitoring)" = "true" ] && [ "$(echo "$P" | jget screen_recording)" = "true" ] && { OKP=1; break; }
             sleep 3
           done
           if [ -z "$OKP" ]; then
             MISSING=""; [ "$(echo "$P" | jget accessibility)" = "true" ] || MISSING="Accessibility"
             [ "$(echo "$P" | jget input_monitoring)" = "true" ] || MISSING="${MISSING:+$MISSING and }Input Monitoring"
+            [ "$(echo "$P" | jget screen_recording)" = "true" ] || MISSING="${MISSING:+$MISSING and }Screen Recording"
             answer "$SID" control_failed "the person allowed it, but macOS hasn't allowed IT Support Helper $MISSING yet (System Settings > Privacy & Security). Ask them to switch it on there, then ask again; or allow it with your MDM."
           else
             stop_control; rm -f "$DS/stop" "$DS/user"; agent_now
