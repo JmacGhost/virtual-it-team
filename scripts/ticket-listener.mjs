@@ -34,6 +34,7 @@ import { createJiraCopy } from '../mcp/jsm/copy.mjs';
 import { createHr } from '../mcp/integrations/lib.mjs';
 import { grants } from './access-levels.mjs';
 import { agentTrouble, said } from './agent-trouble.mjs';
+import { askPrompt, ownRecord } from './ask-team.mjs';
 import { readEnv } from './connect.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -193,14 +194,18 @@ function runClaude(label, agent, prompt, effort, ticket = null) {
 // on tickets or touch any system: anything else is denied in print mode.
 const ASK_TOOLS = ['Read', 'Grep', 'Glob', 'mcp__servicedesk__servicedesk_search', 'mcp__servicedesk__servicedesk_get_ticket', 'mcp__servicedesk__servicedesk_kb_search', 'mcp__servicedesk__servicedesk_brain_recall'];
 let asking = 0;
+// senior IT (SENIOR_IT_EMAIL, else senior.it@<company domain>, as the chat gateway does) get the rule and the file
+// it comes from; everyone else gets a plain answer, as a helpdesk would give it.
+const seniorIt = () => {
+  const set = String(env.SENIOR_IT_EMAIL || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (set.length) return set;
+  try { return [`senior.it@${String(createHr({ env, dataDir }).listPeople()[0]?.work_email || 'it@contoso.com').split('@')[1]}`]; } catch { return []; }
+};
 function askTeam(q) {
   if (DRY) return Promise.resolve({ answer: '(dry run: the team would answer here)', by: 'help-desk-lead' });
   if (asking >= 2) return Promise.reject(new Error('The team is already answering two questions. Ask again in a minute.'));
-  const prompt = `${q.user} is asking the IT team a question in the IT Help chat. This is only a question: do not create, change or comment on any ticket, and don't take any action.\n` +
-    'Answer from the team\'s own rules and data: CLAUDE.md, ITIL.md, the agents in .claude/agents, the skills in .claude/skills, config/, kb/ and, if it helps, a read-only search of the service desk. ' +
-    'Reply in plain language: the answer first, in two to five short sentences or a short list. Name the file the rule comes from. ' +
-    'If the team has no rule for it, say so plainly, say what happens today instead, and who would decide (senior IT). No greeting, no sign-off.\n\n' +
-    `Question: ${q.question.slice(0, 2000)}`;
+  const user = String(q.user || '').toLowerCase();
+  const prompt = askPrompt(q, { senior: seniorIt().includes(user), me: ownRecord(createHr({ env, dataDir }), user) });
   const [bin, cmd] = agentCommand('help-desk-lead', prompt, ASK_TOOLS, { effort: 'low', builtins: ['Read', 'Grep', 'Glob'] });
   if (!runnerOn()) cmd.push('--permission-mode', 'default');
   asking++;
