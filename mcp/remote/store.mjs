@@ -50,6 +50,7 @@ function describe(a, r) {
   }
 }
 
+const CONTROL_ASK_TTL_MS = 3 * 60e3; // the helper's question times out after 110 seconds
 export function createDeviceStore({ dataDir, env = process.env, log = () => {}, now = () => Date.now() }) {
   const file = path.join(dataDir, 'devices.json');
   const shots = path.join(dataDir, 'remote-screens');
@@ -72,6 +73,12 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
       if (s.status === 'requested' && now() - Date.parse(s.created_at) > ASK_TTL_MS) close(s, 'expired', 'system', 'the computer did not check in, so the request expired. Nothing was done.');
       else if (s.status === 'asked' && now() - Date.parse(s.asked_at) > ANSWER_TTL_MS) close(s, 'expired', 'system', 'no answer to the request, so nothing was done.');
       else if (s.status === 'active' && now() > Date.parse(s.ends_at)) close(s, 'ended', 'system', `ended after ${SESSION_MINUTES} minutes.`);
+      // the Allow question closes itself after 110 seconds; an ask still open well after that never reached the person, or the
+      // helper stopped before it answered. Without this the session would wait for an answer forever and refuse to ask again.
+      if (s.status === 'active' && s.control === 'asked' && now() - Date.parse(s.control_at) > CONTROL_ASK_TTL_MS) {
+        s.control = 'unavailable'; s.control_at = iso(); s.control_error = 'the computer never answered the question about control (the helper may have stopped)';
+        log(s.ticket, `Remote session on ${s.device_name}: remote control couldn't start, so nothing was done: ${s.control_error}. You can ask again.`);
+      }
     }
   }
   function mine(db, id, key) {

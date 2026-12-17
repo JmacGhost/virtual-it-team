@@ -284,3 +284,22 @@ test('the installers carry the remote control parts, and the office serves only 
   assert.match(win, /\/device\/drive\/vit-drive-windows-\$arch\.exe/);
   assert.match(win, /--confirmed/);
 });
+
+test('Windows helper: no type calls written straight into -ArgumentList (Windows PowerShell 5.1 splits them)', () => {
+  const ps = fs.readFileSync(new URL('../device-helper/vit-helper.ps1', import.meta.url), 'utf8');
+  const bad = ps.split('\n').filter((l) => /-ArgumentList\b[^|]*,\s*\[[\w.]+\]::/.test(l));
+  assert.deepEqual(bad, []);
+});
+
+test('a control question nobody answered (the helper stopped) expires, so the agent can ask again', () => {
+  const { store, logs, session, tick } = controlFixture();
+  store.queue({ session, type: 'control' });
+  assert.throws(() => store.queue({ session, type: 'control' }), /Already waiting/);
+  tick(60e3);
+  assert.equal(store.session(session).control, 'asked', 'the person still has time to answer');
+  tick(150e3);
+  assert.equal(store.session(session).control, 'unavailable');
+  assert.match(logs.at(-1).body, /never answered the question about control.*You can ask again/);
+  store.queue({ session, type: 'control' });
+  assert.equal(store.session(session).control, 'asked');
+});
