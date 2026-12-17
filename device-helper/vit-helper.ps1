@@ -7,7 +7,7 @@
 # pauses it, Esc twice stops it, and anything risky gets a countdown with Cancel first.
 # Installed by install-windows.ps1 (pushed by Intune or another MDM).
 $ErrorActionPreference = 'Stop'
-$Version = '2.1.0'
+$Version = '2.1.1'
 # any error is written to %LOCALAPPDATA%\VITHelper\helper.log (last 200 lines), so a failing check-in can be traced
 trap { $l = Join-Path $env:LOCALAPPDATA 'VITHelper\helper.log'; "$(Get-Date -Format s) $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" | Add-Content $l -ErrorAction SilentlyContinue; if (Test-Path $l) { Get-Content $l -Tail 200 | Set-Content "$l.tmp"; Move-Item "$l.tmp" $l -Force }; exit 1 }
 $Conf = Get-Content "$env:ProgramData\VITHelper\config.json" -Raw | ConvertFrom-Json
@@ -87,7 +87,11 @@ function StopControl {
   Remove-Item (Join-Path $DS 'stop'), (Join-Path $DS 'user'), (Join-Path $DS 'resume') -ErrorAction SilentlyContinue
 }
 # a small window in its own process (so checking in carries on), started without quoting trouble
-function Background($code) { Start-Process $PS -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code)) -PassThru }
+function Background($code) {
+  # worked out first: written straight into -ArgumentList, Windows PowerShell 5.1 reads [Convert]::... as text and the bytes as a second argument
+  $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+  Start-Process $PS -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', $enc -PassThru
+}
 function Shot($f) {
   if (-not (Test-Path $Drive)) { return 'Screenshots need the remote control add-on (vit-drive.exe), which this computer does not have yet.' }
   $o = & $Drive screenshot $f 1600 2>&1 | Out-String

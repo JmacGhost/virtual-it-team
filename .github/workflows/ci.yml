@@ -42,6 +42,18 @@ jobs:
             $errs = $null; [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errs) | Out-Null
             if ($errs) { $errs | ForEach-Object { Write-Error "$f $($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
           }
+      - name: The helper's background windows start (Windows PowerShell 5.1, as on people's computers)
+        shell: powershell
+        run: |
+          # parsing isn't enough: 5.1 reads some arguments differently, which once broke remote control after Allow
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path '../vit-helper.ps1'), [ref]$null, [ref]$null)
+          $fn = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Background' }, $true)
+          if (-not $fn) { Write-Error 'Background not found'; exit 1 }
+          $PS = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+          . ([ScriptBlock]::Create($fn[0].Extent.Text))
+          $p = Background "Set-Content -Path '$env:RUNNER_TEMP\bg.txt' -Value 'ok'"
+          $p.WaitForExit(30000) | Out-Null
+          if ((Get-Content "$env:RUNNER_TEMP\bg.txt" -ErrorAction SilentlyContinue) -ne 'ok') { Write-Error 'Background did not run its code'; exit 1 }
       - name: Smoke test on the runner's desktop
         shell: pwsh
         run: |

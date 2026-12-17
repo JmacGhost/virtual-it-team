@@ -284,3 +284,9 @@ test('the installers carry the remote control parts, and the office serves only 
   assert.match(win, /\/device\/drive\/vit-drive-windows-\$arch\.exe/);
   assert.match(win, /--confirmed/);
 });
+
+test('Windows helper: no type calls written straight into -ArgumentList (Windows PowerShell 5.1 splits them)', () => {
+  const ps = fs.readFileSync(new URL('../device-helper/vit-helper.ps1', import.meta.url), 'utf8');
+  const bad = ps.split('\n').filter((l) => /-ArgumentList\b[^|]*,\s*\[[\w.]+\]::/.test(l));
+  assert.deepEqual(bad, []);
+});
