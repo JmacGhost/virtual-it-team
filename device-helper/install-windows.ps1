@@ -9,6 +9,14 @@ __HELPER__
 '@
 Set-Content -Path "$Dir\vit-helper.ps1" -Value $Helper -Encoding UTF8
 @{ url = '__VIT_URL__'; token = $t; domain = $d } | ConvertTo-Json | Set-Content -Path "$Dir\config.json" -Encoding UTF8
+# the remote control add-on (screenshots, and clicks and typing once the person allows it), when the office has one
+$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
+try {
+  Invoke-WebRequest -UseBasicParsing "__VIT_URL__/device/drive/vit-drive-windows-$arch.exe" -OutFile "$Dir\vit-drive.exe.new"
+  Move-Item "$Dir\vit-drive.exe.new" "$Dir\vit-drive.exe" -Force
+  $sig = (Get-AuthenticodeSignature "$Dir\vit-drive.exe").Status
+  if ($sig -ne 'Valid') { "Remote control add-on installed (not code-signed: sign vit-drive.exe with your certificate so antivirus trusts it, see REMOTE-SUPPORT.md)" }
+} catch { Remove-Item "$Dir\vit-drive.exe.new" -ErrorAction SilentlyContinue; 'No remote control add-on on the office yet: remote sessions run commands only' }
 # only admins and SYSTEM can change the helper; signed-in people can read and run it
 icacls $Dir /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'Administrators:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
 

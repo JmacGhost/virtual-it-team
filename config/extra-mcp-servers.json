@@ -24,6 +24,12 @@
           "remote_request_session",
           "remote_run",
           "remote_screenshot",
+          "remote_request_control",
+          "remote_click",
+          "remote_type",
+          "remote_key",
+          "remote_scroll",
+          "remote_drag",
           "remote_end_session"
         ],
         "lead": []

@@ -20,3 +20,70 @@ jobs:
         run: |
           for f in $(git ls-files '*.mjs' '*.js' | grep -v '^office/public/vendor/'); do node --check "$f" || exit 1; done
       - run: npm test
+
+  # vit-drive, the remote control add-on (device-helper/drive/): the shared checks, the Windows build and a
+  # smoke test on a real Windows desktop, and the Mac version compiled for both kinds of Mac.
+  drive-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: device-helper/drive
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests and the release build
+        run: |
+          cargo test --release
+          cargo build --release
+      - name: The helper scripts parse
+        shell: pwsh
+        run: |
+          foreach ($f in '../vit-helper.ps1', '../install-windows.ps1') {
+            $errs = $null; [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errs) | Out-Null
+            if ($errs) { $errs | ForEach-Object { Write-Error "$f $($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
+          }
+      - name: Smoke test on the runner's desktop
+        shell: pwsh
+        run: |
+          $d = Resolve-Path target/release/vit-drive.exe
+          & $d version
+          $state = Join-Path $env:RUNNER_TEMP 'drive'; New-Item -ItemType Directory -Force $state | Out-Null
+          $w = Start-Process $d -ArgumentList 'watch', $state -PassThru -WindowStyle Hidden
+          Start-Sleep 1
+          $s = & $d screenshot (Join-Path $env:RUNNER_TEMP 's.jpg') 1600 | ConvertFrom-Json
+          "screenshot: $($s.w) x $($s.h)"; if (-not $s.w) { throw 'no screenshot' }
+          Start-Process notepad; Start-Sleep 2
+          $j = Join-Path $env:RUNNER_TEMP 'a.json'
+          function Do-It($json, [switch]$ok) {
+            Set-Content $j $json -Encoding UTF8
+            $o = & $d do "@$j" --state $state | Out-String; "do $json -> $o"
+            if ($ok -and $o -notmatch '"ok":true') { throw "expected ok: $o" }
+            return $o
+          }
+          Do-It ('{"action":"click","x":' + [int]($s.w / 2) + ',"y":' + [int]($s.h / 2) + ',"img_w":' + $s.w + ',"img_h":' + $s.h + '}') -ok
+          Do-It '{"action":"type","text":"hello from vit-drive"}' -ok
+          $risky = Do-It '{"action":"key","keys":"alt+f4"}'
+          if ($risky -notmatch '"needs_ok":true') { throw 'alt+f4 should ask first' }
+          Start-Sleep 1
+          if (Test-Path (Join-Path $state 'user')) { throw "the watcher took the agent's own input for the person's" }
+          'the watcher ignored the agent''s own input'
+          Stop-Process -Id $w.Id -Force
+          Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+
+  drive-mac:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for both kinds of Mac
+        run: |
+          cd device-helper/drive/mac
+          for A in arm64 x86_64; do swiftc -O -target "$A-apple-macos14.0" -o "vit-drive-$A" vit-drive.swift; done
+          lipo -create -output vit-drive vit-drive-arm64 vit-drive-x86_64
+          ./vit-drive version
+          # Cmd+Q must ask first (or, where the runner doesn't allow Accessibility, it says that's needed)
+          ./vit-drive do '{"action":"key","keys":"cmd+q"}' | tee out.json || true
+          grep -Eq '"needs_ok":true|Accessibility' out.json
+          # a plain key goes through on a runner that allows Accessibility
+          ./vit-drive do '{"action":"key","keys":"escape"}' || true
+          bash -n ../../vit-helper.sh ../../mac-app/build.sh

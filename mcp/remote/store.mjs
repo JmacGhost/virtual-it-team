@@ -2,7 +2,9 @@
 // The helper on each computer calls out to the office (no inbound ports). An agent requests a session
 // for a ticket; the person sees "IT support wants to connect" and clicks Accept or Decline. While a session
 // is open (up to 30 minutes, the person can end it at any time) the agent runs commands and takes
-// screenshots as the signed-in person. Every step is written on the ticket.
+// screenshots as the signed-in person. Controlling the mouse and keyboard needs a second OK: the agent
+// asks, the person clicks Allow, and from then on their own mouse or keyboard pauses the agent (Esc twice
+// stops control); risky clicks get a countdown with Cancel first. Every step is written on the ticket.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -18,6 +20,35 @@ const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.fr
 const clean = (s, n = 120) => String(s ?? '').replace(/[^\w .@:+()\-/]/g, '').slice(0, n);
 const err = (msg, code) => Object.assign(new Error(msg), { code });
 const OPEN = ['requested', 'asked', 'active'];
+// remote control (the mouse and keyboard): off until the person allows it, inside an open session
+export const CONTROL = ['off', 'asked', 'on', 'paused', 'declined', 'unavailable', 'stopped'];
+const ACTIONS = ['click', 'double_click', 'right_click', 'middle_click', 'move', 'drag', 'scroll', 'type', 'key'];
+
+/** width and height of a JPEG or PNG, read from its header */
+export function imageSize(b) {
+  if (b.length > 24 && b.readUInt32BE(0) === 0x89504e47) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) return null;
+    const m = b[i + 1], len = b.readUInt16BE(i + 2);
+    if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
+    i += 2 + len;
+  }
+  return null;
+}
+
+/** one line for the ticket about what an action did */
+function describe(a, r) {
+  const where = r?.target?.name ? ` on ${r.target.role ? r.target.role + ' ' : ''}"${String(r.target.name).slice(0, 80)}"` : '';
+  const pos = a.x !== undefined ? ` at (${Math.round(a.x)}, ${Math.round(a.y)})` : '';
+  switch (a.action) {
+    case 'type': return `typed ${JSON.stringify(String(a.text || '').slice(0, 200))}${where.replace(' on ', ' into ')}`;
+    case 'key': return `pressed ${[].concat(a.keys).join('+')}${where}`;
+    case 'scroll': return `scrolled ${a.dy || 0} lines${pos}`;
+    case 'drag': return `dragged from (${a.x}, ${a.y}) to (${a.to_x}, ${a.to_y})${where}`;
+    case 'move': return `moved the pointer${pos}`;
+    default: return `${{ click: 'clicked', double_click: 'double-clicked', right_click: 'right-clicked', middle_click: 'middle-clicked' }[a.action] || a.action}${pos}${where}`;
+  }
+}
 
 export function createDeviceStore({ dataDir, env = process.env, log = () => {}, now = () => Date.now() }) {
   const file = path.join(dataDir, 'devices.json');
@@ -79,7 +110,7 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
     },
 
     /** helper checks in: a request to ask the person about, or the open session and its waiting commands */
-    poll(id, key, { version, user } = {}) {
+    poll(id, key, { version, user, in_session } = {}) {
       const db = load();
       const d = mine(db, id, key);
       d.last_seen = iso(); if (version) d.helper_version = clean(version, 20);
@@ -87,11 +118,14 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
       tidy(db);
       const s = db.sessions.find((x) => x.device === id && OPEN.includes(x.status));
       let out = { session: null };
-      if (s?.status === 'requested') { s.status = 'asked'; s.asked_at = iso(); out = { ask: { id: s.id, ticket: s.ticket, reason: s.reason, by: s.by, minutes: SESSION_MINUTES } }; }
+      // a check-in from inside a running session (in_session) never takes a new request: that loop is about to
+      // stop, so the person would never see it. The helper's next ordinary check-in asks them.
+      if (s?.status === 'requested' && in_session && in_session !== s.id) out = { session: null };
+      else if (s?.status === 'requested') { s.status = 'asked'; s.asked_at = iso(); out = { ask: { id: s.id, ticket: s.ticket, reason: s.reason, by: s.by, minutes: SESSION_MINUTES } }; }
       else if (s?.status === 'active') {
         const cmds = s.commands.filter((c) => c.status === 'queued');
         for (const c of cmds) { c.status = 'sent'; c.sent_at = iso(); }
-        out = { session: { id: s.id, ends_at: s.ends_at }, commands: cmds.map((c) => ({ id: c.id, type: c.type, command: c.command })) };
+        out = { session: { id: s.id, ends_at: s.ends_at, control: s.control || 'off' }, commands: cmds.map((c) => ({ id: c.id, type: c.type, command: c.command, ...(c.payload ? { payload: c.payload } : {}) })) };
       }
       save(db);
       return out;
@@ -109,7 +143,24 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
       } else if (action === 'decline' && s.status === 'asked') close(s, 'declined', 'person', 'the person declined, so nothing was done.');
       else if (action === 'end' && OPEN.includes(s.status)) close(s, 'ended', 'person', 'the person ended the session.');
       else if (action === 'failed' && OPEN.includes(s.status)) close(s, 'failed', 'system', `the request couldn't be shown on the computer, so nothing was done: ${String(error || '').slice(0, 300)}`);
-      else throw err(`The session is ${s.status}`, 409);
+      else if (action.startsWith('control_') && s.status === 'active') {
+        const was = s.control || 'off';
+        const to = { control_allow: was === 'asked' && 'on', control_decline: was === 'asked' && 'declined', control_failed: was === 'asked' && 'unavailable',
+          control_pause: was === 'on' && 'paused', control_resume: was === 'paused' && 'on', control_stop: ['on', 'paused', 'asked'].includes(was) && 'stopped' }[action];
+        if (!to) throw err(`Remote control is ${was}`, 409);
+        s.control = to; s.control_at = iso();
+        if (to === 'declined') s.control_declines = (s.control_declines || 0) + 1;
+        if (to === 'unavailable') s.control_error = String(error || '').slice(0, 400);
+        if (to === 'on') delete s.control_error;
+        const note = {
+          on: was === 'paused' ? 'the person let IT support carry on controlling the mouse and keyboard.' : `the person allowed ${s.by} to control the mouse and keyboard. Moving their own mouse or typing pauses it; Esc twice stops it.`,
+          declined: 'the person declined remote control, so the agent can\'t use the mouse or keyboard. Commands and screenshots still work.',
+          unavailable: `remote control couldn't start, so nothing was done: ${String(error || 'the computer gave no reason').slice(0, 400)}`,
+          paused: 'the person used their own mouse or keyboard, so remote control is paused until they let IT support carry on.',
+          stopped: 'the person stopped remote control (Esc twice or Stop control). Commands and screenshots still work; ask again if control is still needed.',
+        }[to];
+        log(s.ticket, `Remote session on ${s.device_name}: ${note}`);
+      } else throw err(`The session is ${s.status}`, 409);
       save(db);
       return { ok: true, status: s.status };
     },
@@ -123,12 +174,31 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
       if (!c) throw err('No such command waiting on this device', 404);
       c.status = 'done'; c.done_at = iso(); c.exit = exit === undefined || exit === '' ? null : Number(exit);
       c.output = String(output ?? '').slice(0, 20000);
-      if (c.type === 'screenshot' && image) {
+      const keep = () => {
         fs.mkdirSync(shots, { recursive: true });
         const bytes = Buffer.from(String(image), 'base64');
         c.image = path.join(shots, `${s.id}-${c.id}.${bytes[0] === 0xff && bytes[1] === 0xd8 ? 'jpg' : 'png'}`);
         fs.writeFileSync(c.image, bytes);
+        const size = imageSize(bytes);
+        if (size) s.screen = size; // the agent's clicks are in this picture's pixels
+      };
+      if (c.type === 'screenshot' && image) {
+        keep();
         log(s.ticket, `Remote session on ${s.device_name}: took a screenshot.`);
+      } else if (c.type === 'control') {
+        // the helper answers the "control your mouse and keyboard?" question with /device/answer; this only closes the command
+      } else if (c.type === 'action') {
+        let r = {};
+        try { r = JSON.parse(c.output || '{}'); } catch { r = { error: c.output }; }
+        c.result = r;
+        if (image) keep();
+        const a = c.payload || {};
+        if (r.ok) log(s.ticket, `Remote session on ${s.device_name}: ${describe(a, r)}.${r.confirmed_by_person ? ' (The person was shown a countdown first and let it go ahead.)' : ''}`);
+        else if (r.cancelled) log(s.ticket, `Remote session on ${s.device_name}: the person cancelled: ${r.why || describe(a, r)}. Nothing was done.`);
+        else if (r.refused) log(s.ticket, `Remote session on ${s.device_name}: refused to type into a password field. Only the person types passwords.`);
+        else if (r.paused && (s.control || 'off') === 'on') { s.control = 'paused'; s.control_at = iso(); log(s.ticket, `Remote session on ${s.device_name}: paused, the person used their own mouse or keyboard. Nothing was done.`); }
+        else if (r.stopped && ['on', 'paused'].includes(s.control)) { s.control = 'stopped'; s.control_at = iso(); log(s.ticket, `Remote session on ${s.device_name}: the person pressed Esc twice and took back control. Nothing was done.`); }
+        else if (r.error) log(s.ticket, `Remote session on ${s.device_name}: couldn't ${describe(a, {}).replace(/ed\b/, '')}: ${String(r.error).slice(0, 300)}`);
       } else {
         const out = c.output.length > LOG_OUTPUT ? c.output.slice(0, LOG_OUTPUT) + '\n…(cut)' : c.output;
         log(s.ticket, `Remote session on ${s.device_name}: ran \`${c.command || c.type}\` (exit ${c.exit ?? '?'})${out ? `\n\n${out}` : ''}`);
@@ -163,7 +233,7 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
     },
 
     /** an agent runs something in an open session: a command (zsh/bash on Mac, PowerShell on Windows) or a screenshot */
-    queue({ session, type = 'command', command = '' }) {
+    queue({ session, type = 'command', command = '', payload = null }) {
       const db = load();
       tidy(db);
       const s = db.sessions.find((x) => x.id === session);
@@ -171,7 +241,29 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
       if (!s) fail(`No session ${session}`);
       if (s.status !== 'active') fail(`The session is ${s.status}, not open. ${['asked', 'requested'].includes(s.status) ? 'Wait for the person to accept.' : 'Request a new one if the person still needs help.'}`);
       if (type === 'command' && !String(command).trim()) fail('Give a command');
-      const c = { id: 'c' + (s.commands.length + 1), type, command: type === 'command' ? String(command).slice(0, 4000) : '', status: 'queued', at: iso() };
+      const control = s.control || 'off';
+      if (type === 'control') {
+        if (control === 'on') fail('You already have control of the mouse and keyboard.');
+        if (control === 'paused') fail('Control is paused: the person used their own mouse or keyboard. They choose when you carry on (a window on their screen asks them). Ask in a public comment if you need them to.');
+        if (control === 'asked') fail('Already waiting for the person to allow control. Check with remote_session_status.');
+        if (control === 'declined' && s.control_declines >= 2) fail('The person declined remote control twice. Don\'t ask again in this session: work with commands, or ask the person to do the steps.');
+        s.control = 'asked'; s.control_at = iso(); s.control_asks = (s.control_asks || 0) + 1;
+        log(s.ticket, `Remote session on ${s.device_name}: ${s.by} asked to control the mouse and keyboard${payload?.reason ? ` (${String(payload.reason).slice(0, 300)})` : ''}. Waiting for the person to allow it.`);
+      }
+      if (type === 'action') {
+        if (control !== 'on') fail({
+          off: 'You don\'t have control of the mouse and keyboard yet: ask with remote_request_control, and the person has to allow it.',
+          asked: 'Waiting for the person to allow control. Check with remote_session_status.',
+          paused: 'Control is paused: the person used their own mouse or keyboard. Nothing was done. They choose when you carry on; ask in a public comment if you need to.',
+          declined: 'The person declined remote control. Use commands, or ask them to do the step.',
+          unavailable: `Remote control couldn't start on the computer: ${s.control_error || 'no reason given'}. Ask again with remote_request_control once that's sorted.`,
+          stopped: 'The person took back control (Esc twice or Stop control). Nothing was done. Ask with remote_request_control if you still need it.',
+        }[control]);
+        if (!ACTIONS.includes(payload?.action)) fail(`Unknown action: use one of ${ACTIONS.join(', ')}`);
+        if (payload.x !== undefined && !s.screen) fail('Take a screenshot first (remote_screenshot): positions are pixels in your latest screenshot.');
+        if (s.screen) payload = { ...payload, img_w: s.screen.w, img_h: s.screen.h };
+      }
+      const c = { id: 'c' + (s.commands.length + 1), type, command: type === 'command' ? String(command).slice(0, 4000) : '', ...(payload ? { payload } : {}), status: 'queued', at: iso() };
       s.commands.push(c);
       save(db);
       return c.id;
@@ -187,7 +279,7 @@ export function createDeviceStore({ dataDir, env = process.env, log = () => {}, 
       tidy(db); save(db);
       const s = db.sessions.find((x) => x.id === id);
       if (!s) throw new Error(`No session ${id}`);
-      return { ...s, commands: s.commands.map(({ image, ...c }) => ({ ...c, screenshot: !!image })) };
+      return { ...s, control: s.control || 'off', commands: s.commands.map(({ image, ...c }) => ({ ...c, screenshot: !!image })) };
     },
 
     /** the agent disconnects, with a one-line summary of what it did for the ticket */

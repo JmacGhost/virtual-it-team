@@ -9,7 +9,26 @@ permissions:
   contents: write
 concurrency: release
 jobs:
+  # the remote control add-on for Windows (device-helper/drive/), served to PCs by the office
+  drive:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build vit-drive for x64 and Arm
+        working-directory: device-helper/drive
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          cargo build --release
+          cargo build --release --target aarch64-pc-windows-msvc
+          mkdir out
+          copy target\release\vit-drive.exe out\vit-drive-windows-x64.exe
+          copy target\aarch64-pc-windows-msvc\release\vit-drive.exe out\vit-drive-windows-arm64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vit-drive
+          path: device-helper/drive/out/
   release:
+    needs: drive
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +47,11 @@ jobs:
       # The package Settings > Update & restart installs: this commit's files, plus the upload-only key for
       # Report a problem (repository secret VIT_REPORT_TOKEN), so the key isn't in the public code. Installs
       # check the package against the .sha256 before installing it.
+      - uses: actions/download-artifact@v4
+        if: env.released != ''
+        with:
+          name: vit-drive
+          path: drive
       - name: Build the release package
         if: env.released != ''
         env:
@@ -37,6 +61,7 @@ jobs:
           V="$released"; P="virtual-it-team-$V"
           mkdir -p "pkg/$P"
           git archive HEAD | tar -x -C "pkg/$P"
+          mkdir -p "pkg/$P/device-helper/dist/drive" && cp drive/* "pkg/$P/device-helper/dist/drive/"
           if [ -n "$REPORT_TOKEN" ]; then
             node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ token: process.env.REPORT_TOKEN }) + "\n")' "pkg/$P/office/report-key.json"
           else
